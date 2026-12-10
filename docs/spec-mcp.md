@@ -12,7 +12,7 @@ Inspirado na integração do Life Shifter (Laravel, chave pessoal). Aqui a auten
 | --- | --- |
 | M1 | Autenticação por **OAuth 2.1 do Supabase Auth** (servidor OAuth do projeto, registro dinâmico de cliente ligado). A pessoa aprova numa tela de consentimento do app. |
 | M2 | O endpoint MCP chama o Supabase **com o token da pessoa**: a RLS e as RPCs existentes valem como no app. A secret key **não** é usada no MCP. |
-| M3 | Ler e escrever; **nunca apagar**. A lista de ferramentas é fechada e um teste falha se aparecer ferramenta cujo nome apaga, remove ou arquiva. |
+| M3 | Ler e escrever; **nunca apagar**. A lista de ferramentas é fechada e um teste falha se aparecer ferramenta cujo nome apaga, remove ou arquiva. **Garantido no banco** (migration `20261210000400_ai_token_guard.sql`), não só no Node: ver "Token de IA no banco" abaixo. |
 | M4 | Toda escrita fica num histórico que a pessoa vê em Configurações. |
 | M5 | A pessoa vê e revoga os apps conectados em Configurações. |
 
@@ -21,7 +21,7 @@ Authentication › OAuth Server: ligar; **Authorization path** `/oauth/consent`;
 
 ## Tela de consentimento `/oauth/consent` (e `/pt-BR/oauth/consent`)
 - Lê `authorization_id` da query. Sem sessão → `/login` e volta para a mesma URL (com a query) depois do login e do onboarding.
-- Mostra o nome do cliente (e o ícone/URL, se vier), os escopos pedidos em linguagem simples, e o que a IA pode fazer (ler e escrever trilhas, nunca apagar).
+- Mostra o nome do cliente (e o ícone/URL, se vier), o **host do `redirect_uri`** registrado (destacado como "o acesso vai para"), os escopos pedidos em linguagem simples, e o que a IA pode e não pode fazer, em texto que o banco garante: ler o que a pessoa vê (trilhas, marcos, evidências, amigos, trilhas compartilhadas); criar e editar trilhas, concluir e reabrir marcos; não apagar trilha nem marco concluído, não mudar perfil, amigos ou arquivos; reabrir um marco remove a evidência dele; editar a lista de uma trilha pode remover marcos abertos que ficarem de fora.
 - Botões "Permitir" e "Recusar" → `supabase.auth.oauth.approveAuthorization` / `denyAuthorization`; a resposta traz a URL de volta para o cliente.
 - `authorization_id` inválido ou expirado → mensagem de erro (i18n), sem quebrar a página.
 - Só funciona no modo Supabase; no demo mostra aviso.
@@ -35,7 +35,7 @@ Authentication › OAuth Server: ligar; **Authorization path** `/oauth/consent`;
 - `POST /mcp` (rota de servidor do Nuxt), transporte **Streamable HTTP sem estado** (`@modelcontextprotocol/sdk`). `GET`/`DELETE` em `/mcp` → 405.
 - `GET /.well-known/oauth-protected-resource` (RFC 9728): `resource` = `<site>/mcp`, `authorization_servers` = `["https://<ref>.supabase.co/auth/v1"]`.
 - Sem `Authorization: Bearer` válido → 401 com `WWW-Authenticate: Bearer resource_metadata="<site>/.well-known/oauth-protected-resource"`.
-- Validação do token: assinatura pela JWKS do projeto (`jose`, cache da JWKS), `iss` do projeto, `exp`; o `sub` é a pessoa. Depois disso um cliente Supabase com o token no header `Authorization` faz todo o resto. O `client_id` do token vai para o histórico.
+- Validação do token: assinatura pela JWKS do projeto (`jose`, cache da JWKS), `iss` do projeto, `aud = authenticated`, `exp`; o `sub` é a pessoa. O Supabase não amarra o token a este recurso: não há RFC 8707 nem `aud` com a URL de `/mcp` (o `aud` de todo access token OAuth é `authenticated`, como o de uma sessão do app, conforme a doc de token security/OAuth flows). Qualquer token OAuth do projeto serve aqui, e um token emitido para este app serve em qualquer API do projeto: por isso a regra M3 mora no banco. Depois disso um cliente Supabase com o token no header `Authorization` faz todo o resto. O `client_id` do token vai para o histórico.
 - Conta sem onboarding (sem `handle` escolhido) → erro de ferramenta pedindo para terminar o cadastro no app.
 - Sem estado no servidor: cada request é independente (serverless na Vercel).
 
@@ -50,9 +50,9 @@ Todas as entradas validadas (zod) com os mesmos limites do app (20 fases, 200 ma
 | `explore_public_trails` | Busca trilhas públicas (mesma regra da tela Explorar) | ler |
 | `get_my_week` | Marcos concluídos nos últimos 7 dias e trilhas paradas há mais de 14 dias, para a IA opinar | ler |
 | `create_trail` | Cria a partir do formato de lista (parser de `shared/utils`), visibilidade padrão **privada** | escrever |
-| `update_trail` | Atualiza título, objetivo, emoji, cor, data alvo, visibilidade e/ou a lista inteira, pela RPC `update_track` (preserva marcos concluídos como o editor do app) | escrever |
+| `update_trail` | Atualiza título, objetivo, emoji, cor, data alvo, visibilidade e/ou a lista inteira, pela RPC `update_track` (preserva marcos concluídos como o editor do app; marcos abertos que ficam fora da lista são removidos) | escrever, `destructiveHint` |
 | `complete_milestone` | Conclui um marco, com nota ou link opcional (sem arquivo) | escrever |
-| `reopen_milestone` | Reabre um marco (a evidência sai, como no app) | escrever |
+| `reopen_milestone` | Reabre um marco (a evidência sai, como no app) | escrever, `destructiveHint` |
 | `copy_public_trail` | Usa uma trilha pública como modelo (`copy_track`) | escrever |
 
 Um **prompt** MCP `review_trail(trail_id)` que pede à IA uma opinião sobre o plano: ordem das fases, tamanho dos marcos, ritmo para a data alvo.
@@ -60,6 +60,16 @@ Um **prompt** MCP `review_trail(trail_id)` que pede à IA uma opinião sobre o p
 ## Banco (migration `20261210000300_ai_activity.sql`)
 - `ai_activity`: `id`, `user_id` (default `auth.uid()`), `client_id text`, `client_name text`, `tool text`, `track_id uuid null` (sem FK em cascata obrigatória; se a trilha sumir, fica o título), `target_title text`, `created_at`. RLS: a pessoa lê e insere só as próprias linhas; ninguém atualiza nem apaga por API. Índice `(user_id, created_at desc)`.
 - Escrita do histórico na mesma request da ferramenta, depois da escrita principal dar certo.
+
+## Token de IA no banco (M3)
+Um access token OAuth é um JWT `authenticated` comum, com a claim `client_id` a mais. Com a chave publicável, o app conectado pode pular o `/mcp` e chamar PostgREST e Storage direto; a regra "nunca apagar" precisa valer lá. A migration `20261210000400_ai_token_guard.sql`:
+- `public.ai_write_allowed()`: verdadeiro quando o token não tem `client_id` (sessão da própria pessoa) **ou** quando `zth.via_rpc = 'on'`.
+- As RPCs de escrita das ferramentas (`create_track`, `update_track`, `complete_milestone`, `reopen_milestone` e `copy_track`) ligam `zth.via_rpc` só enquanto rodam, por `alter function … set zth.via_rpc = 'on'` (o Postgres restaura o valor ao sair, com erro ou não). Nenhuma função em `public` chama `set_config` e o PostgREST não expõe outro schema com ela, então quem chama direto não liga a flag (um teste confere).
+- Policies `as restrictive` de insert, update e delete com `ai_write_allowed()` em `tracks`, `phases`, `milestones`, `evidences`, `profiles`, `friendships`, `track_follows`, `kudos` e `activities`. Leitura não muda. `ai_activity` fica de fora: o insert dela já exige o `client_id` do token.
+- `storage.objects`, bucket `evidence`: insert, update e delete restritos a tokens sem `client_id`. Nenhuma RPC mexe em arquivo, então a flag não vale aqui.
+- Trigger `milestones_guard_ai_delete`: um token com `client_id` nunca apaga marco concluído, nem por `update_track` (direto ou em cascata de fase). A ferramenta já recusava isso no Node; agora o banco recusa também quem chama a RPC direto.
+- Os triggers `security definer` (atividades, contagem de trilha concluída, limites de tamanho) escrevem como dono da tabela e seguem funcionando nas RPCs chamadas com token de IA.
+- Testes: `tests/db/ai-token-guard.test.ts`.
 
 ## Testes
 - Unitários: cada ferramenta com um cliente Supabase falso (entrada inválida, sucesso, erro do banco); a lista de ferramentas é exatamente a da tabela e nenhum nome contém `delete`, `remove` ou `archive`; validação do token (sem token, assinatura errada, expirado, emissor errado).
@@ -75,6 +85,8 @@ Um **prompt** MCP `review_trail(trail_id)` que pede à IA uma opinião sobre o p
 ## Lacunas conhecidas
 - Sem limite de taxa próprio (serverless sem estado); vale o limite do Supabase.
 - Upload de arquivo como evidência fica fora.
+- **Arquivo órfão ao reabrir pela IA:** `reopen_milestone` apaga a linha da evidência, mas o arquivo no Storage (evidência enviada no app) só sai quando o próprio cliente o remove, e um token de IA não pode apagar arquivo. Pelo MCP o arquivo fica órfão no bucket (inalcançável pelo app, ocupa espaço). Mesmo caso se `update_trail` remover um marco aberto com arquivo (raro: evidência nasce ao concluir). Limpeza futura: um job com a secret key que apague objetos sem linha em `evidences`.
+- **Token não amarrado ao recurso:** o Supabase emite `aud = authenticated` para todo cliente OAuth, sem RFC 8707. Um token de outro cliente OAuth do mesmo projeto é aceito pelo `/mcp`, e o token deste conector vale em toda a API do projeto; o banco é quem limita o que ele faz.
 - Uma escrita feita pela IA aparece no histórico, mas o `client_name` é melhor esforço (lido de `/auth/v1/user/oauth/grants` com o token da IA); se não vier, Configurações usa o nome do app conectado ou "App de IA".
 
 ## Decisões da implementação (2026-12-10)
@@ -85,6 +97,6 @@ Pontos que a spec não fixava ou que ficaram mais estritos, e o porquê:
 - **Metadados do recurso:** servidos também em `/.well-known/oauth-protected-resource/mcp` (forma com sufixo da RFC 9728 §3.1), que alguns clientes MCP tentam primeiro. `<site>` vem de `NUXT_PUBLIC_SITE_URL`.
 - **`explore_public_trails`:** segue a tela Explorar (públicas e as de amigos compartilhadas), com `query` e `sort` (`popular`, `recent`, `friends`).
 - **`get_trail`:** devolve evidências de nota e link (e certificado por link) das minhas trilhas; arquivos nunca.
-- **Volta ao consentimento:** o middleware guarda a URL completa de `/oauth/consent?authorization_id=…` num cookie curto (`zth_return_to`, 30 min, só caminho relativo do mesmo site) quando manda para `/login` ou `/welcome`; `afterSignIn` (via `/confirm`) e o fim do onboarding voltam para ela. Só a tela de consentimento usa isso.
+- **Volta ao consentimento:** o middleware guarda a URL completa de `/oauth/consent?authorization_id=…` num cookie curto (`zth_return_to`, 30 min, só caminho relativo do mesmo site) quando manda para `/login` ou `/welcome`; `afterSignIn` (via `/confirm`) e o fim do onboarding voltam para ela, já no idioma escolhido (perfil ou onboarding). Só a tela de consentimento usa isso. Esse cookie e o `zth_next` (`?next=` do `/login`) são um destino só: ler qualquer um apaga os dois, e um `/login?next=` novo apaga o `zth_return_to` antigo.
 - **API do supabase-js:** a versão instalada (2.116) expõe `auth.oauth.getAuthorizationDetails`, `approveAuthorization`, `denyAuthorization`, `listGrants` e `revokeGrant({ clientId })`; a doc cita `getUserGrants`, que não existe nessa versão.
 - **Nome da fase padrão** de uma lista sem `## ` vem do idioma do perfil ("General"/"Geral"), as mesmas palavras de `editor.defaultPhase` (um teste confere).

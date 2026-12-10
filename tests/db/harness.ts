@@ -1,6 +1,7 @@
 // Embedded Postgres (PGlite) with the minimum of Supabase needed to run our
 // migrations and exercise RLS: an `auth` schema, `auth.uid()` and the
-// `authenticated` / `anon` roles. Storage migrations are skipped (no storage schema).
+// `authenticated` / `anon` roles, and a bare `storage` schema (buckets, objects with
+// RLS, foldername) so the storage policies run too.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
@@ -24,6 +25,27 @@ const SUPABASE_STUB = `
   create role anon nologin;
   create role authenticated nologin;
   grant usage on schema auth to anon, authenticated;
+
+  create schema storage;
+  create table storage.buckets (
+    id text primary key,
+    name text not null,
+    public boolean not null default false,
+    file_size_limit bigint,
+    allowed_mime_types text[]
+  );
+  create table storage.objects (
+    id uuid primary key default gen_random_uuid(),
+    bucket_id text references storage.buckets (id),
+    name text not null,
+    owner uuid default auth.uid()
+  );
+  alter table storage.objects enable row level security;
+  create function storage.foldername(name text) returns text[] language sql immutable as $$
+    select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1]
+  $$;
+  grant usage on schema storage to anon, authenticated;
+  grant select, insert, update, delete on storage.objects to anon, authenticated;
 `
 
 // Like Supabase: API roles get default privileges up front, so a migration's
@@ -40,7 +62,7 @@ export async function createDb(): Promise<Db> {
   const db = new PGlite({ extensions: { citext } })
   await db.exec(SUPABASE_STUB)
   await db.exec(GRANTS)
-  const files = readdirSync(MIGRATIONS).filter(f => f.endsWith('.sql') && !f.includes('storage')).sort()
+  const files = readdirSync(MIGRATIONS).filter(f => f.endsWith('.sql')).sort()
   for (const f of files) {
     await db.exec(readFileSync(join(MIGRATIONS, f), 'utf8'))
   }
@@ -72,6 +94,17 @@ export async function asUser<T>(db: Db, userId: string | null, fn: (tx: Db) => P
     await db.exec('rollback')
     throw e
   }
+}
+
+/**
+ * Like asUser, but with the claims of an OAuth access token issued to an AI app
+ * (`client_id` set), as Supabase puts them in `request.jwt.claims`.
+ */
+export async function asAiClient<T>(db: Db, userId: string, clientId: string, fn: (tx: Db) => Promise<T>): Promise<T> {
+  return asUser(db, userId, async (tx) => {
+    await tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: userId, role: 'authenticated', client_id: clientId })])
+    return fn(tx)
+  })
 }
 
 export async function rows<T = Record<string, unknown>>(db: Db, sql: string, params: unknown[] = []): Promise<T[]> {
