@@ -1,3 +1,9 @@
 {
-  "installCommand": "npm ci"
+  "installCommand": "npm ci",
+  "crons": [
+    {
+      "path": "/api/tick",
+      "schedule": "0 9 * * *"
+    }
+  ]
 }

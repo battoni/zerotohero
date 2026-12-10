@@ -203,6 +203,7 @@ emoji: 🤖 | color: violet | due: 2026-10-31 | visibility: public
   - São atômicas numa chamada, rodam sob a RLS do usuário e são testadas no PGlite.
   - O upload de evidência vai direto do cliente para o Storage, na pasta do próprio usuário. Os arquivos saem do bucket quando a evidência some (reabrir, remover marco, apagar trilha).
   - A secret key só é usada em `GET /api/evidence/:id/file`, que assina a URL (300 s) depois que a RLS de `evidences` libera a leitura.
+  - E em `GET /api/tick`, o keep-alive: a Vercel Cron chama uma vez por dia com `Authorization: Bearer $CRON_SECRET`, e a rota grava a única linha de `public.heartbeat` (RLS ligada, sem policies). O plano gratuito do Supabase pausa o projeto após 7 dias sem atividade, e um projeto pausado derruba o login e todas as telas com dados (aconteceu entre outubro e dezembro de 2026).
 - **Dados carregados no cliente** (`useAsyncData({ server: false })`). O SSR renderiza o esqueleto da página; SSR com dados fica para depois.
 - **Camada de dados:** a interface `DataRepository` (`app/repositories/types.ts`) tem duas implementações.
   - `supabase.ts`.
@@ -267,20 +268,22 @@ emoji: 🤖 | color: violet | due: 2026-10-31 | visibility: public
 | `NUXT_PUBLIC_DEV_LOGIN` | `.env` (preview/E2E) | Mostra o login por senha fora do `nuxt dev` |
 | `NUXT_PUBLIC_SITE_URL` | `.env` e Vercel | Redirect de OAuth (`<site>/confirm` e `<site>/pt-BR/confirm`) e base de URLs no build |
 | `NUXT_PUBLIC_I18N_BASE_URL` | Vercel (runtime) | Canonical e `hreflang`; no build vem de `NUXT_PUBLIC_SITE_URL` |
+| `CRON_SECRET` | Vercel (produção, `sensitive`) | Protege `GET /api/tick`; a Vercel Cron envia `Authorization: Bearer <valor>` sozinha. Sem ela a rota responde 500 e o projeto volta a pausar |
 | `E2E_BASE_URL` | CI ou local | Roda o E2E contra um servidor já no ar, sem subir o dev |
 
 ### Deploy (Vercel)
 Produção em `https://zerotohero.battoni.dev`. O push no `main` publica.
 
 1. **Projeto:** preset Nuxt, Node 24.x. O `vercel.json` troca a instalação por `npm ci`.
-2. **Variáveis de produção:** `NUXT_PUBLIC_SUPABASE_URL`, `NUXT_PUBLIC_SUPABASE_KEY`, `NUXT_SUPABASE_SECRET_KEY`, `NUXT_PUBLIC_SITE_URL` e `NUXT_PUBLIC_I18N_BASE_URL`.
+2. **Variáveis de produção:** `NUXT_PUBLIC_SUPABASE_URL`, `NUXT_PUBLIC_SUPABASE_KEY`, `NUXT_SUPABASE_SECRET_KEY`, `CRON_SECRET`, `NUXT_PUBLIC_SITE_URL` e `NUXT_PUBLIC_I18N_BASE_URL`.
    - A publishable key vai como `--type config`: é pública por desenho, e a CLI recusa um `NUXT_PUBLIC_` que pareça credencial sem o tipo explícito.
-   - Só a secret key é `sensitive`.
+   - Só a secret key e o `CRON_SECRET` são `sensitive`.
    - Nada de `SEED_*` nem `SUPABASE_PROJECT_REF` na Vercel: são só do `.env` local.
    - Não importar o `.env` pelo painel: as variáveis chegaram vazias em runtime. Adicionar uma a uma pela CLI (`printf "%s" "$VALOR" | vercel env add NOME production`) e conferir com `vercel env pull`.
 3. **Preview:** só `NUXT_PUBLIC_SITE_URL` e `NUXT_PUBLIC_I18N_BASE_URL`. Sem URL do Supabase, os previews rodam em modo demo e não tocam o banco de produção.
 4. **Supabase Auth:** Site URL `https://zerotohero.battoni.dev`. Redirect URLs `https://zerotohero.battoni.dev/confirm` e `https://zerotohero.battoni.dev/pt-BR/confirm`, além das de `http://localhost:3000`.
-5. **Conferir:** `/` e `/pt-BR` respondem 200; `/tracks` redireciona sem sessão; `GET /api/evidence/<uuid>/file` responde 404 para id inexistente; nenhum arquivo em `/_nuxt/` contém a secret key.
+5. **Keep-alive:** `CRON_SECRET` em produção (`openssl rand -hex 32`, `sensitive`). O `vercel.json` agenda `/api/tick` às 09:00 UTC. Conferir em Settings › Cron Jobs e com `curl -H "Authorization: Bearer $CRON_SECRET" https://zerotohero.battoni.dev/api/tick` → `{"ok":true}`. Sem o cabeçalho, 401.
+6. **Conferir:** `/` e `/pt-BR` respondem 200; `/tracks` redireciona sem sessão; `GET /api/evidence/<uuid>/file` responde 404 para id inexistente; nenhum arquivo em `/_nuxt/` contém a secret key.
 
 ---
 
