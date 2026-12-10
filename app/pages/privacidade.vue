@@ -1,3 +1,3 @@
 <template>
-  <LegalPage doc="privacy" :sections="['collect', 'visibility', 'processors', 'cookies', 'retention', 'rights']" />
+  <LegalPage doc="privacy" :sections="['collect', 'visibility', 'processors', 'ai', 'cookies', 'retention', 'rights']" />
 </template>

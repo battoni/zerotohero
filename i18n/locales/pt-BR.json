@@ -424,9 +424,13 @@
         "title": "Serviços que usamos",
         "body": "O Supabase guarda o banco de dados, o login e os arquivos enviados. A Vercel hospeda o app. Google e GitHub cuidam do login. O Google Fonts fornece as fontes, então seu navegador acessa o Google ao carregar uma página. Não vendemos seus dados, não mostramos anúncios e não usamos ferramentas de análise ou rastreamento."
       },
+      "ai": {
+        "title": "Apps de IA que você conecta",
+        "body": "Você pode conectar um app de IA, como o Claude, à sua conta. Ele só ganha acesso depois que você aprova na nossa tela de consentimento, e você pode desconectá-lo quando quiser em Configurações. Um app conectado pode ler as suas trilhas e as que amigos compartilham com você, criar e editar trilhas, e concluir ou reabrir marcos. Ele não pode apagar trilhas nem mudar o seu perfil, os seus amigos ou os seus arquivos. Guardamos um histórico das mudanças que cada app faz, que só você vê em Configurações. O que você compartilha com o próprio app de IA segue a política de privacidade dele."
+      },
       "cookies": {
         "title": "Cookies",
-        "body": "Usamos só os cookies de que o app precisa para funcionar: um mantém você logado e outro lembra o seu idioma."
+        "body": "Usamos só os cookies de que o app precisa para funcionar: um mantém você logado, outro lembra o seu idioma e outro, por até 30 minutos, lembra para onde levar você depois de entrar."
       },
       "retention": {
         "title": "Por quanto tempo guardamos",

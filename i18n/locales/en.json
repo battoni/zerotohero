@@ -424,9 +424,13 @@
         "title": "Services we use",
         "body": "Supabase stores the database, the sign-in and the uploaded files. Vercel hosts the app. Google and GitHub handle sign-in. Google Fonts serves the typefaces, so your browser contacts Google when a page loads. We do not sell your data, show ads or use analytics or tracking tools."
       },
+      "ai": {
+        "title": "AI apps you connect",
+        "body": "You can connect an AI app, such as Claude, to your account. It gets access only after you approve it on our consent page, and you can disconnect it at any time in Settings. A connected app can read your trails and the trails friends share with you, create and edit trails, and complete or reopen milestones. It cannot delete trails or change your profile, friends or files. We keep a history of the changes each app makes, visible only to you in Settings. What you share with the AI app itself is covered by that app's privacy policy."
+      },
       "cookies": {
         "title": "Cookies",
-        "body": "We use only the cookies the app needs to work: one keeps you signed in and one remembers your language."
+        "body": "We use only the cookies the app needs to work: one keeps you signed in, one remembers your language, and one, for up to 30 minutes, remembers where to take you back after signing in."
       },
       "retention": {
         "title": "How long we keep it",
