@@ -143,7 +143,7 @@ async function findUserByEmail(email: string) {
 // Accounts created before the migrations missed the on_auth_user_created trigger; mirror it.
 async function ensureProfile(user: { id: string, user_metadata?: Record<string, string> }) {
   const handle = `user_${user.id.replace(/-/g, '').slice(0, 12)}`
-  const displayName = user.user_metadata?.full_name ?? user.user_metadata?.name ?? null
+  const displayName = (user.user_metadata?.full_name ?? user.user_metadata?.name)?.slice(0, 60) ?? null
   await must(db.from('profiles').upsert({ id: user.id, handle, display_name: displayName, avatar_url: user.user_metadata?.avatar_url ?? null }, { onConflict: 'id', ignoreDuplicates: true }), `profile ${user.id}`)
 }
 
