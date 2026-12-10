@@ -73,7 +73,11 @@ export function toolContext(c: SupabaseConfig, info: TokenInfo): ToolContext {
 
 export const INSTRUCTIONS = 'Zero to Hero keeps study trails: phases of milestones a person completes, with optional evidence. '
   + 'These tools act as the signed-in person. Read with list_my_trails / get_trail; edit a whole plan with get_trail_as_list then update_trail. '
-  + 'Nothing can be deleted from here; the person does that in the app.'
+  + 'Trails, completed milestones, the profile, friends and files cannot be deleted or changed from here; the person does that in the app. '
+  + 'Reopening a milestone drops its evidence, and update_trail with a list removes open milestones left out of it.'
+
+/** Tools that can drop data: reopening removes the evidence; a new list removes open milestones left out of it. */
+export const DESTRUCTIVE: ReadonlySet<string> = new Set(['reopen_milestone', 'update_trail'])
 
 export function createMcpServer(ctx: ToolContext): McpServer {
   const server = new McpServer({ name: 'zerotohero', version: '1.0.0' }, { instructions: INSTRUCTIONS })
@@ -83,7 +87,7 @@ export function createMcpServer(ctx: ToolContext): McpServer {
       title: def.title,
       description: def.description,
       inputSchema: toolShape(name),
-      annotations: { readOnlyHint: !def.write, destructiveHint: false, openWorldHint: false },
+      annotations: { readOnlyHint: !def.write, destructiveHint: DESTRUCTIVE.has(name), openWorldHint: false },
     }, (args: unknown) => runTool(name, ctx, args))
   }
 

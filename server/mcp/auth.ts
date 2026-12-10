@@ -64,6 +64,9 @@ export async function verifyAccessToken(token: string, c: McpAuthConfig, keys: J
   try {
     const { payload } = await jwtVerify(token, keys, {
       issuer: issuer(c),
+      // Supabase OAuth access tokens carry aud "authenticated" (no custom access token hook
+      // here); Supabase does not bind them to this /mcp resource (no RFC 8707 audience).
+      audience: 'authenticated',
       algorithms: ['ES256', 'RS256', 'EdDSA'],
       requiredClaims: ['sub', 'exp'],
     })

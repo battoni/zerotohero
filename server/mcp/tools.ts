@@ -92,7 +92,7 @@ const SHAPES = {
     visibility: z.enum(TRACK_VISIBILITIES).optional(),
     list: listText.optional().describe(
       'Replaces phases and milestones with this list (get_trail_as_list gives the current one). Milestones are matched by title, '
-      + 'so existing ones keep their progress and evidence. Completed milestones cannot be dropped; done/open state of existing '
+      + 'so existing ones keep their progress and evidence. Open milestones left out of the list are removed; completed ones cannot be dropped. Done/open state of existing '
       + 'milestones is changed with complete_milestone / reopen_milestone, not here.',
     ),
   },
@@ -398,7 +398,7 @@ export const TOOLS: ToolDefs = {
   update_trail: {
     title: 'Update a trail',
     description: 'Changes one of my trails: title, goal, emoji, color, target date, visibility and/or the whole list of phases and milestones. '
-      + 'Never deletes completed milestones.',
+      + 'With a list, open milestones left out of it are removed (completed ones must stay, or nothing is saved).',
     write: true,
     async run(ctx, args) {
       const t = await myTrail(ctx, args.trail_id)

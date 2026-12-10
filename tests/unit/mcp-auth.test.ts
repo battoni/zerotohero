@@ -58,6 +58,11 @@ describe('access token validation', () => {
     await expect(verifyAccessToken(await sign({}, { iss: 'https://evil.supabase.co/auth/v1' }), config, keys)).rejects.toBeInstanceOf(TokenError)
   })
 
+  it('refuses another audience', async () => {
+    await expect(verifyAccessToken(await sign({ aud: 'https://evil.example/mcp' }), config, keys)).rejects.toBeInstanceOf(TokenError)
+    await expect(verifyAccessToken(await sign({ aud: undefined }), config, keys)).rejects.toBeInstanceOf(TokenError)
+  })
+
   it('refuses an app session token (no client_id) and an anon token', async () => {
     await expect(verifyAccessToken(await sign({ client_id: undefined }), config, keys)).rejects.toBeInstanceOf(TokenError)
     await expect(verifyAccessToken(await sign({ role: 'anon' }), config, keys)).rejects.toBeInstanceOf(TokenError)
