@@ -346,7 +346,7 @@
       },
       "processors": {
         "title": "Services we use",
-        "body": "Supabase stores the database, the sign-in and the uploaded files. Vercel hosts the app. Google and GitHub handle sign-in. We do not sell your data, show ads or use analytics or tracking tools."
+        "body": "Supabase stores the database, the sign-in and the uploaded files. Vercel hosts the app. Google and GitHub handle sign-in. Google Fonts serves the typefaces, so your browser contacts Google when a page loads. We do not sell your data, show ads or use analytics or tracking tools."
       },
       "cookies": {
         "title": "Cookies",

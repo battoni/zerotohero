@@ -346,7 +346,7 @@
       },
       "processors": {
         "title": "Serviços que usamos",
-        "body": "O Supabase guarda o banco de dados, o login e os arquivos enviados. A Vercel hospeda o app. Google e GitHub cuidam do login. Não vendemos seus dados, não mostramos anúncios e não usamos ferramentas de análise ou rastreamento."
+        "body": "O Supabase guarda o banco de dados, o login e os arquivos enviados. A Vercel hospeda o app. Google e GitHub cuidam do login. O Google Fonts fornece as fontes, então seu navegador acessa o Google ao carregar uma página. Não vendemos seus dados, não mostramos anúncios e não usamos ferramentas de análise ou rastreamento."
       },
       "cookies": {
         "title": "Cookies",
