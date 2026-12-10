@@ -75,3 +75,16 @@ Um **prompt** MCP `review_trail(trail_id)` que pede à IA uma opinião sobre o p
 ## Lacunas conhecidas
 - Sem limite de taxa próprio (serverless sem estado); vale o limite do Supabase.
 - Upload de arquivo como evidência fica fora.
+- Uma escrita feita pela IA aparece no histórico, mas o `client_name` é melhor esforço (lido de `/auth/v1/user/oauth/grants` com o token da IA); se não vier, Configurações usa o nome do app conectado ou "App de IA".
+
+## Decisões da implementação (2026-12-10)
+Pontos que a spec não fixava ou que ficaram mais estritos, e o porquê:
+- **`update_trail` com lista:** os marcos são casados pelo título (sem diferenciar maiúsculas) com os existentes, então quem casa mantém id, conclusão e evidências; as fases também, pelo título. Diferente do "Colar lista" do editor (que recria tudo), a ferramenta **recusa** uma lista que deixe de fora um marco concluído: apagar progresso é coisa da pessoa, no app (M3). O `[x]`/`[ ]` de um marco que já existe não muda o estado; para isso há `complete_milestone`/`reopen_milestone`.
+- **Validação do token:** além de JWKS, `iss` e `exp`, o token precisa ter `client_id` (um token de sessão do próprio app é recusado) e `role = authenticated`. Depois, uma chamada a `/auth/v1/user` com o token confirma que a sessão ainda existe: "Desconectar" (`revokeGrant`) encerra as sessões do app, e sem essa checagem o último access token ainda valeria até expirar (1 h).
+- **RLS de `ai_activity`:** o insert exige `client_id = auth.jwt() ->> 'client_id'`, então só um token emitido para o próprio cliente OAuth grava, e nunca em nome de outro cliente. `tool` só aceita as cinco ferramentas de escrita.
+- **Metadados do recurso:** servidos também em `/.well-known/oauth-protected-resource/mcp` (forma com sufixo da RFC 9728 §3.1), que alguns clientes MCP tentam primeiro. `<site>` vem de `NUXT_PUBLIC_SITE_URL`.
+- **`explore_public_trails`:** segue a tela Explorar (públicas e as de amigos compartilhadas), com `query` e `sort` (`popular`, `recent`, `friends`).
+- **`get_trail`:** devolve evidências de nota e link (e certificado por link) das minhas trilhas; arquivos nunca.
+- **Volta ao consentimento:** o middleware guarda a URL completa de `/oauth/consent?authorization_id=…` num cookie curto (`zth_return_to`, 30 min, só caminho relativo do mesmo site) quando manda para `/login` ou `/welcome`; `afterSignIn` (via `/confirm`) e o fim do onboarding voltam para ela. Só a tela de consentimento usa isso.
+- **API do supabase-js:** a versão instalada (2.116) expõe `auth.oauth.getAuthorizationDetails`, `approveAuthorization`, `denyAuthorization`, `listGrants` e `revokeGrant({ clientId })`; a doc cita `getUserGrants`, que não existe nessa versão.
+- **Nome da fase padrão** de uma lista sem `## ` vem do idioma do perfil ("General"/"Geral"), as mesmas palavras de `editor.defaultPhase` (um teste confere).

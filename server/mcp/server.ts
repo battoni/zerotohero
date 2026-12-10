@@ -1,0 +1,113 @@
+// Builds one MCP server per request (stateless: nothing survives between requests),
+// plus the ToolContext over the person's own Supabase client.
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { createClient } from '@supabase/supabase-js'
+import { z } from 'zod'
+import type { DataRepository } from '../../app/repositories/types'
+import { createSupabaseRepository } from '../../app/repositories/supabase'
+import { TOOLS, TOOL_NAMES, runTool, toolShape, type Client, type ToolContext } from './tools'
+import type { TokenInfo } from './auth'
+
+export interface SupabaseConfig {
+  supabaseUrl: string
+  /** Publishable (anon) key. Never the secret key: RLS must apply. */
+  supabaseKey: string
+  siteUrl: string
+}
+
+/** A Supabase client that acts as the person: every request carries their access token. */
+export function userClient(c: SupabaseConfig, token: string): Client {
+  return createClient(c.supabaseUrl, c.supabaseKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  }) as unknown as Client
+}
+
+/**
+ * The app's repository over a token-only client. It asks `auth.getUser()` for the
+ * signed-in id, which a client without a stored session cannot answer, so the
+ * verified token subject stands in for it.
+ */
+export function repositoryFor(client: Client, userId: string): DataRepository {
+  const auth = {
+    getUser: async () => ({ data: { user: { id: userId } }, error: null }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+  }
+  const scoped = new Proxy(client, {
+    get: (target, prop) => {
+      if (prop === 'auth') return auth
+      const value = Reflect.get(target, prop, target)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  })
+  return createSupabaseRepository(scoped)
+}
+
+/** Name of the OAuth client, read from the person's own grant list. Best effort, at most once per request. */
+function clientNameLookup(c: SupabaseConfig, info: TokenInfo, fetchFn: typeof fetch = fetch) {
+  let pending: Promise<string | null> | null = null
+  return () => {
+    pending ??= fetchFn(`${c.supabaseUrl.replace(/\/+$/, '')}/auth/v1/user/oauth/grants`, {
+      headers: { apikey: c.supabaseKey, Authorization: `Bearer ${info.token}` },
+    }).then(async (r) => {
+      if (!r.ok) return null
+      const grants = await r.json() as { client?: { id?: string, name?: string } }[]
+      return grants.find(g => g.client?.id === info.clientId)?.client?.name ?? null
+    }).catch(() => null)
+    return pending
+  }
+}
+
+export function toolContext(c: SupabaseConfig, info: TokenInfo): ToolContext {
+  const client = userClient(c, info.token)
+  return {
+    client,
+    repo: repositoryFor(client, info.userId),
+    userId: info.userId,
+    clientId: info.clientId,
+    clientName: clientNameLookup(c, info),
+    siteUrl: c.siteUrl,
+    now: () => new Date(),
+  }
+}
+
+export const INSTRUCTIONS = 'Zero to Hero keeps study trails: phases of milestones a person completes, with optional evidence. '
+  + 'These tools act as the signed-in person. Read with list_my_trails / get_trail; edit a whole plan with get_trail_as_list then update_trail. '
+  + 'Nothing can be deleted from here; the person does that in the app.'
+
+export function createMcpServer(ctx: ToolContext): McpServer {
+  const server = new McpServer({ name: 'zerotohero', version: '1.0.0' }, { instructions: INSTRUCTIONS })
+  for (const name of TOOL_NAMES) {
+    const def = TOOLS[name]
+    server.registerTool(name, {
+      title: def.title,
+      description: def.description,
+      inputSchema: toolShape(name),
+      annotations: { readOnlyHint: !def.write, destructiveHint: false, openWorldHint: false },
+    }, (args: unknown) => runTool(name, ctx, args))
+  }
+
+  server.registerPrompt('review_trail', {
+    title: 'Review a trail',
+    description: 'Ask for an opinion on one of my trails: phase order, milestone size, and pace toward the target date.',
+    argsSchema: { trail_id: z.string().uuid().describe('Trail id, from list_my_trails') },
+  }, async ({ trail_id }) => {
+    const res = await runTool('get_trail', ctx, { trail_id })
+    const data = res.isError ? `(Could not load it: ${res.content[0]?.text}. Call get_trail with this id.)` : res.content[0]?.text
+    return {
+      messages: [{
+        role: 'user' as const,
+        content: {
+          type: 'text' as const,
+          text: `Please review my study trail (id ${trail_id}) and give me honest, specific advice:\n`
+            + '1. Is the order of the phases sensible? What would you move?\n'
+            + '2. Are the milestones the right size (concrete, finishable in a few sessions)? Which should be split or merged?\n'
+            + '3. Given my recent pace and the target date, am I on track? What should change?\n'
+            + 'Suggest changes, but do not change the trail until I agree; then use update_trail.\n\n'
+            + `The trail:\n${data}`,
+        },
+      }],
+    }
+  })
+  return server
+}
