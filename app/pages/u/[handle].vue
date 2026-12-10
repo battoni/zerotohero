@@ -1,5 +1,6 @@
 <template>
-  <div class="flex flex-col gap-5 pt-4">
+  <PublicProfileView v-if="publicProfile" :data="publicProfile" />
+  <div v-else class="flex flex-col gap-5 pt-4">
     <UiState :pending="detail === undefined && !error" :error="error" :rows="3" @retry="refresh">
       <p v-if="!detail" class="rounded-card bg-surface p-6 font-semibold shadow-soft" data-testid="profile-not-found">{{ $t('profile.notFound') }}</p>
       <div v-else class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -70,9 +71,19 @@ const repo = useRepo()
 const localePath = useLocalePath()
 const { t } = useI18n()
 const handle = computed(() => String(route.params.handle))
+const { loggedIn } = useSession()
+const loginPath = useLoginPath()
 
-const { data: detail, error, refresh } = useAsyncData(() => `profile-${handle.value}`, () => repo.profile(handle.value), { server: false, watch: [handle] })
-useHead({ title: () => detail.value?.profile.displayName || `@${handle.value}` })
+// Signed out: someone with a public trail renders read-only from server data; anyone else goes to sign in.
+const publicProfile = await usePublicData('users', handle)
+const preview = usePreviewMeta(() => (publicProfile.value ? { kind: 'profile', profile: publicProfile.value } : null))
+if (!loggedIn.value && !publicProfile.value) await navigateTo(loginPath(route.fullPath))
+watch(publicProfile, (v) => {
+  if (!v && !loggedIn.value) navigateTo(loginPath(route.fullPath))
+})
+
+const { data: detail, error, refresh } = useAsyncData(() => `profile-${handle.value}`, () => (loggedIn.value ? repo.profile(handle.value) : Promise.resolve(null)), { server: false, watch: [handle] })
+useHead({ title: () => preview.value?.title ?? (detail.value?.profile.displayName || `@${handle.value}`) })
 
 const weeks = computed(() => weeklyCounts(detail.value?.completedAt ?? [], new Date(), 20))
 const maxWeek = computed(() => Math.max(0, ...weeks.value))

@@ -1,5 +1,6 @@
 <template>
-  <div class="flex flex-col gap-5 pt-4">
+  <PublicTrackView v-if="publicTrack" :track="publicTrack" />
+  <div v-else class="flex flex-col gap-5 pt-4">
     <UiState :pending="track === undefined && !error" :error="track ? null : error" :message="$t('track.loadError')" :rows="4" @retry="refresh">
       <div v-if="!track" class="flex flex-col items-start gap-3 rounded-card bg-surface p-6 shadow-soft" data-testid="track-not-found">
         <p class="font-semibold">{{ $t('track.notFound') }}</p>
@@ -122,9 +123,19 @@ const repo = useRepo()
 const localePath = useLocalePath()
 const { t, locale } = useI18n()
 const id = computed(() => String(route.params.id))
+const { loggedIn } = useSession()
+const loginPath = useLoginPath()
 
-const { data: track, error, refresh } = useAsyncData(() => `track-${id.value}`, () => repo.getTrack(id.value), { server: false, watch: [id], deep: true })
-useHead({ title: () => track.value?.title ?? t('nav.myTracks') })
+// Signed out: a public trail renders read-only from server data; anything else goes to sign in.
+const publicTrack = await usePublicData('tracks', id)
+const preview = usePreviewMeta(() => (publicTrack.value ? { kind: 'track', track: publicTrack.value } : null))
+if (!loggedIn.value && !publicTrack.value) await navigateTo(loginPath(route.fullPath))
+watch(publicTrack, (v) => {
+  if (!v && !loggedIn.value) navigateTo(loginPath(route.fullPath))
+})
+
+const { data: track, error, refresh } = useAsyncData(() => `track-${id.value}`, () => (loggedIn.value ? repo.getTrack(id.value) : Promise.resolve(null)), { server: false, watch: [id], deep: true })
+useHead({ title: () => preview.value?.title ?? track.value?.title ?? t('nav.myTracks') })
 
 const bursts = reactive<Record<string, number>>({})
 const busy = ref(false)

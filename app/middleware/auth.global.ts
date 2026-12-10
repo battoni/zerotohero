@@ -1,11 +1,14 @@
 const PUBLIC = new Set(['/', '/login', '/confirm', '/privacidade', '/termos'])
+// A trail or profile page lets a signed-out visitor in and decides there: public →
+// read-only page, anything else → /login (docs/spec-previews.md).
+const OPEN_TO_VISITORS = /^\/(?:tracks\/(?!new$)[^/]+|u\/[^/]+)$/
 
 export default defineNuxtRouteMiddleware(async (to) => {
   const { loggedIn, loadMe } = useSession()
   const localePath = useLocalePath()
   const path = to.path.replace(/^\/pt-BR(?=\/|$)/, '') || '/'
 
-  if (!PUBLIC.has(path) && !loggedIn.value) {
+  if (!PUBLIC.has(path) && !loggedIn.value && !OPEN_TO_VISITORS.test(path)) {
     if (returnsAfterSignIn(path)) rememberReturn(to.fullPath)
     return navigateTo(localePath('/login'))
   }

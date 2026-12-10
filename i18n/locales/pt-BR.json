@@ -385,7 +385,23 @@
   },
   "meta": {
     "description": "Monte uma trilha de estudo, divida em marcos e vá riscando um por um.",
-    "ogDescription": "Trilhas de estudo com marcos, evidências e amigos."
+    "ogDescription": "Trilhas de estudo com marcos, evidências e amigos.",
+    "slogan": "Do zero ao herói, um marco de cada vez",
+    "trackByline": "{done} de {total} marcos · por {handle}",
+    "profileDescription": "{count} trilha pública | {count} trilhas públicas",
+    "imageAlt": "Zero to Hero: trilhas de estudo com marcos",
+    "trackImageAlt": "Cartão da trilha: {title}, {pct}% concluída",
+    "profileImageAlt": "Cartão do perfil: {name}"
+  },
+  "public": {
+    "bannerTitle": "Uma trilha pública no Zero to Hero",
+    "bannerBody": "Entre para usar como modelo e acompanhar o seu progresso.",
+    "profileBannerTitle": "Um perfil no Zero to Hero",
+    "profileBannerBody": "Entre para criar suas trilhas e acompanhar seus amigos.",
+    "useTemplate": "Usar como modelo",
+    "signIn": "Entrar",
+    "progress": "{done} de {total} marcos",
+    "trails": "Trilhas públicas"
   },
   "legal": {
     "updated": "Atualizado em {date}",
@@ -399,7 +415,7 @@
       },
       "visibility": {
         "title": "Quem pode ver",
-        "body": "Trilhas privadas só você vê. Trilhas para amigos, seus amigos veem. Trilhas públicas, seu nome de usuário, nome exibido e foto ficam visíveis para qualquer pessoa logada no app. Seu e-mail nunca aparece para outras pessoas."
+        "body": "Trilhas privadas só você vê. Trilhas para amigos, seus amigos veem. Trilhas públicas, com seu nome de usuário, nome exibido e foto, ficam visíveis para qualquer pessoa com o link, mesmo sem conta, e o link mostra um cartão de prévia com o título e o progresso. Seu e-mail nunca aparece para outras pessoas."
       },
       "processors": {
         "title": "Serviços que usamos",

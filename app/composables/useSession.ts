@@ -40,8 +40,10 @@ export function useSession() {
       await navigateTo(back)
       return
     }
+    // Back to the page that sent them to sign in; a new user keeps it for after onboarding.
+    const next = profile?.onboarded ? useNextPath().take() : null
     // Navigate first: setLocale would otherwise re-navigate the current page (and remount it).
-    await navigateTo(nuxtApp.$localePath('/tracks', target))
+    await navigateTo(nuxtApp.$localePath(next ?? '/tracks', target))
     if (target !== locale.value) await setLocale(target)
   }
 

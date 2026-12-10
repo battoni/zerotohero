@@ -148,3 +148,27 @@ export interface AiActivity {
   targetTitle: string | null
   createdAt: string
 }
+
+/** What a signed-out visitor sees of a public trail (docs/spec-previews.md): no evidence, followers or account data. */
+export interface PublicOwner {
+  handle: string
+  displayName: string | null
+  avatarUrl: string | null
+}
+
+export interface PublicTrackData {
+  id: string
+  title: string
+  goal: string | null
+  emoji: string
+  color: TrackColor
+  owner: PublicOwner
+  done: number
+  total: number
+  phases: Phase[]
+}
+
+export interface PublicProfileData {
+  profile: PublicOwner
+  tracks: (Pick<Track, 'id' | 'title' | 'emoji' | 'color'> & { done: number, total: number })[]
+}

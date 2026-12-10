@@ -385,7 +385,23 @@
   },
   "meta": {
     "description": "Build a study trail, break it into milestones and tick them off one by one.",
-    "ogDescription": "Study trails with milestones, evidence and friends."
+    "ogDescription": "Study trails with milestones, evidence and friends.",
+    "slogan": "From zero to hero, one milestone at a time",
+    "trackByline": "{done} of {total} milestones · by {handle}",
+    "profileDescription": "{count} public trail | {count} public trails",
+    "imageAlt": "Zero to Hero: study trails with milestones",
+    "trackImageAlt": "Trail card: {title}, {pct}% done",
+    "profileImageAlt": "Profile card: {name}"
+  },
+  "public": {
+    "bannerTitle": "A public trail on Zero to Hero",
+    "bannerBody": "Sign in to use it as a template and track your own progress.",
+    "profileBannerTitle": "A profile on Zero to Hero",
+    "profileBannerBody": "Sign in to create your own trails and follow your friends.",
+    "useTemplate": "Use as template",
+    "signIn": "Sign in",
+    "progress": "{done} of {total} milestones",
+    "trails": "Public trails"
   },
   "legal": {
     "updated": "Last updated: {date}",
@@ -399,7 +415,7 @@
       },
       "visibility": {
         "title": "Who can see it",
-        "body": "Private trails are visible only to you. Friends-only trails are visible to your friends. Public trails, your username, display name and profile picture are visible to anyone signed in to the app. Your email address is never shown to other people."
+        "body": "Private trails are visible only to you. Friends-only trails are visible to your friends. Public trails, with your username, display name and profile picture, are visible to anyone with the link, even without an account, and links to them show a preview card with the title and progress. Your email address is never shown to other people."
       },
       "processors": {
         "title": "Services we use",

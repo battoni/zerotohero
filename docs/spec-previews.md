@@ -54,6 +54,18 @@ Também `og:image:width` 1200, `og:image:height` 630, `og:image:alt` (i18n) e `o
 - `Cache-Control: public, s-maxage=3600, stale-while-revalidate=86400`.
 - Implementação livre (ex.: `nuxt-og-image`/satori), desde que rode na Vercel e não use a secret key.
 
+## Notas da implementação (2026-12-10)
+Onde a construção completou ou se afastou do texto acima, e por quê:
+- **Colunas abertas ao `anon`.** Além das policies, a migration restringe por coluna: `profiles` só `id, handle, display_name, avatar_url` e `milestones` sem `time_spent_minutes`. Idioma, onboarding e tempo gasto não aparecem na página pública, então não precisam sair do banco.
+- **Trilha/perfil não público → 302 para `/login?next=…`.** É o "mesmo comportamento de hoje", agora com a volta. Para ver as tags genéricas com `curl`, use `-L` (o robô do preview segue o redirect e lê o `/login`). Trilha privada, só amigos, arquivada e id inexistente dão o mesmo 302.
+- **A volta depois do login** usa `?next=` no `/login`, guardado num cookie de 15 min (`zth_next`) para atravessar o OAuth; quem acabou de criar a conta passa pelo `/welcome` e só depois vai para a página. Só caminhos do próprio site.
+- **Imagem por idioma.** O cartão do perfil tem texto ("3 trilhas públicas"), então a página em pt-BR pede `/og/user/{handle}.png?lang=pt-BR`. O genérico tem duas versões estáticas: `/og-default.png` (en) e `/og-default.pt-BR.png`. O cartão da trilha não tem texto traduzível e ignora `lang`.
+- **`<title>`** continua com o sufixo " · Zero to Hero" do `titleTemplate` do app; `og:title` sai exatamente como na tabela.
+- **`og:url`, canonical e `og:locale`** vêm do `useLocaleHead` do i18n (base `NUXT_PUBLIC_SITE_URL`), já existente.
+- **Renderização:** satori + `@resvg/resvg-js` (binário nativo; a Vercel instala o de Linux pelo lockfile). Fontes Figtree e IBM Plex Mono em `server/assets/fonts` (OFL). Emoji são SVGs do Twemoji buscados no jsDelivr na hora de desenhar; se a busca falha, o cartão sai sem o emoji. Avatar só de `*.googleusercontent.com` e `avatars.githubusercontent.com` (o `avatar_url` é editável pelo dono). Se o desenho falha, a rota manda o cartão genérico.
+- **Política de privacidade** atualizada: trilha pública agora é visível para quem tem o link, mesmo sem conta.
+- `npm run og:default` redesenha os PNGs genéricos.
+
 ## Pronto quando
 - `curl -A "WhatsApp/2.0" https://zerotohero.battoni.dev/tracks/<id público>` devolve HTML com `og:title`, `og:description` e `og:image` da trilha; a imagem responde `image/png` 1200×630 < 300 KB.
 - O mesmo para uma trilha privada devolve só as tags genéricas.

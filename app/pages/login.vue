@@ -48,9 +48,14 @@ const { mode, enterDemo, afterSignIn } = useSession()
 const { t } = useI18n()
 useHead({ title: () => t('login.title') })
 
+// ?next= (from a public trail or profile) survives the OAuth round trip in a cookie.
+const route = useRoute()
+const nextPath = useNextPath()
+nextPath.remember(route.query.next)
+
 async function demo() {
   enterDemo()
-  await navigateTo(localePath('/tracks'))
+  await navigateTo(localePath(nextPath.take() ?? '/tracks'))
 }
 
 const email = ref('')

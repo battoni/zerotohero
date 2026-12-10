@@ -78,7 +78,7 @@ async function save() {
       return
     }
     await setLocale(lang.value)
-    await navigateTo(localePath('/tracks', lang.value))
+    await navigateTo(localePath(useNextPath().take() ?? '/tracks', lang.value))
   }
   catch (e) {
     errorKey.value = e instanceof RepoError && e.code === 'handle_taken' ? 'welcome.errorTaken' : 'welcome.errorSave'

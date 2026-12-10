@@ -1,0 +1,94 @@
+// What a signed-out visitor may see (docs/spec-previews.md), read with the anonymous
+// client: the publishable key and no session, so the `to anon` RLS policies decide.
+// Never the secret key. Demo mode has no data on the server, so it always answers null.
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '~~/shared/types/database'
+import type { Phase, PublicProfileData, PublicTrackData } from '~~/shared/types/domain'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const HANDLE = /^[a-z0-9_]{3,20}$/
+
+let anon: SupabaseClient<Database> | null = null
+
+function anonClient(): SupabaseClient<Database> | null {
+  const config = useRuntimeConfig()
+  if (config.public.dataMode === 'demo') return null
+  const { url, key } = config.public.supabase as { url?: string, key?: string }
+  if (!url || !key) return null
+  anon ??= createClient<Database>(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  })
+  return anon
+}
+
+function logged<T>(what: string, error: { message: string } | null, value: T): T | null {
+  if (error) {
+    console.error(`[public-read] ${what}: ${error.message}`)
+    return null
+  }
+  return value
+}
+
+/** A public, non-archived trail; null for anything else (private, friends-only, archived, unknown, malformed). */
+export async function readPublicTrack(id: string): Promise<PublicTrackData | null> {
+  const db = anonClient()
+  if (!db || !UUID.test(id)) return null
+  const { data: t, error } = await db.from('tracks').select('id, owner_id, title, goal, emoji, color')
+    .eq('id', id).eq('visibility', 'public').is('archived_at', null).maybeSingle()
+  if (!logged('track', error, t)) return null
+  const [owner, phases, milestones] = await Promise.all([
+    db.from('profiles').select('handle, display_name, avatar_url').eq('id', t!.owner_id).maybeSingle(),
+    db.from('phases').select('id, title, position').eq('track_id', id).order('position'),
+    db.from('milestones').select('id, phase_id, title, tag, position, due_date, completed_at').eq('track_id', id).order('position'),
+  ])
+  if (!logged('owner', owner.error, owner.data) || !logged('phases', phases.error, phases.data) || !logged('milestones', milestones.error, milestones.data)) return null
+  const ms = milestones.data!
+  const shaped: Phase[] = phases.data!.map(p => ({
+    id: p.id,
+    title: p.title,
+    position: p.position,
+    milestones: ms.filter(m => m.phase_id === p.id).map(m => ({
+      id: m.id,
+      phaseId: m.phase_id,
+      title: m.title,
+      tag: m.tag,
+      position: m.position,
+      dueDate: m.due_date,
+      completedAt: m.completed_at,
+      timeSpentMinutes: null,
+      evidenceCount: 0,
+    })),
+  }))
+  return {
+    id: t!.id,
+    title: t!.title,
+    goal: t!.goal,
+    emoji: t!.emoji,
+    color: t!.color,
+    owner: { handle: owner.data!.handle, displayName: owner.data!.display_name, avatarUrl: owner.data!.avatar_url },
+    done: ms.filter(m => m.completed_at).length,
+    total: ms.length,
+    phases: shaped,
+  }
+}
+
+/** Someone with at least one public trail, and only those trails; null otherwise. */
+export async function readPublicProfile(handle: string): Promise<PublicProfileData | null> {
+  const db = anonClient()
+  const h = handle.toLowerCase()
+  if (!db || !HANDLE.test(h)) return null
+  const { data: p, error } = await db.from('profiles').select('id, handle, display_name, avatar_url').eq('handle', h).maybeSingle()
+  if (!logged('profile', error, p)) return null
+  const { data: tracks, error: tError } = await db.from('tracks').select('id, title, emoji, color')
+    .eq('owner_id', p!.id).eq('visibility', 'public').is('archived_at', null).order('updated_at', { ascending: false })
+  if (!logged('profile tracks', tError, tracks) || !tracks!.length) return null
+  const { data: progress, error: pError } = await db.from('track_progress').select('track_id, total, done').in('track_id', tracks!.map(t => t.id))
+  if (!logged('progress', pError, progress)) return null
+  return {
+    profile: { handle: p!.handle, displayName: p!.display_name, avatarUrl: p!.avatar_url },
+    tracks: tracks!.map((t) => {
+      const pr = progress!.find(x => x.track_id === t.id)
+      return { id: t.id, title: t.title, emoji: t.emoji, color: t.color, done: pr?.done ?? 0, total: pr?.total ?? 0 }
+    }),
+  }
+}

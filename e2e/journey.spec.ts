@@ -144,6 +144,16 @@ test('protected pages send signed-out visitors to login', async ({ page }) => {
   await expect(page.getByTestId('login-demo')).toBeVisible()
 })
 
+test('a signed-out visitor to a trail or profile signs in and comes back (demo has no public pages)', async ({ page }) => {
+  await go(page, '/tracks/some-trail')
+  await expect(page).toHaveURL(/\/login\?next=\/tracks\/some-trail$/)
+  await go(page, '/pt-BR/u/someone')
+  await expect(page).toHaveURL(/\/pt-BR\/login\?next=\/u\/someone$/)
+  await page.getByTestId('login-demo-enter').click()
+  await page.waitForURL('**/pt-BR/u/someone')
+  await expect(page.getByTestId('profile-not-found')).toBeVisible()
+})
+
 test('an unknown trail shows a friendly message', async ({ page }) => {
   await enterDemo(page)
   await go(page, '/tracks/does-not-exist')
