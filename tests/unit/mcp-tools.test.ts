@@ -255,7 +255,16 @@ describe('complete_milestone and reopen_milestone', () => {
     expect(text(r)).toMatch(/not found/i)
   })
 
+  it('refuses to reopen a milestone whose evidence has an uploaded file', async () => {
+    const r = await runTool('reopen_milestone', ctx, { milestone_id: M1 })
+    expect(r.isError).toBe(true)
+    expect(text(r)).toMatch(/uploaded file/)
+    expect(db.calls.some(c => c.name === 'reopen_milestone')).toBe(false)
+    expect(history()).toEqual([])
+  })
+
   it('reopens a completed milestone and records it; an open one is left alone', async () => {
+    db.tables.evidences = db.tables.evidences!.filter(e => !e.storage_path)
     expect(json(await runTool('reopen_milestone', ctx, { milestone_id: M1 }))).toMatchObject({ done: false, milestone: 'Linux' })
     expect(history()).toHaveLength(1)
     expect(json(await runTool('reopen_milestone', ctx, { milestone_id: M2 }))).toMatchObject({ already: true })
@@ -264,6 +273,7 @@ describe('complete_milestone and reopen_milestone', () => {
   })
 
   it('reopen reports a database error', async () => {
+    db.tables.evidences = db.tables.evidences!.filter(e => !e.storage_path)
     db.rpc.reopen_milestone = () => ({ data: null, error: { code: '42501', message: 'denied' } })
     expect(text(await runTool('reopen_milestone', ctx, { milestone_id: M1 }))).toMatch(/Not allowed/)
   })

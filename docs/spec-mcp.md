@@ -85,7 +85,7 @@ Um access token OAuth é um JWT `authenticated` comum, com a claim `client_id` a
 ## Lacunas conhecidas
 - Sem limite de taxa próprio (serverless sem estado); vale o limite do Supabase.
 - Upload de arquivo como evidência fica fora.
-- **Arquivo órfão ao reabrir pela IA:** `reopen_milestone` apaga a linha da evidência, mas o arquivo no Storage (evidência enviada no app) só sai quando o próprio cliente o remove, e um token de IA não pode apagar arquivo. Pelo MCP o arquivo fica órfão no bucket (inalcançável pelo app, ocupa espaço). Mesmo caso se `update_trail` remover um marco aberto com arquivo (raro: evidência nasce ao concluir). Limpeza futura: um job com a secret key que apague objetos sem linha em `evidences`.
+- **Reabrir marco com arquivo:** a IA não pode reabrir um marco cuja evidência tem arquivo enviado (a ferramenta avisa e a RPC `reopen_milestone` recusa token com `client_id`, migration `20261210000500_ai_reopen_files.sql`). Sem isso a linha da evidência sairia e o arquivo ficaria órfão no Storage, porque o token da IA não apaga arquivo. A pessoa reabre pelo app, que remove o arquivo. `update_trail` não tem o mesmo caso: só marco concluído tem evidência, e a IA não pode remover marco concluído.
 - **Token não amarrado ao recurso:** o Supabase emite `aud = authenticated` para todo cliente OAuth, sem RFC 8707. Um token de outro cliente OAuth do mesmo projeto é aceito pelo `/mcp`, e o token deste conector vale em toda a API do projeto; o banco é quem limita o que ele faz.
 - Uma escrita feita pela IA aparece no histórico, mas o `client_name` é melhor esforço (lido de `/auth/v1/user/oauth/grants` com o token da IA); se não vier, Configurações usa o nome do app conectado ou "App de IA".
 

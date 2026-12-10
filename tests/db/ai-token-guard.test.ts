@@ -245,3 +245,22 @@ describe('the person\'s own session is unchanged', () => {
     expect(await rows(db, `select name from storage.objects where bucket_id = 'evidence'`)).toEqual([{ name: `${ana}/m/new.pdf` }])
   })
 })
+
+describe('reopening a milestone with an uploaded file', () => {
+  it('is refused for an AI token and allowed for the person', async () => {
+    const [{ id }] = await asUser(db, ana, tx => rows<{ id: string }>(tx, 'select public.create_track($1) as id', [trackPayload('Files', [
+      { title: 'One', milestones: [{ title: 'Cert' }] },
+    ])])) as [{ id: string }]
+    const m = (await milestones(id))[0]!
+    await asUser(db, ana, tx => tx.query('select public.complete_milestone($1, null, null, $2)', [
+      m.id, JSON.stringify({ kind: 'file', storage_path: `${ana}/${m.id}/cert.pdf` }),
+    ]))
+
+    await expect(asAi(ana, tx => tx.query('select public.reopen_milestone($1)', [m.id]))).rejects.toThrow(/uploaded file/)
+    expect((await milestones(id))[0]!.completed_at).not.toBeNull()
+
+    const [{ reopen_milestone: paths }] = await asUser(db, ana, tx => rows<{ reopen_milestone: string[] }>(tx, 'select public.reopen_milestone($1)', [m.id])) as [{ reopen_milestone: string[] }]
+    expect(paths).toEqual([`${ana}/${m.id}/cert.pdf`])
+    expect((await milestones(id))[0]!.completed_at).toBeNull()
+  })
+})

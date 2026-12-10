@@ -447,11 +447,17 @@ export const TOOLS: ToolDefs = {
 
   reopen_milestone: {
     title: 'Reopen a milestone',
-    description: 'Marks a completed milestone of one of my trails as not done again. Its evidence is dropped, as in the app.',
+    description: 'Marks a completed milestone of one of my trails as not done again. Its evidence is dropped, as in the app. Refused when the evidence has an uploaded file (reopen that one in the app).',
     write: true,
     async run(ctx, { milestone_id }) {
       const m = await milestoneOf(ctx, milestone_id)
       if (!m.completedAt) return { done: false, already: true, milestone: m.title, trail: m.trackTitle }
+      // The database refuses this too; checking first gives a clear answer.
+      const { data: files, error } = await ctx.client.from('evidences').select('storage_path').eq('milestone_id', m.id)
+      fail(error)
+      if ((files ?? []).some(f => f.storage_path)) {
+        throw new ToolError('This milestone has an uploaded file. Reopen it in the Zero to Hero app, which also removes the file.')
+      }
       await ctx.repo.reopenMilestone(m.id)
       await record(ctx, 'reopen_milestone', m.trackId, `${m.trackTitle} › ${m.title}`)
       return { done: false, milestone: m.title, trail: m.trackTitle, url: trailUrl(ctx, m.trackId) }
