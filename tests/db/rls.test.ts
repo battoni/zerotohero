@@ -64,9 +64,9 @@ describe('trail visibility', () => {
     expect(await visibleTitles(stranger)).toEqual(['Ana public'])
   })
 
-  it('anonymous visitors see nothing', async () => {
-    const r = await asUser(db, null, tx => rows(tx, 'select id from public.tracks'))
-    expect(r).toHaveLength(0)
+  it('anonymous visitors see only public trails (spec-previews)', async () => {
+    const r = await asUser(db, null, tx => rows<{ title: string }>(tx, 'select title from public.tracks'))
+    expect(r.map(x => x.title)).toEqual(['Ana public'])
   })
 
   it('milestones follow the trail visibility', async () => {
