@@ -1,5 +1,5 @@
 import type {
-  CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile, ProfileDetail,
+  AiActivity, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile, ProfileDetail,
   TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 
@@ -37,6 +37,9 @@ export interface DataRepository {
   profile(handle: string): Promise<ProfileDetail | null>
   /** completed_at of my own milestones completed at or after `since`. */
   myCompletionsSince(since: Date): Promise<string[]>
+
+  /** Latest writes AI apps made for me through MCP, newest first. */
+  aiActivity(limit: number): Promise<AiActivity[]>
 }
 
 export class RepoError extends Error {

@@ -72,6 +72,11 @@ async function save() {
   saving.value = true
   try {
     me.value = await repo.updateProfile({ handle: h, displayName: name.value, locale: lang.value, onboarded: true })
+    const back = takeReturn()
+    if (back) {
+      await navigateTo(back)
+      return
+    }
     await setLocale(lang.value)
     await navigateTo(localePath('/tracks', lang.value))
   }

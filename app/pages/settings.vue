@@ -49,6 +49,8 @@
       </div>
     </section>
 
+    <SettingsAiApps />
+
     <section class="flex flex-col items-start gap-3 rounded-card bg-surface p-5 shadow-soft">
       <h2 class="font-extrabold">{{ $t('settings.account') }}</h2>
       <UiBtn variant="danger" data-testid="settings-signout" @click="leave">{{ $t('nav.signOut') }}</UiBtn>

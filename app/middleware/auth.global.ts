@@ -6,6 +6,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const path = to.path.replace(/^\/pt-BR(?=\/|$)/, '') || '/'
 
   if (!PUBLIC.has(path) && !loggedIn.value) {
+    if (returnsAfterSignIn(path)) rememberReturn(to.fullPath)
     return navigateTo(localePath('/login'))
   }
   if (path === '/login' && loggedIn.value) {
@@ -16,7 +17,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (import.meta.client && loggedIn.value && !PUBLIC.has(path) && path !== '/welcome') {
     try {
       const me = await loadMe()
-      if (me && !me.onboarded) return navigateTo(localePath('/welcome'))
+      if (me && !me.onboarded) {
+        if (returnsAfterSignIn(path)) rememberReturn(to.fullPath)
+        return navigateTo(localePath('/welcome'))
+      }
     }
     catch {
       // Profile fetch failed (network): let the page render and show its own error.

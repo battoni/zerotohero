@@ -34,6 +34,12 @@ export function useSession() {
     const { locale, setLocale } = nuxtApp.$i18n
     const profile = await loadMe(true).catch(() => null)
     const target = profile?.onboarded ? profile.locale : locale.value
+    // Back to where sign-in started (the OAuth consent page); new accounts get there after onboarding.
+    const back = profile?.onboarded ? takeReturn() : null
+    if (back) {
+      await navigateTo(back)
+      return
+    }
     // Navigate first: setLocale would otherwise re-navigate the current page (and remount it).
     await navigateTo(nuxtApp.$localePath('/tracks', target))
     if (target !== locale.value) await setLocale(target)

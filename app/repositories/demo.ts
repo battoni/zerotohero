@@ -653,6 +653,11 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         tracks: summaries,
       } satisfies ProfileDetail
     },
+
+    // AI apps connect only to the real backend.
+    async aiActivity() {
+      return []
+    },
   }
   return repo
 }

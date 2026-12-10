@@ -534,5 +534,19 @@ export function createSupabaseRepository(client: Client): DataRepository {
         tracks,
       } satisfies ProfileDetail
     },
+
+    async aiActivity(limit) {
+      const { data, error } = await client.from('ai_activity').select('*').order('created_at', { ascending: false }).limit(limit)
+      fail(error)
+      return (data ?? []).map(r => ({
+        id: r.id,
+        clientId: r.client_id,
+        clientName: r.client_name,
+        tool: r.tool,
+        trackId: r.track_id,
+        targetTitle: r.target_title,
+        createdAt: r.created_at,
+      }))
+    },
   }
 }

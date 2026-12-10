@@ -137,3 +137,14 @@ export interface ProfileDetail {
 }
 
 export type ExploreFilter = 'popular' | 'friends' | 'recent'
+
+/** A write an AI app made through the MCP endpoint (docs/spec-mcp.md). */
+export interface AiActivity {
+  id: string
+  clientId: string
+  clientName: string | null
+  tool: string
+  trackId: string | null
+  targetTitle: string | null
+  createdAt: string
+}
