@@ -1,5 +1,6 @@
 // GET /og/user/<handle>.png[?lang=pt-BR]: the preview card of someone with a public
 // trail. Anyone else gets the generic card with the same 200.
+import { fetchAvatar } from '../../../og/avatar'
 import { pluralize, profileCard } from '../../../og/card'
 
 export default defineEventHandler(async (event) => {

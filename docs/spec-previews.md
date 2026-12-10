@@ -62,7 +62,7 @@ Onde a construção completou ou se afastou do texto acima, e por quê:
 - **Imagem por idioma.** O cartão do perfil tem texto ("3 trilhas públicas"), então a página em pt-BR pede `/og/user/{handle}.png?lang=pt-BR`. O genérico tem duas versões estáticas: `/og-default.png` (en) e `/og-default.pt-BR.png`. O cartão da trilha não tem texto traduzível e ignora `lang`.
 - **`<title>`** continua com o sufixo " · Zero to Hero" do `titleTemplate` do app; `og:title` sai exatamente como na tabela.
 - **`og:url`, canonical e `og:locale`** vêm do `useLocaleHead` do i18n (base `NUXT_PUBLIC_SITE_URL`), já existente.
-- **Renderização:** satori + `@resvg/resvg-js` (binário nativo; a Vercel instala o de Linux pelo lockfile). Fontes Figtree e IBM Plex Mono em `server/assets/fonts` (OFL). Emoji são SVGs do Twemoji buscados no jsDelivr na hora de desenhar; se a busca falha, o cartão sai sem o emoji. Avatar só de `*.googleusercontent.com` e `avatars.githubusercontent.com` (o `avatar_url` é editável pelo dono). Se o desenho falha, a rota manda o cartão genérico.
+- **Renderização:** satori + `@resvg/resvg-js` (binário nativo; a Vercel instala o de Linux pelo lockfile). Fontes Figtree e IBM Plex Mono em `server/assets/fonts` (OFL). Emoji são SVGs do Twemoji buscados no jsDelivr na hora de desenhar; se a busca falha, o cartão sai sem o emoji. Avatar só de `lh3.googleusercontent.com` e `avatars.githubusercontent.com` (o `avatar_url` é editável pelo dono), com `content-length` declarado de até 1 MB e leitura do corpo limitada a 1 MB. Se o desenho falha, a rota manda o cartão genérico.
 - **Política de privacidade** atualizada: trilha pública agora é visível para quem tem o link, mesmo sem conta.
 - `npm run og:default` redesenha os PNGs genéricos.
 

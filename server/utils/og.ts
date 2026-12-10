@@ -62,29 +62,3 @@ export async function sendCard(event: H3Event, node: Node | null, lang: Lang) {
   setHeader(event, 'Content-Length', png.length)
   return png
 }
-
-// avatar_url is editable by its owner, so the server only fetches from the sign-in providers.
-const AVATAR_HOSTS = /^(?:[a-z0-9-]+\.googleusercontent\.com|avatars\.githubusercontent\.com)$/
-
-/** An avatar as a data: URI for the card: provider host, PNG or JPEG, small, quick; null otherwise. */
-export async function fetchAvatar(url: string | null): Promise<string | null> {
-  let parsed: URL
-  try {
-    parsed = new URL(url ?? '')
-  }
-  catch {
-    return null
-  }
-  if (parsed.protocol !== 'https:' || !AVATAR_HOSTS.test(parsed.hostname)) return null
-  try {
-    const res = await fetch(parsed, { signal: AbortSignal.timeout(3000), redirect: 'error' })
-    const type = res.headers.get('content-type')?.split(';')[0]?.trim()
-    if (!res.ok || (type !== 'image/png' && type !== 'image/jpeg')) return null
-    const buf = Buffer.from(await res.arrayBuffer())
-    if (buf.length > 1_000_000) return null
-    return `data:${type};base64,${buf.toString('base64')}`
-  }
-  catch {
-    return null
-  }
-}
