@@ -14,13 +14,18 @@
           </div>
         </div>
         <p class="text-muted">{{ $t('consent.lede', { name: details.client.name || $t('consent.unnamed') }) }}</p>
+        <p v-if="redirectHost" class="rounded-xl bg-sun-soft px-3 py-2 text-sm font-semibold" data-testid="consent-redirect">
+          {{ $t('consent.sendsTo') }} <span class="num break-all font-bold" data-testid="consent-redirect-host">{{ redirectHost }}</span>
+        </p>
 
         <div class="flex flex-col gap-2">
           <h2 class="font-extrabold">{{ $t('consent.canTitle') }}</h2>
           <ul class="flex list-disc flex-col gap-1 pl-5" data-testid="consent-can">
             <li>{{ $t('consent.canRead') }}</li>
             <li>{{ $t('consent.canWrite') }}</li>
-            <li class="font-semibold">{{ $t('consent.neverDelete') }}</li>
+            <li class="font-semibold">{{ $t('consent.cannot') }}</li>
+            <li>{{ $t('consent.reopenNote') }}</li>
+            <li>{{ $t('consent.listNote') }}</li>
             <li>{{ $t('consent.history') }}</li>
           </ul>
         </div>
@@ -80,6 +85,18 @@ const httpsUrl = (value: string | undefined) => {
 const logo = computed(() => httpsUrl(details.value?.client.logo_uri))
 const site = computed(() => httpsUrl(details.value?.client.uri))
 const siteLabel = computed(() => (site.value ? new URL(site.value).host : ''))
+/** Where Supabase sends the authorization code (the client's registered redirect URI). */
+const redirectHost = computed(() => {
+  const uri = details.value?.redirect_uri
+  if (!uri) return ''
+  try {
+    const u = new URL(uri)
+    return u.host || u.protocol.replace(/:$/, '')
+  }
+  catch {
+    return ''
+  }
+})
 
 /** Back to the AI app. The URL comes from Supabase Auth (the client's registered redirect URI); never a script URL. */
 function leaveTo(url: string) {
@@ -130,8 +147,9 @@ async function decide(action: 'approve' | 'deny') {
   actionError.value = false
   busy.value = true
   try {
-    const call = action === 'approve' ? supabase.auth.oauth.approveAuthorization : supabase.auth.oauth.denyAuthorization
-    const { data, error } = await call(authorizationId.value, { skipBrowserRedirect: true })
+    const { data, error } = action === 'approve'
+      ? await supabase.auth.oauth.approveAuthorization(authorizationId.value, { skipBrowserRedirect: true })
+      : await supabase.auth.oauth.denyAuthorization(authorizationId.value, { skipBrowserRedirect: true })
     if (error || !data?.redirect_url || !leaveTo(data.redirect_url)) actionError.value = true
   }
   catch {

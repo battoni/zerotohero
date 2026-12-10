@@ -348,10 +348,13 @@
   "consent": {
     "title": "Connect an AI app",
     "lede": "{name} wants to use Zero to Hero on your behalf.",
+    "sendsTo": "Access is sent to:",
     "canTitle": "If you allow it, it can",
-    "canRead": "See your trails, milestones and evidence, and explore trails others share.",
-    "canWrite": "Create trails, edit them, and complete or reopen milestones.",
-    "neverDelete": "Never delete a trail, a milestone or a friend.",
+    "canRead": "See what you see in the app: your trails, milestones and evidence, your friends, and the trails friends and others share.",
+    "canWrite": "Create trails and edit them, and complete or reopen milestones.",
+    "cannot": "It cannot delete a trail or a completed milestone, change your profile or your friends, or add or remove files.",
+    "reopenNote": "Reopening a milestone removes that milestone's evidence.",
+    "listNote": "Editing a trail's list can remove open milestones left out of it.",
     "history": "Every change it makes shows up in Settings, where you can disconnect it at any time.",
     "scopesTitle": "It also asks for",
     "scope": {

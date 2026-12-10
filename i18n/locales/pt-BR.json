@@ -348,10 +348,13 @@
   "consent": {
     "title": "Conectar um app de IA",
     "lede": "{name} quer usar o Zero to Hero em seu nome.",
+    "sendsTo": "O acesso vai para:",
     "canTitle": "Se você permitir, ele pode",
-    "canRead": "Ver suas trilhas, marcos e evidências, e explorar trilhas que outras pessoas compartilham.",
-    "canWrite": "Criar trilhas, editá-las e concluir ou reabrir marcos.",
-    "neverDelete": "Nunca apagar uma trilha, um marco ou um amigo.",
+    "canRead": "Ver o que você vê no app: suas trilhas, marcos e evidências, seus amigos e as trilhas que amigos e outras pessoas compartilham.",
+    "canWrite": "Criar trilhas e editá-las, e concluir ou reabrir marcos.",
+    "cannot": "Ele não pode apagar uma trilha nem um marco concluído, mudar seu perfil ou seus amigos, nem enviar ou remover arquivos.",
+    "reopenNote": "Reabrir um marco remove a evidência desse marco.",
+    "listNote": "Editar a lista de uma trilha pode remover marcos abertos que ficarem de fora dela.",
     "history": "Toda mudança que ele fizer aparece em Configurações, onde você pode desconectá-lo quando quiser.",
     "scopesTitle": "Ele também pede",
     "scope": {
