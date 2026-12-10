@@ -29,7 +29,7 @@
     </div>
     <!-- Covers the card so all of it is clickable; controls in the slot sit above it (z-[2]). -->
     <NuxtLink
-      :to="localePath(`/tracks/${track.id}`)"
+      :to="localePath(pathOf(track))"
       class="absolute inset-0 z-[1] rounded-[20px] focus-visible:outline-3 focus-visible:outline-offset-2"
       :aria-labelledby="titleId"
       :data-testid="`track-link-${track.id}`"
@@ -40,6 +40,7 @@
 <script setup lang="ts">
 import type { TrackSummary } from '~~/shared/types/domain'
 import { percent } from '~~/shared/utils/progress'
+import { pathOf } from '~~/shared/utils/slug'
 
 const props = withDefaults(defineProps<{ track: TrackSummary, showProgress?: boolean, headingLevel?: 2 | 3 }>(), { showProgress: true, headingLevel: 2 })
 const localePath = useLocalePath()

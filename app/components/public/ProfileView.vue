@@ -15,7 +15,7 @@
       <div class="grid gap-2.5 md:grid-cols-2" data-testid="public-profile-tracks">
         <NuxtLink
           v-for="tr in data.tracks" :key="tr.id"
-          :to="localePath(`/tracks/${tr.id}`)"
+          :to="localePath(`/u/${data.profile.handle}/${tr.slug}`)"
           class="flex min-w-0 items-center gap-3 rounded-2xl bg-surface-2 p-2.5 hover:brightness-[.98]"
           :data-testid="`public-profile-track-${tr.id}`"
         >

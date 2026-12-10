@@ -9,6 +9,7 @@ import type { Database } from '../../shared/types/database'
 import type { TrackDetail, TrackInput, TrackSummary } from '../../shared/types/domain'
 import { completionAt, isFutureDate, localIsoDate } from '../../shared/utils/dates'
 import { forecastFinish, percent } from '../../shared/utils/progress'
+import { pathOf } from '../../shared/utils/slug'
 import {
   LIMITS, TRACK_COLORS, TRACK_VISIBILITIES, isValidDate, parseTrackList, toTrackList,
   type ParseError, type ParsedTrack,
@@ -130,7 +131,16 @@ function parseList(text: string, now: Date): ParsedTrack {
 
 const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase()
 
-const trailUrl = (ctx: ToolContext, id: string) => `${ctx.siteUrl.replace(/\/$/, '')}/tracks/${id}`
+const site = (ctx: ToolContext) => ctx.siteUrl.replace(/\/$/, '')
+
+/** Link to a trail: /u/<handle>/<slug> when it is public, /tracks/<id> otherwise (docs/spec-pretty-urls.md, U5). */
+const trailLink = (ctx: ToolContext, t: TrackSummary) => `${site(ctx)}${pathOf(t)}`
+
+/** Same, for a trail known only by id (after a write, the slug may have changed). */
+async function trailUrl(ctx: ToolContext, id: string): Promise<string> {
+  const path = await ctx.repo.trackPath(id).catch(() => null)
+  return `${site(ctx)}${path ?? `/tracks/${id}`}`
+}
 
 function summary(t: TrackSummary) {
   return {
@@ -275,7 +285,7 @@ export const TOOLS: ToolDefs = {
         ...summary(t),
         color: t.color,
         is_mine: t.isOwner,
-        url: trailUrl(ctx, t.id),
+        url: trailLink(ctx, t),
         pace: {
           completed_last_28_days: recent,
           forecast_finish: forecast ? localIsoDate(forecast) : null,
@@ -391,7 +401,7 @@ export const TOOLS: ToolDefs = {
       }
       const id = await ctx.repo.createTrack(input)
       await record(ctx, 'create_trail', id, input.title)
-      return { id, title: input.title, visibility: input.visibility, url: trailUrl(ctx, id) }
+      return { id, title: input.title, visibility: input.visibility, url: await trailUrl(ctx, id) }
     },
   },
 
@@ -416,7 +426,7 @@ export const TOOLS: ToolDefs = {
       }
       await ctx.repo.updateTrack(t.id, input)
       await record(ctx, 'update_trail', t.id, input.title)
-      return { id: t.id, title: input.title, visibility: input.visibility, url: trailUrl(ctx, t.id) }
+      return { id: t.id, title: input.title, visibility: input.visibility, url: await trailUrl(ctx, t.id) }
     },
   },
 
@@ -441,7 +451,7 @@ export const TOOLS: ToolDefs = {
       fail(error)
       if (completed === false) return { done: true, already: true, milestone: m.title, trail: m.trackTitle }
       await record(ctx, 'complete_milestone', m.trackId, `${m.trackTitle} › ${m.title}`)
-      return { done: true, milestone: m.title, trail: m.trackTitle, url: trailUrl(ctx, m.trackId) }
+      return { done: true, milestone: m.title, trail: m.trackTitle, url: await trailUrl(ctx, m.trackId) }
     },
   },
 
@@ -460,7 +470,7 @@ export const TOOLS: ToolDefs = {
       }
       await ctx.repo.reopenMilestone(m.id)
       await record(ctx, 'reopen_milestone', m.trackId, `${m.trackTitle} › ${m.title}`)
-      return { done: false, milestone: m.title, trail: m.trackTitle, url: trailUrl(ctx, m.trackId) }
+      return { done: false, milestone: m.title, trail: m.trackTitle, url: await trailUrl(ctx, m.trackId) }
     },
   },
 
@@ -473,7 +483,7 @@ export const TOOLS: ToolDefs = {
       const copy = await ctx.repo.getTrack(id)
       const title = copy?.title ?? null
       await record(ctx, 'copy_public_trail', id, title)
-      return { id, title, url: trailUrl(ctx, id) }
+      return { id, title, url: await trailUrl(ctx, id) }
     },
   },
 }

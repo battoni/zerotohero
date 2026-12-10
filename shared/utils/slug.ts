@@ -62,3 +62,8 @@ export function trailPath(t: TrailAddress): string {
     ? `/u/${encodeURIComponent(t.ownerHandle)}/${encodeURIComponent(t.slug)}`
     : `/tracks/${encodeURIComponent(t.id)}`
 }
+
+/** trailPath of a trail as the screens hold it. */
+export function pathOf(t: { id: string, slug: string, visibility: TrackVisibility, archived: boolean, owner: { handle: string } }): string {
+  return trailPath({ id: t.id, slug: t.slug, ownerHandle: t.owner.handle, visibility: t.visibility, archived: t.archived })
+}

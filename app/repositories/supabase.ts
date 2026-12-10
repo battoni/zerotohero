@@ -7,6 +7,7 @@ import type {
   CompleteInput, Evidence, FeedItem, FriendState, Friends, Milestone, Phase, Profile, ProfileDetail,
   Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
+import { trailPath } from '~~/shared/utils/slug'
 import { RepoError, type DataRepository } from './types'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -53,6 +54,8 @@ const toTrack = (r: TrackRow): Track => ({
   sourceTrackId: r.source_track_id,
   copiesCount: r.copies_count,
   createdAt: r.created_at,
+  slug: r.slug,
+  archived: r.archived_at !== null,
 })
 
 const toMilestone = (r: MilestoneRow): Milestone => ({
@@ -257,6 +260,24 @@ export function createSupabaseRepository(client: Client): DataRepository {
       }
     },
 
+    async resolveTrack(handle, slug) {
+      const { data, error } = await client.rpc('resolve_track', { p_handle: handle, p_slug: slug })
+      fail(error)
+      const r = data?.[0]
+      return r ? { id: r.track_id, handle: r.handle, slug: r.slug } : null
+    },
+
+    async trackPath(id) {
+      if (!UUID.test(id)) return null
+      const { data: t, error } = await client.from('tracks').select('id, owner_id, slug, visibility, archived_at').eq('id', id).maybeSingle()
+      fail(error)
+      if (!t) return null
+      const { data: p, error: pError } = await client.from('profiles').select('handle').eq('id', t.owner_id).maybeSingle()
+      fail(pError)
+      if (!p) return null
+      return trailPath({ id: t.id, slug: t.slug, ownerHandle: p.handle, visibility: t.visibility, archived: t.archived_at !== null })
+    },
+
     async createTrack(input) {
       const { data, error } = await client.rpc('create_track', { payload: toPayload(input) })
       fail(error)
@@ -436,7 +457,7 @@ export function createSupabaseRepository(client: Client): DataRepository {
       const msIds = acts.map(a => a.milestone_id).filter((x): x is string => !!x)
       const [people, tracksRes, msRes, kudosRes] = await Promise.all([
         profilesByIds(acts.map(a => a.actor_id)),
-        client.from('tracks').select('id,title,emoji,color').in('id', trackIds),
+        client.from('tracks').select('id,owner_id,title,emoji,color,slug,visibility,archived_at').in('id', trackIds),
         msIds.length ? client.from('milestones').select('id,title').in('id', msIds) : Promise.resolve({ data: [], error: null }),
         client.from('kudos').select('*').in('activity_id', acts.map(a => a.id)),
       ])
@@ -444,18 +465,24 @@ export function createSupabaseRepository(client: Client): DataRepository {
       fail(msRes.error)
       fail(kudosRes.error)
       const tracks = new Map((tracksRes.data ?? []).map(t => [t.id, t]))
+      // The trail's owner is not always the actor (a follow): their handle builds the link.
+      const owners = await profilesByIds([...tracks.values()].map(t => t.owner_id))
       const titles = new Map((msRes.data ?? []).map(m => [m.id, m.title]))
       const kudos = kudosRes.data ?? []
       return acts.flatMap((a): FeedItem[] => {
         const t = tracks.get(a.track_id)
         const actor = people.get(a.actor_id)
-        if (!t || !actor) return []
+        const owner = t && owners.get(t.owner_id)
+        if (!t || !actor || !owner) return []
         const mine = kudos.filter(k => k.activity_id === a.id)
         return [{
           id: a.id,
           type: a.type,
           actor,
-          track: { id: t.id, title: t.title, emoji: t.emoji, color: t.color },
+          track: {
+            id: t.id, title: t.title, emoji: t.emoji, color: t.color, slug: t.slug, visibility: t.visibility,
+            archived: t.archived_at !== null, ownerHandle: owner.handle,
+          },
           milestoneTitle: a.milestone_id ? (titles.get(a.milestone_id) ?? null) : null,
           createdAt: a.created_at,
           kudosCount: mine.length,
@@ -538,12 +565,24 @@ export function createSupabaseRepository(client: Client): DataRepository {
     async aiActivity(limit) {
       const { data, error } = await client.from('ai_activity').select('*').order('created_at', { ascending: false }).limit(limit)
       fail(error)
+      const ids = [...new Set((data ?? []).map(r => r.track_id).filter((x): x is string => !!x))]
+      const paths = new Map<string, string>()
+      if (ids.length) {
+        const { data: ts, error: tError } = await client.from('tracks').select('id, owner_id, slug, visibility, archived_at').in('id', ids)
+        fail(tError)
+        const owners = await profilesByIds((ts ?? []).map(t => t.owner_id))
+        for (const t of ts ?? []) {
+          const o = owners.get(t.owner_id)
+          if (o) paths.set(t.id, trailPath({ id: t.id, slug: t.slug, ownerHandle: o.handle, visibility: t.visibility, archived: t.archived_at !== null }))
+        }
+      }
       return (data ?? []).map(r => ({
         id: r.id,
         clientId: r.client_id,
         clientName: r.client_name,
         tool: r.tool,
         trackId: r.track_id,
+        trackPath: r.track_id ? (paths.get(r.track_id) ?? null) : null,
         targetTitle: r.target_title,
         createdAt: r.created_at,
       }))

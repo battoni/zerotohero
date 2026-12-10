@@ -35,7 +35,8 @@ async function create(input: TrackInput, done: (ok: boolean) => void, sourceId: 
       id = await repo.createTrack(input)
     }
     done(true)
-    await navigateTo(localePath(`/tracks/${id}`))
+    const path = await repo.trackPath(id).catch(() => null)
+    await navigateTo(localePath(path ?? `/tracks/${id}`))
   }
   catch {
     done(false)

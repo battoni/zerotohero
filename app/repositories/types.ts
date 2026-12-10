@@ -1,6 +1,6 @@
 import type {
   AiActivity, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile, ProfileDetail,
-  TrackDetail, TrackInput, TrackSummary,
+  ResolvedTrail, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 
 export type DataMode = 'demo' | 'supabase'
@@ -14,6 +14,14 @@ export interface DataRepository {
 
   listMyTracks(): Promise<TrackSummary[]>
   getTrack(id: string): Promise<TrackDetail | null>
+  /**
+   * A pretty URL (/u/<handle>/<slug>, current or old handle and slug) to the trail it
+   * points at and its current address; null when there is none the caller may open that
+   * way (a public, non-archived trail, or one of their own).
+   */
+  resolveTrack(handle: string, slug: string): Promise<ResolvedTrail | null>
+  /** Where a visible trail lives now (trailPath in shared/utils/slug.ts); null when not visible. */
+  trackPath(id: string): Promise<string | null>
   createTrack(input: TrackInput): Promise<string>
   updateTrack(id: string, input: TrackInput): Promise<void>
   deleteTrack(id: string): Promise<void>

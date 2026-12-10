@@ -6,13 +6,14 @@
         <p class="font-semibold">{{ $t('track.notFound') }}</p>
         <UiBtn :to="localePath('/tracks')">{{ $t('track.back') }}</UiBtn>
       </div>
-      <TrackEditor v-else :key="id" :initial="initial" :draft-key="`edit:${id}`" :cancel-to="localePath(`/tracks/${id}`)" @save="update" />
+      <TrackEditor v-else :key="id" :initial="initial" :draft-key="`edit:${id}`" :cancel-to="localePath(trailHref)" @save="update" />
     </UiState>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { TrackInput } from '~~/shared/types/domain'
+import { pathOf } from '~~/shared/utils/slug'
 
 const route = useRoute()
 const repo = useRepo()
@@ -20,10 +21,13 @@ const localePath = useLocalePath()
 const { t } = useI18n()
 const id = computed(() => String(route.params.id))
 useHead({ title: () => t('editor.editTitle') })
+// The trail's address (pretty when it is public), known once it loads.
+const trailHref = ref(`/tracks/${id.value}`)
 
 const { data: initial, error, refresh } = useAsyncData(() => `edit-${id.value}`, async (): Promise<TrackInput | null> => {
   const tr = await repo.getTrack(id.value)
   if (!tr || !tr.isOwner) return null
+  trailHref.value = pathOf(tr)
   return {
     title: tr.title,
     goal: tr.goal,
@@ -43,7 +47,9 @@ async function update(input: TrackInput, done: (ok: boolean) => void) {
   try {
     await repo.updateTrack(id.value, input)
     done(true)
-    await navigateTo(localePath(`/tracks/${id.value}`))
+    // A new title or visibility can change the address: ask for the current one.
+    const path = await repo.trackPath(id.value).catch(() => null)
+    await navigateTo(localePath(path ?? `/tracks/${id.value}`))
   }
   catch {
     done(false)

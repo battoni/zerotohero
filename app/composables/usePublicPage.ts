@@ -5,15 +5,16 @@ import type { PreviewSubject, Translate } from '~/utils/preview-meta'
  * Public trail or profile data for a signed-out visitor (docs/spec-previews.md),
  * fetched during SSR so the link preview tags are in the HTML. Signed-in users and
  * demo mode get null: their screens load as before, and demo has no server data.
+ * `trails` takes `<handle>/<slug>` (docs/spec-pretty-urls.md).
  */
-export async function usePublicData<K extends 'tracks' | 'users'>(kind: K, key: Ref<string>) {
-  type Data = K extends 'tracks' ? PublicTrackData : PublicProfileData
+export async function usePublicData<K extends 'tracks' | 'users' | 'trails'>(kind: K, key: Ref<string>) {
+  type Data = K extends 'users' ? PublicProfileData : PublicTrackData
   const { loggedIn, mode } = useSession()
   const { data } = await useAsyncData<Data | null>(
     () => `public-${kind}-${key.value}`,
     () => (mode === 'demo' || loggedIn.value
       ? Promise.resolve(null)
-      : $fetch<Data>(`/api/public/${kind}/${encodeURIComponent(key.value)}`).catch(() => null)),
+      : $fetch<Data>(`/api/public/${kind}/${key.value.split('/').map(encodeURIComponent).join('/')}`).catch(() => null)),
     { watch: [key], default: () => null },
   )
   return data

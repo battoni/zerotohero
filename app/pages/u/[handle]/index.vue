@@ -47,7 +47,7 @@
           <p v-if="!detail.tracks.length" class="text-[13px] text-muted">{{ $t('profile.noTrails') }}</p>
           <NuxtLink
             v-for="tr in detail.tracks" :key="tr.id"
-            :to="localePath(`/tracks/${tr.id}`)"
+            :to="localePath(pathOf(tr))"
             class="flex min-w-0 items-center gap-3 rounded-2xl bg-surface-2 p-2.5 hover:brightness-[.98]"
           >
             <span class="grid size-11 shrink-0 place-items-center rounded-xl text-xl" :class="`cover-${tr.color}`" aria-hidden="true">{{ tr.emoji }}</span>
@@ -65,6 +65,7 @@
 
 <script setup lang="ts">
 import { heatLevel, percent, weeklyCounts } from '~~/shared/utils/progress'
+import { pathOf } from '~~/shared/utils/slug'
 
 const route = useRoute()
 const repo = useRepo()

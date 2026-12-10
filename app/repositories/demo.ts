@@ -2,6 +2,7 @@
 // ownership, activities, kudos) so the product behaves the same without a backend.
 // Pure: no Nuxt imports, so unit tests can load it directly.
 import { parseTrackList } from '~~/shared/utils/track-list'
+import { slugify, trailPath, uniqueSlug } from '~~/shared/utils/slug'
 import type {
   Evidence, FeedItem, FriendState, Friends, Locale, Milestone, Phase, Profile,
   ProfileDetail, Track, TrackDetail, TrackInput, TrackSummary,
@@ -22,6 +23,9 @@ export interface DemoState {
   follows: { userId: string, trackId: string }[]
   activities: Activity[]
   kudos: { activityId: string, userId: string }[]
+  /** Previous slugs and handles, as track_slugs_old / profile_handles_old. */
+  slugHistory: { ownerId: string, slug: string, trackId: string }[]
+  handleHistory: { handle: string, profileId: string }[]
 }
 
 export interface DemoStorage {
@@ -42,7 +46,7 @@ const PEOPLE: Profile[] = [
 
 const DAY = 86_400_000
 /** Bump whenever the stored shape or its rules change: older browser state is then re-seeded. */
-export const DEMO_STATE_VERSION = 2
+export const DEMO_STATE_VERSION = 3
 
 let seq = 0
 function newId(prefix: string): string {
@@ -72,6 +76,8 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
     follows: [],
     activities: [],
     kudos: [],
+    slugHistory: [],
+    handleHistory: [],
   }
 
   const parsed = Object.entries(files)
@@ -121,6 +127,8 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
       sourceTrackId: null,
       copiesCount: { 'ana': 21, 'rafa': 12, 'luiza': 7, 'alex': 4 }[handle] ?? 0,
       createdAt: new Date(now.getTime() - 150 * DAY).toISOString(),
+      slug: uniqueSlug(slugify(track.title ?? slug), s => state.tracks.some(t => t.ownerId === owner.id && t.slug === s)),
+      archived: false,
       phases,
     })
   }
@@ -171,7 +179,7 @@ export function localStorageDemo(key = `zth_demo_v${DEMO_STATE_VERSION}`): DemoS
         if (!raw) return null
         const parsed = JSON.parse(raw) as DemoState
         // Anything older or malformed starts over from the seed.
-        const lists = [parsed?.tracks, parsed?.activities, parsed?.profiles, parsed?.evidences, parsed?.friendships, parsed?.follows, parsed?.kudos]
+        const lists = [parsed?.tracks, parsed?.activities, parsed?.profiles, parsed?.evidences, parsed?.friendships, parsed?.follows, parsed?.kudos, parsed?.slugHistory, parsed?.handleHistory]
         const ok = parsed?.version === DEMO_STATE_VERSION && lists.every(Array.isArray)
           && parsed.profiles.some(p => p.id === parsed.meId)
         return ok ? parsed : null
@@ -200,8 +208,24 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
   const profileOf = (id: string) => state.profiles.find(p => p.id === id)!
   const areFriends = (a: string, b: string) => state.friendships.some(f => f.status === 'accepted'
     && ((f.requesterId === a && f.addresseeId === b) || (f.requesterId === b && f.addresseeId === a)))
-  const canView = (t: StoredTrack) => t.ownerId === state.meId || t.visibility === 'public'
-    || (t.visibility === 'friends' && areFriends(t.ownerId, state.meId))
+  const canView = (t: StoredTrack) => t.ownerId === state.meId
+    || (!t.archived && (t.visibility === 'public' || (t.visibility === 'friends' && areFriends(t.ownerId, state.meId))))
+  const pathOfTrack = (t: StoredTrack) => trailPath({ id: t.id, slug: t.slug, ownerHandle: profileOf(t.ownerId).handle, visibility: t.visibility, archived: t.archived })
+
+  // Mirrors the tracks_slug trigger: a slug follows the title, unique per owner; the
+  // previous one stays in the history until another trail of the owner takes it.
+  const slugFor = (ownerId: string, title: string, trackId: string) =>
+    uniqueSlug(slugify(title), s => state.tracks.some(t => t.ownerId === ownerId && t.slug === s && t.id !== trackId))
+  const setSlug = (t: StoredTrack, previousTitle: string | null) => {
+    if (previousTitle !== null && slugify(previousTitle) === slugify(t.title)) return
+    const old = previousTitle === null ? null : t.slug
+    t.slug = slugFor(t.ownerId, t.title, t.id)
+    if (old !== null && old !== t.slug) {
+      state.slugHistory = state.slugHistory.filter(h => !(h.ownerId === t.ownerId && h.slug === old))
+      state.slugHistory.push({ ownerId: t.ownerId, slug: old, trackId: t.id })
+    }
+    state.slugHistory = state.slugHistory.filter(h => !(h.ownerId === t.ownerId && h.slug === t.slug))
+  }
   const trackById = (id: string) => state.tracks.find(t => t.id === id)
   const findMilestone = (id: string) => {
     for (const t of state.tracks) {
@@ -296,6 +320,12 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         const handle = patch.handle.toLowerCase()
         if (!/^[a-z0-9_]{3,20}$/.test(handle)) throw new RepoError('invalid', 'handle')
         if (state.profiles.some(x => x.id !== p.id && x.handle === handle)) throw new RepoError('handle_taken')
+        // Mirrors the profiles_handle_history trigger.
+        if (handle !== p.handle) {
+          state.handleHistory = state.handleHistory.filter(h => h.handle !== p.handle)
+          state.handleHistory.push({ handle: p.handle, profileId: p.id })
+        }
+        state.handleHistory = state.handleHistory.filter(h => h.handle !== handle)
         p.handle = handle
       }
       if (patch.displayName !== undefined) p.displayName = patch.displayName?.trim() || null
@@ -346,6 +376,24 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       } satisfies TrackDetail
     },
 
+    async resolveTrack(handle, slug) {
+      const h = handle.toLowerCase()
+      const s = slug.toLowerCase()
+      const owner = state.profiles.find(p => p.handle === h)
+        ?? state.profiles.find(p => p.id === state.handleHistory.find(x => x.handle === h)?.profileId)
+      if (!owner) return null
+      const t = state.tracks.find(x => x.ownerId === owner.id && x.slug === s)
+        ?? trackById(state.slugHistory.find(x => x.ownerId === owner.id && x.slug === s)?.trackId ?? '')
+      // Same rule as resolve_track: public and not archived, or my own (U5).
+      if (!t || !(t.ownerId === state.meId || (t.visibility === 'public' && !t.archived))) return null
+      return { id: t.id, handle: owner.handle, slug: t.slug }
+    },
+
+    async trackPath(id) {
+      const t = trackById(id)
+      return t && canView(t) ? pathOfTrack(t) : null
+    },
+
     async createTrack(input) {
       validate(input)
       const id = newId('t')
@@ -362,6 +410,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         sourceTrackId: null,
         copiesCount: 0,
         createdAt: at,
+        slug: '',
+        archived: false,
         phases: input.phases.map((p, pi) => {
           const phaseId = newId('p')
           return {
@@ -375,6 +425,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
           }
         }),
       }
+      setSlug(track, null)
       state.tracks.push(track)
       for (const m of milestonesOf(track).filter(x => x.completedAt)) recordCompletion(track, m)
       syncCompleted(track)
@@ -388,7 +439,9 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (!t || t.ownerId !== state.meId) throw new RepoError('not_found')
       const existing = new Map(milestonesOf(t).map(m => [m.id, m]))
       const phaseIds = new Set(t.phases.map(p => p.id))
+      const previousTitle = t.title
       t.title = input.title.trim()
+      setSlug(t, previousTitle)
       t.goal = input.goal?.trim() || null
       t.emoji = input.emoji || '🎯'
       t.color = input.color
@@ -434,6 +487,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (!t || t.ownerId !== state.meId) throw new RepoError('not_found')
       const ms = new Set(milestonesOf(t).map(m => m.id))
       state.tracks = state.tracks.filter(x => x.id !== id)
+      state.slugHistory = state.slugHistory.filter(h => h.trackId !== id)
       state.follows = state.follows.filter(f => f.trackId !== id)
       state.evidences = state.evidences.filter(e => !ms.has(e.milestoneId))
       dropActivities(a => a.trackId === id)
@@ -521,6 +575,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         sourceTrackId: src.id,
         copiesCount: 0,
         createdAt: now().toISOString(),
+        archived: false,
         phases: src.phases.map((p) => {
           const phaseId = newId('p')
           return {
@@ -530,6 +585,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
           }
         }),
       }
+      setSlug(copy, null)
       state.tracks.push(copy)
       if (first) src.copiesCount += 1
       persist()
@@ -607,7 +663,10 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
             id: a.id,
             type: a.type,
             actor: clone(profileOf(a.actorId)),
-            track: { id: t.id, title: t.title, emoji: t.emoji, color: t.color },
+            track: {
+              id: t.id, title: t.title, emoji: t.emoji, color: t.color, slug: t.slug, visibility: t.visibility,
+              archived: t.archived, ownerHandle: profileOf(t.ownerId).handle,
+            },
             milestoneTitle: a.milestoneId ? (findMilestone(a.milestoneId)?.milestone.title ?? null) : null,
             createdAt: a.createdAt,
             kudosCount: kudos.length,

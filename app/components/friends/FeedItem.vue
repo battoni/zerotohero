@@ -8,7 +8,7 @@
         <i18n-t :keypath="`friends.activity.${item.type}`" scope="global" tag="span">
           <template #milestone><b>“{{ item.milestoneTitle }}”</b></template>
           <template #track>
-            <NuxtLink :to="localePath(`/tracks/${item.track.id}`)" class="font-semibold italic hover:underline">{{ item.track.emoji }} {{ item.track.title }}</NuxtLink>
+            <NuxtLink :to="localePath(trailPath(item.track))" class="font-semibold italic hover:underline">{{ item.track.emoji }} {{ item.track.title }}</NuxtLink>
           </template>
         </i18n-t>
       </p>
@@ -33,6 +33,7 @@
 
 <script setup lang="ts">
 import type { FeedItem } from '~~/shared/types/domain'
+import { trailPath } from '~~/shared/utils/slug'
 
 const props = defineProps<{ item: FeedItem, meId: string | undefined }>()
 const emit = defineEmits<{ kudos: [item: FeedItem] }>()

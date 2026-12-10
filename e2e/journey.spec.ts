@@ -208,3 +208,57 @@ test('privacy and terms open without signing in, from the footer', async ({ page
   await go(page, '/pt-BR/privacidade')
   await expect(page.getByTestId('legal-privacy')).toBeVisible()
 })
+
+test.describe('pretty trail URLs (docs/spec-pretty-urls.md)', () => {
+  test('a public trail opens at /u/<handle>/<slug>, and /tracks/<id> moves there', async ({ page }) => {
+    await enterDemo(page)
+    await go(page, '/u/ana/technical-english')
+    await expect(page.getByTestId('track-title')).toHaveText('Technical English')
+
+    await go(page, '/tracks/t-ana.technical-english')
+    await expect(page).toHaveURL(/\/u\/ana\/technical-english$/)
+    await expect(page.getByTestId('track-title')).toHaveText('Technical English')
+
+    await go(page, '/pt-BR/tracks/t-ana.technical-english')
+    await expect(page).toHaveURL(/\/pt-BR\/u\/ana\/technical-english$/)
+  })
+
+  test('cards link a public trail by its pretty URL and a friends-only one by id', async ({ page }) => {
+    await enterDemo(page)
+    await expect(page.locator('a[href="/u/alex/my-first-portfolio"]')).toHaveCount(1)
+    await expect(page.locator('a[href^="/tracks/t-alex.python-foundations"]')).toHaveCount(1)
+  })
+
+  test('renaming a public trail keeps the old address working', async ({ page }) => {
+    await enterDemo(page)
+    await go(page, '/tracks/new')
+    await page.getByTestId('editor-start-paste').click()
+    await page.getByTestId('editor-paste').fill('# Learn Go\nvisibility: public\n## Basics\n- Tour of Go')
+    await page.getByTestId('editor-save').click()
+    await page.waitForURL(/\/u\/alex\/learn-go$/)
+    await expect(page.getByTestId('track-title')).toHaveText('Learn Go')
+
+    await page.getByTestId('track-edit').click()
+    await page.getByTestId('editor-title').fill('Learn Go in depth')
+    await page.getByTestId('editor-save').click()
+    await page.waitForURL(/\/u\/alex\/learn-go-in-depth$/)
+
+    await go(page, '/u/alex/learn-go')
+    await expect(page).toHaveURL(/\/u\/alex\/learn-go-in-depth$/)
+    await expect(page.getByTestId('track-title')).toHaveText('Learn Go in depth')
+  })
+
+  test('a signed-out visitor to a pretty URL signs in and comes back', async ({ page }) => {
+    await go(page, '/u/ana/technical-english')
+    await expect(page).toHaveURL(/\/login\?next=\/u\/ana\/technical-english$/)
+    await page.getByTestId('login-demo-enter').click()
+    await page.waitForURL('**/u/ana/technical-english')
+    await expect(page.getByTestId('track-title')).toHaveText('Technical English')
+  })
+
+  test('an unknown pretty URL shows the friendly message', async ({ page }) => {
+    await enterDemo(page)
+    await go(page, '/u/ana/no-such-trail')
+    await expect(page.getByTestId('track-not-found')).toBeVisible()
+  })
+})

@@ -61,7 +61,7 @@
               <span class="min-w-0">
                 <span class="font-bold">{{ appName(h) }}</span>
                 {{ KNOWN_TOOLS.has(h.tool) ? $t(`settings.ai.tool.${h.tool}`) : h.tool }}
-                <NuxtLink v-if="h.trackId" :to="localePath(`/tracks/${h.trackId}`)" class="font-semibold text-violet break-words">{{ h.targetTitle }}</NuxtLink>
+                <NuxtLink v-if="h.trackPath" :to="localePath(h.trackPath)" class="font-semibold text-violet break-words">{{ h.targetTitle }}</NuxtLink>
                 <span v-else class="font-semibold break-words">{{ h.targetTitle }}</span>
               </span>
               <time class="text-[13px] text-muted" :datetime="h.createdAt">{{ relativeTime(h.createdAt, locale) }}</time>

@@ -33,7 +33,7 @@ function logged<T>(what: string, error: { message: string } | null, value: T): T
 export async function readPublicTrack(id: string): Promise<PublicTrackData | null> {
   const db = anonClient()
   if (!db || !UUID.test(id)) return null
-  const { data: t, error } = await db.from('tracks').select('id, owner_id, title, goal, emoji, color')
+  const { data: t, error } = await db.from('tracks').select('id, owner_id, slug, title, goal, emoji, color')
     .eq('id', id).eq('visibility', 'public').is('archived_at', null).maybeSingle()
   if (!logged('track', error, t)) return null
   const [owner, phases, milestones] = await Promise.all([
@@ -61,6 +61,7 @@ export async function readPublicTrack(id: string): Promise<PublicTrackData | nul
   }))
   return {
     id: t!.id,
+    slug: t!.slug,
     title: t!.title,
     goal: t!.goal,
     emoji: t!.emoji,
@@ -72,6 +73,24 @@ export async function readPublicTrack(id: string): Promise<PublicTrackData | nul
   }
 }
 
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+/**
+ * A public trail by pretty URL (docs/spec-pretty-urls.md): current or old handle and
+ * slug. The data carries the current handle and slug, so the page can point canonical
+ * and og:url at the current address. resolve_track answers the anonymous caller only for
+ * public, non-archived trails; anything else is null, like an unknown address.
+ */
+export async function readPublicTrailByPath(handle: string, slug: string): Promise<PublicTrackData | null> {
+  const db = anonClient()
+  const h = handle.toLowerCase()
+  const s = slug.toLowerCase()
+  if (!db || !HANDLE.test(h) || !SLUG.test(s) || s.length > 80) return null
+  const { data, error } = await db.rpc('resolve_track', { p_handle: h, p_slug: s })
+  const hit = logged('resolve', error, data)?.[0]
+  return hit ? readPublicTrack(hit.track_id) : null
+}
+
 /** Someone with at least one public trail, and only those trails; null otherwise. */
 export async function readPublicProfile(handle: string): Promise<PublicProfileData | null> {
   const db = anonClient()
@@ -79,7 +98,7 @@ export async function readPublicProfile(handle: string): Promise<PublicProfileDa
   if (!db || !HANDLE.test(h)) return null
   const { data: p, error } = await db.from('profiles').select('id, handle, display_name, avatar_url').eq('handle', h).maybeSingle()
   if (!logged('profile', error, p)) return null
-  const { data: tracks, error: tError } = await db.from('tracks').select('id, title, emoji, color')
+  const { data: tracks, error: tError } = await db.from('tracks').select('id, slug, title, emoji, color')
     .eq('owner_id', p!.id).eq('visibility', 'public').is('archived_at', null).order('updated_at', { ascending: false })
   if (!logged('profile tracks', tError, tracks) || !tracks!.length) return null
   const { data: progress, error: pError } = await db.from('track_progress').select('track_id, total, done').in('track_id', tracks!.map(t => t.id))
@@ -88,7 +107,7 @@ export async function readPublicProfile(handle: string): Promise<PublicProfileDa
     profile: { handle: p!.handle, displayName: p!.display_name, avatarUrl: p!.avatar_url },
     tracks: tracks!.map((t) => {
       const pr = progress!.find(x => x.track_id === t.id)
-      return { id: t.id, title: t.title, emoji: t.emoji, color: t.color, done: pr?.done ?? 0, total: pr?.total ?? 0 }
+      return { id: t.id, slug: t.slug, title: t.title, emoji: t.emoji, color: t.color, done: pr?.done ?? 0, total: pr?.total ?? 0 }
     }),
   }
 }

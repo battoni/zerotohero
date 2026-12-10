@@ -1,7 +1,8 @@
 const PUBLIC = new Set(['/', '/login', '/confirm', '/privacidade', '/termos'])
 // A trail or profile page lets a signed-out visitor in and decides there: public →
-// read-only page, anything else → /login (docs/spec-previews.md).
-const OPEN_TO_VISITORS = /^\/(?:tracks\/(?!new$)[^/]+|u\/[^/]+)$/
+// read-only page, anything else → /login (docs/spec-previews.md). Trails also live at
+// /u/<handle>/<slug> (docs/spec-pretty-urls.md).
+const OPEN_TO_VISITORS = /^\/(?:tracks\/(?!new$)[^/]+|u\/[^/]+(?:\/[^/]+)?)$/
 
 export default defineNuxtRouteMiddleware(async (to) => {
   const { loggedIn, loadMe } = useSession()

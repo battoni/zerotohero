@@ -298,3 +298,50 @@ describe('stored demo state', () => {
     }
   })
 })
+
+describe('pretty URLs (docs/spec-pretty-urls.md)', () => {
+  it('gives seeded and new trails a slug, unique per owner', async () => {
+    const mine = await repo.listMyTracks()
+    expect(mine.map(t => t.slug).sort()).toEqual(['my-first-portfolio', 'python-foundations'])
+    const a = await repo.getTrack(await repo.createTrack({ ...input, title: 'Python foundations!' }))
+    expect(a!.slug).toBe('python-foundations-2')
+    const b = await repo.getTrack(await repo.createTrack({ ...input, title: 'Edit' }))
+    expect(b!.slug).toBe('edit-2')
+  })
+
+  it('resolves current and old slugs and handles to the current address', async () => {
+    const id = await repo.createTrack({ ...input, title: 'Learn Go', visibility: 'public' })
+    expect(await repo.resolveTrack('alex', 'learn-go')).toEqual({ id, handle: 'alex', slug: 'learn-go' })
+    await repo.updateTrack(id, { ...input, title: 'Learn Go fast', visibility: 'public' })
+    expect(await repo.resolveTrack('alex', 'learn-go')).toEqual({ id, handle: 'alex', slug: 'learn-go-fast' })
+    await repo.updateProfile({ handle: 'alexander' })
+    expect(await repo.resolveTrack('alex', 'learn-go')).toEqual({ id, handle: 'alexander', slug: 'learn-go-fast' })
+    expect(await repo.resolveTrack('ALEXANDER', 'Learn-Go-Fast')).toEqual({ id, handle: 'alexander', slug: 'learn-go-fast' })
+    expect(await repo.trackPath(id)).toBe('/u/alexander/learn-go-fast')
+  })
+
+  it('a rename that keeps the slug records nothing; an old slug reused goes to the new trail', async () => {
+    const first = await repo.createTrack({ ...input, title: 'Terraform', visibility: 'public' })
+    await repo.updateTrack(first, { ...input, title: 'Terraform!', visibility: 'public' })
+    expect((await repo.getTrack(first))!.slug).toBe('terraform')
+    await repo.updateTrack(first, { ...input, title: 'Terraform advanced', visibility: 'public' })
+    const second = await repo.createTrack({ ...input, title: 'Terraform', visibility: 'public' })
+    expect((await repo.resolveTrack('alex', 'terraform'))!.id).toBe(second)
+  })
+
+  it('resolves a non-public trail only for its owner, and links it by id (U5)', async () => {
+    // Python foundations is alex's friends-only trail; Ana's trail is public.
+    const mine = (await repo.listMyTracks()).find(t => t.slug === 'python-foundations')!
+    expect(await repo.resolveTrack('alex', 'python-foundations')).toEqual({ id: mine.id, handle: 'alex', slug: 'python-foundations' })
+    expect(await repo.trackPath(mine.id)).toBe(`/tracks/${mine.id}`)
+    const ana = (await repo.explore({})).find(t => t.owner.handle === 'ana')!
+    expect(await repo.trackPath(ana.id)).toBe(`/u/ana/${ana.slug}`)
+    await repo.updateTrack(mine.id, { ...input, title: mine.title, visibility: 'public' })
+    expect(await repo.trackPath(mine.id)).toBe('/u/alex/python-foundations')
+  })
+
+  it('feed items carry what a link to the trail needs', async () => {
+    const item = (await repo.feed())[0]!
+    expect(item.track).toMatchObject({ slug: expect.any(String), ownerHandle: expect.any(String), archived: false })
+  })
+})

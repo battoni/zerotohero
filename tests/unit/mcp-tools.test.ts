@@ -20,6 +20,7 @@ const NOW = new Date('2026-12-10T12:00:00Z')
 const track = (id: string, owner: string, title: string, visibility = 'private') => ({
   id, owner_id: owner, title, goal: null, emoji: '🎯', color: 'violet', target_date: null, visibility,
   source_track_id: null, copies_count: 0, created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z', archived_at: null,
+  slug: title.toLowerCase(),
 })
 
 let db: FakeDb
@@ -122,6 +123,11 @@ describe('read tools', () => {
     expect(JSON.stringify(r)).not.toContain('z.pdf')
   })
 
+  it('links a public trail by its pretty URL and a private one by id (U5)', async () => {
+    expect(json(await runTool('get_trail', ctx, { trail_id: T1 })).url).toBe(`https://zth.test/tracks/${T1}`)
+    expect(json(await runTool('get_trail', ctx, { trail_id: T2 })).url).toBe('https://zth.test/u/rafa/rust')
+  })
+
   it('get_trail rejects a bad id and reports a missing trail', async () => {
     expect((await runTool('get_trail', ctx, { trail_id: 'nope' })).isError).toBe(true)
     const r = await runTool('get_trail', ctx, { trail_id: '10000000-0000-4000-8000-000000000099' })
@@ -201,6 +207,16 @@ describe('update_trail', () => {
     expect(payload()).toMatchObject({ title: 'Cloud 2', visibility: 'public' })
     expect(payload().phases[0]!.milestones.map(m => m.id)).toEqual([M1, M2])
     expect(history()[0]).toMatchObject({ tool: 'update_trail', track_id: T1 })
+  })
+
+  it('answers with the address the trail has after the write', async () => {
+    // The fake RPC does not run the database triggers: apply what they would.
+    db.rpc.update_track = () => {
+      Object.assign(db.tables.tracks!.find(t => t.id === T1)!, { visibility: 'public', slug: 'cloud-2' })
+      return { data: null, error: null }
+    }
+    const r = json(await runTool('update_trail', ctx, { trail_id: T1, title: 'Cloud 2', visibility: 'public' }))
+    expect(r.url).toBe('https://zth.test/u/ana/cloud-2')
   })
 
   it('matches a new list by title, so progress stays', async () => {

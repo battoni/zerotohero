@@ -46,6 +46,9 @@ export interface Track {
   sourceTrackId: string | null
   copiesCount: number
   createdAt: string
+  /** Unique per owner, follows the title (docs/spec-pretty-urls.md). */
+  slug: string
+  archived: boolean
 }
 
 export interface TrackSummary extends Track {
@@ -110,7 +113,7 @@ export interface FeedItem {
   id: string
   type: ActivityType
   actor: Profile
-  track: Pick<Track, 'id' | 'title' | 'emoji' | 'color'>
+  track: Pick<Track, 'id' | 'title' | 'emoji' | 'color' | 'slug' | 'visibility' | 'archived'> & { ownerHandle: string }
   milestoneTitle: string | null
   createdAt: string
   kudosCount: number
@@ -145,6 +148,8 @@ export interface AiActivity {
   clientName: string | null
   tool: string
   trackId: string | null
+  /** Where the trail lives now (trailPath), null when it is gone. */
+  trackPath: string | null
   targetTitle: string | null
   createdAt: string
 }
@@ -158,6 +163,7 @@ export interface PublicOwner {
 
 export interface PublicTrackData {
   id: string
+  slug: string
   title: string
   goal: string | null
   emoji: string
@@ -170,5 +176,12 @@ export interface PublicTrackData {
 
 export interface PublicProfileData {
   profile: PublicOwner
-  tracks: (Pick<Track, 'id' | 'title' | 'emoji' | 'color'> & { done: number, total: number })[]
+  tracks: (Pick<Track, 'id' | 'slug' | 'title' | 'emoji' | 'color'> & { done: number, total: number })[]
+}
+
+/** Where a pretty URL points now (resolve_track). */
+export interface ResolvedTrail {
+  id: string
+  handle: string
+  slug: string
 }
