@@ -59,15 +59,11 @@ export function useLoginPath() {
 
 /** Remembers ?next= across the OAuth round trip (a plain /login forgets it); `take` reads it once. */
 export function useNextPath() {
-  const cookie = useCookie<string | null>('zth_next', { maxAge: 900, sameSite: 'lax', default: () => null })
   return {
     remember(raw: unknown) {
-      cookie.value = safeNextPath(raw)
+      nextCookie().value = safeNextPath(raw)
     },
-    take() {
-      const path = safeNextPath(cookie.value)
-      cookie.value = null
-      return path
-    },
+    /** Reading it clears it, and the consent return too (app/utils/return-to.ts). */
+    take: takeNext,
   }
 }

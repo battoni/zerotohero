@@ -37,7 +37,8 @@ export function useSession() {
     // Back to where sign-in started (the OAuth consent page); new accounts get there after onboarding.
     const back = profile?.onboarded ? takeReturn() : null
     if (back) {
-      await navigateTo(back)
+      await navigateTo(localizeReturnPath(back, target))
+      if (target !== locale.value) await setLocale(target)
       return
     }
     // Back to the page that sent them to sign in; a new user keeps it for after onboarding.

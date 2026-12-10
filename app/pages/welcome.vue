@@ -74,7 +74,9 @@ async function save() {
     me.value = await repo.updateProfile({ handle: h, displayName: name.value, locale: lang.value, onboarded: true })
     const back = takeReturn()
     if (back) {
-      await navigateTo(back)
+      // Navigate first: setLocale would otherwise re-navigate the current page.
+      await navigateTo(localizeReturnPath(back, lang.value))
+      if (lang.value !== locale.value) await setLocale(lang.value)
       return
     }
     await setLocale(lang.value)

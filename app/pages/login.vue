@@ -52,6 +52,8 @@ useHead({ title: () => t('login.title') })
 const route = useRoute()
 const nextPath = useNextPath()
 nextPath.remember(route.query.next)
+// A fresh ?next= wins over an older, abandoned trip to the consent page.
+if (route.query.next !== undefined) forgetReturn()
 
 async function demo() {
   enterDemo()
