@@ -1,6 +1,6 @@
 # Zero to Hero — Roadmap pós-MVP
 
-Atualizado: 2026-09-23 · status: **Fase 1 em andamento** (1.1 no ar; falta o OAuth)
+Atualizado: 2026-12-10 · status: **Fase 1 concluída** (no ar, login Google e GitHub testados) · em construção: preview de link (4.1, antecipada) e MCP (novo)
 
 O MVP da `docs/spec-mvp.md` está pronto. Daqui em diante o produto cresce por fases. Cada item, ao começar, detalha na spec o que muda no modelo de dados, nas telas e nos testes. Esta página guarda a ordem, as decisões já tomadas e o que ainda precisa ser decidido.
 
@@ -68,7 +68,7 @@ Um desenho só para os itens 3.1–3.3: uma migration coerente, o formato de lis
 
 ## Fase 4 — Páginas públicas e desempenho
 
-### 4.1 SSR com dados
+### 4.1 SSR com dados — antecipada, em construção (`docs/spec-previews.md`)
 - Trilha pública e perfil renderizados no servidor, com título, descrição e `og:image` para o preview de link, e indexáveis.
 - As telas privadas continuam carregando no cliente.
 
@@ -97,6 +97,9 @@ Um desenho só para os itens 3.1–3.3: uma migration coerente, o formato de lis
 ---
 
 ## Fase 6 — IA
+
+### 6.0 Conectar uma IA (MCP) — em construção (`docs/spec-mcp.md`)
+- Servidor MCP remoto com OAuth do Supabase: a pessoa conecta o Claude (ou outra IA) e cria, edita, conclui marcos e pede opinião sobre as trilhas. Nunca apaga.
 
 ### 6.1 Gerador de perguntas
 - Gera perguntas de revisão ou de simulado a partir dos marcos, das notas e do checklist de uma trilha.

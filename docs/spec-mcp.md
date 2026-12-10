@@ -1,0 +1,77 @@
+# Spec — Conectar uma IA (MCP)
+
+Atualizado: 2026-12-10 · status: **em construção** · roadmap: novo item, antes da Fase 6
+
+## Por quê
+A pessoa quer conversar com uma IA (Claude, ChatGPT, Cursor…) sobre as próprias trilhas: criar uma trilha nova, editar, marcar progresso e pedir opinião sobre o plano. O app expõe um servidor MCP remoto que a IA usa em nome da pessoa.
+
+Inspirado na integração do Life Shifter (Laravel, chave pessoal). Aqui a autenticação é OAuth pelo próprio Supabase, para funcionar no claude.ai, no Claude Desktop/mobile e no Claude Code, e para a RLS continuar decidindo tudo.
+
+## Decisões (dono, 2026-12-10)
+| | Decisão |
+| --- | --- |
+| M1 | Autenticação por **OAuth 2.1 do Supabase Auth** (servidor OAuth do projeto, registro dinâmico de cliente ligado). A pessoa aprova numa tela de consentimento do app. |
+| M2 | O endpoint MCP chama o Supabase **com o token da pessoa**: a RLS e as RPCs existentes valem como no app. A secret key **não** é usada no MCP. |
+| M3 | Ler e escrever; **nunca apagar**. A lista de ferramentas é fechada e um teste falha se aparecer ferramenta cujo nome apaga, remove ou arquiva. |
+| M4 | Toda escrita fica num histórico que a pessoa vê em Configurações. |
+| M5 | A pessoa vê e revoga os apps conectados em Configurações. |
+
+## Pré-requisito no Supabase (dono, painel)
+Authentication › OAuth Server: ligar; **Authorization path** `/oauth/consent`; **Dynamic client registration** ligado. O projeto já assina com ES256 (exigência do servidor OAuth). Conferir: `GET https://<ref>.supabase.co/.well-known/oauth-authorization-server/auth/v1` responde 200.
+
+## Tela de consentimento `/oauth/consent` (e `/pt-BR/oauth/consent`)
+- Lê `authorization_id` da query. Sem sessão → `/login` e volta para a mesma URL (com a query) depois do login e do onboarding.
+- Mostra o nome do cliente (e o ícone/URL, se vier), os escopos pedidos em linguagem simples, e o que a IA pode fazer (ler e escrever trilhas, nunca apagar).
+- Botões "Permitir" e "Recusar" → `supabase.auth.oauth.approveAuthorization` / `denyAuthorization`; a resposta traz a URL de volta para o cliente.
+- `authorization_id` inválido ou expirado → mensagem de erro (i18n), sem quebrar a página.
+- Só funciona no modo Supabase; no demo mostra aviso.
+
+## Configurações › "Apps de IA conectados"
+- Lista os grants (nome do cliente, data) com botão "Desconectar" (`revokeGrant`), com confirmação no app (nada de `confirm()` nativo).
+- Como conectar: a URL `https://zerotohero.battoni.dev/mcp`, o passo a passo do claude.ai (Configurações › Conectores › Adicionar conector personalizado) e a linha `claude mcp add --transport http zerotohero https://zerotohero.battoni.dev/mcp`, com botão de copiar.
+- Histórico: as últimas 30 escritas feitas por IA (quando, app, ferramenta, o que foi tocado pelo título).
+
+## Endpoint MCP
+- `POST /mcp` (rota de servidor do Nuxt), transporte **Streamable HTTP sem estado** (`@modelcontextprotocol/sdk`). `GET`/`DELETE` em `/mcp` → 405.
+- `GET /.well-known/oauth-protected-resource` (RFC 9728): `resource` = `<site>/mcp`, `authorization_servers` = `["https://<ref>.supabase.co/auth/v1"]`.
+- Sem `Authorization: Bearer` válido → 401 com `WWW-Authenticate: Bearer resource_metadata="<site>/.well-known/oauth-protected-resource"`.
+- Validação do token: assinatura pela JWKS do projeto (`jose`, cache da JWKS), `iss` do projeto, `exp`; o `sub` é a pessoa. Depois disso um cliente Supabase com o token no header `Authorization` faz todo o resto. O `client_id` do token vai para o histórico.
+- Conta sem onboarding (sem `handle` escolhido) → erro de ferramenta pedindo para terminar o cadastro no app.
+- Sem estado no servidor: cada request é independente (serverless na Vercel).
+
+## Ferramentas (lista fechada)
+Todas as entradas validadas (zod) com os mesmos limites do app (20 fases, 200 marcos, tamanhos de texto). Erros do banco viram mensagens claras. A trilha é identificada por `id`; as ferramentas de listagem devolvem o `id`.
+
+| Ferramenta | Faz | Lê/escreve |
+| --- | --- | --- |
+| `list_my_trails` | Minhas trilhas: id, emoji, título, visibilidade, progresso, próximo marco, data alvo | ler |
+| `get_trail` | Uma trilha visível para mim: fases, marcos (feito, data), progresso, ritmo e previsão (`shared/utils/progress.ts`); nas minhas, as evidências de texto/link | ler |
+| `get_trail_as_list` | A trilha no formato de lista do app (`toTrackList`), para a IA editar e devolver | ler |
+| `explore_public_trails` | Busca trilhas públicas (mesma regra da tela Explorar) | ler |
+| `get_my_week` | Marcos concluídos nos últimos 7 dias e trilhas paradas há mais de 14 dias, para a IA opinar | ler |
+| `create_trail` | Cria a partir do formato de lista (parser de `shared/utils`), visibilidade padrão **privada** | escrever |
+| `update_trail` | Atualiza título, objetivo, emoji, cor, data alvo, visibilidade e/ou a lista inteira, pela RPC `update_track` (preserva marcos concluídos como o editor do app) | escrever |
+| `complete_milestone` | Conclui um marco, com nota ou link opcional (sem arquivo) | escrever |
+| `reopen_milestone` | Reabre um marco (a evidência sai, como no app) | escrever |
+| `copy_public_trail` | Usa uma trilha pública como modelo (`copy_track`) | escrever |
+
+Um **prompt** MCP `review_trail(trail_id)` que pede à IA uma opinião sobre o plano: ordem das fases, tamanho dos marcos, ritmo para a data alvo.
+
+## Banco (migration `20261210000300_ai_activity.sql`)
+- `ai_activity`: `id`, `user_id` (default `auth.uid()`), `client_id text`, `client_name text`, `tool text`, `track_id uuid null` (sem FK em cascata obrigatória; se a trilha sumir, fica o título), `target_title text`, `created_at`. RLS: a pessoa lê e insere só as próprias linhas; ninguém atualiza nem apaga por API. Índice `(user_id, created_at desc)`.
+- Escrita do histórico na mesma request da ferramenta, depois da escrita principal dar certo.
+
+## Testes
+- Unitários: cada ferramenta com um cliente Supabase falso (entrada inválida, sucesso, erro do banco); a lista de ferramentas é exatamente a da tabela e nenhum nome contém `delete`, `remove` ou `archive`; validação do token (sem token, assinatura errada, expirado, emissor errado).
+- Banco (PGlite): RLS de `ai_activity`.
+- Rota: `/mcp` sem token → 401 com `WWW-Authenticate`; `/.well-known/oauth-protected-resource` → JSON certo.
+- i18n: chaves `consent.*` e `settings.ai.*` nas duas línguas.
+
+## Pronto quando
+- No claude.ai, adicionar o conector com a URL, aprovar no app e pedir "liste minhas trilhas" e "crie uma trilha privada de teste" funciona; a escrita aparece no histórico; "Desconectar" corta o acesso.
+- `claude mcp add --transport http …` faz o mesmo no Claude Code.
+- Gates verdes.
+
+## Lacunas conhecidas
+- Sem limite de taxa próprio (serverless sem estado); vale o limite do Supabase.
+- Upload de arquivo como evidência fica fora.
