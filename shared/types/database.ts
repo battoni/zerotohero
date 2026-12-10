@@ -64,7 +64,21 @@ export interface Database {
         created_at: string
         updated_at: string
         archived_at: string | null
+        /** Set by trigger from the title; a value sent by the client is ignored. */
+        slug: string
       }, 'title'>
+      // RLS on and no policy: only triggers and resolve_track use these two.
+      track_slugs_old: Table<{
+        owner_id: string
+        slug: string
+        track_id: string
+        created_at: string
+      }, 'owner_id' | 'slug' | 'track_id'>
+      profile_handles_old: Table<{
+        handle: string
+        profile_id: string
+        created_at: string
+      }, 'handle' | 'profile_id'>
       phases: Table<{
         id: string
         track_id: string
@@ -145,6 +159,8 @@ export interface Database {
       owns_track: { Args: { p_track_id: string }, Returns: boolean }
       can_view_activity: { Args: { p_activity_id: string }, Returns: boolean }
       record_track_completed: { Args: { p_track: string }, Returns: undefined }
+      slugify: { Args: { p_title: string }, Returns: string }
+      resolve_track: { Args: { p_handle: string, p_slug: string }, Returns: { track_id: string, handle: string, slug: string }[] }
     }
     Enums: {
       track_color: TrackColor

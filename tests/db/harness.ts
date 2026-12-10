@@ -58,15 +58,24 @@ const GRANTS = `
 
 export type Db = PGlite
 
-export async function createDb(): Promise<Db> {
+const migrationFiles = () => readdirSync(MIGRATIONS).filter(f => f.endsWith('.sql')).sort()
+
+/** A fresh database with every migration, or only those that sort before `opts.before`. */
+export async function createDb(opts: { before?: string } = {}): Promise<Db> {
   const db = new PGlite({ extensions: { citext } })
   await db.exec(SUPABASE_STUB)
   await db.exec(GRANTS)
-  const files = readdirSync(MIGRATIONS).filter(f => f.endsWith('.sql')).sort()
-  for (const f of files) {
+  for (const f of migrationFiles().filter(f => !opts.before || f < opts.before)) {
     await db.exec(readFileSync(join(MIGRATIONS, f), 'utf8'))
   }
   return db
+}
+
+/** Applies the migrations from `from` on (to test a backfill against existing rows). */
+export async function applyMigrationsFrom(db: Db, from: string): Promise<void> {
+  for (const f of migrationFiles().filter(f => f >= from)) {
+    await db.exec(readFileSync(join(MIGRATIONS, f), 'utf8'))
+  }
 }
 
 let counter = 0

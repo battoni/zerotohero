@@ -11,6 +11,7 @@ O link de uma trilha hoje é `/tracks/<uuid>`. Para compartilhar no WhatsApp ou 
 | U1 | Formato `/u/<handle>/<slug>` (e `/pt-BR/u/<handle>/<slug>`). Estende o perfil, que já vive em `/u/<handle>`. |
 | U2 | O slug acompanha o título. Ao renomear a trilha ou trocar o handle, **links antigos continuam funcionando**: o slug e o handle antigos levam ao endereço atual (a URL troca no navegador; ver Rotas). |
 | U3 | `/tracks/<uuid>` continua funcionando e leva ao endereço bonito. |
+| U5 | **Só trilhas públicas** ganham endereço bonito (dono, 2026-12-10): o slug põe o handle e o título no próprio link, e isso vazaria o título de trilha privada ou só amigos em conversas, prints e histórico. Privada e só amigos continuam com `/tracks/<uuid>`. O slug existe para todas (a trilha que vira pública ganha o endereço na hora), mas `resolve_track` só resolve trilha não pública para o próprio dono. |
 | U4 | Visibilidade não muda: o endereço bonito de uma trilha privada ou só amigos responde para quem não pode vê-la exatamente como uma trilha inexistente (cartão genérico, `noindex`, login). Nem a troca de endereço revela que a trilha existe. |
 
 ## Slug
