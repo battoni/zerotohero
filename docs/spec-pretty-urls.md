@@ -1,6 +1,6 @@
 # Spec — URLs bonitas para trilhas
 
-Atualizado: 2026-12-10 · status: **em construção**
+Atualizado: 2026-12-10 · status: **construída (falta aplicar a migration no Supabase hospedado)**
 
 ## Por quê
 O link de uma trilha hoje é `/tracks/<uuid>`. Para compartilhar no WhatsApp ou no Slack, o dono quer um endereço legível: `/u/<handle>/<slug-da-trilha>`.
@@ -46,3 +46,15 @@ O link de uma trilha hoje é `/tracks/<uuid>`. Para compartilhar no WhatsApp ou 
 - Compartilhar `https://zerotohero.battoni.dev/u/<handle>/<slug>` de uma trilha pública mostra o cartão no WhatsApp.
 - Renomear a trilha ou trocar o handle não quebra links já enviados.
 - Gates verdes, E2E verde.
+
+## Notas da implementação (2026-12-10)
+Onde a construção completou ou se afastou do texto acima, e por quê:
+- **Migration `20261210000600_pretty_urls.sql`.** `public.slugify(text)` (imutável) e `track_slug_for` (sufixo e reservado) são a regra em SQL; o trigger `tracks_slug` (`security definer`) roda em **todo** insert e update de `tracks`: se o título não mudou de slug, devolve o slug antigo, então um cliente não consegue gravar um slug direto (o valor que ele manda é ignorado). O trigger `profiles_handle_history` guarda o handle anterior. Nada novo chama `set_config`, e nenhuma extensão nova é usada.
+- **Acentos sem `unaccent`.** Decomposição `normalize(..., NFD)` e remoção das marcas U+0300–U+036F, mais uma lista curta de letras que não se decompõem (ß→ss, æ→ae, œ→oe, ø→o, ł→l, đ/ð→d, þ→th, ı→i). Só letras ASCII viram minúsculas, para não depender da collation do banco. Letras de outros alfabetos (cirílico, japonês…) saem como pontuação; título só com elas vira `trilha`.
+- **Corte em 60:** o sufixo de colisão (`-2`, `-3`…) vem depois do corte, então um slug com sufixo pode passar de 60.
+- **Backfill** em ordem de `created_at` por dono, com `tracks_touch` desligado durante o backfill para não mexer em `updated_at` (as listas são ordenadas por ele).
+- **`resolve_track`** segue U5: trilha pública e não arquivada para qualquer um; qualquer outra só para o dono (o link bonito antigo do dono abre e a URL troca para `/tracks/<uuid>`). Amigos e estranhos não recebem nada, nem por slug ou handle antigos. Compara handle como `text` (handles são minúsculos pela constraint), sem depender dos operadores do `citext` fora do `search_path`.
+- **Leitura anônima** da trilha por endereço bonito: `GET /api/public/trails/<handle>/<slug>` chama `resolve_track` com o cliente anônimo e depois lê a trilha como antes.
+- **Canonical, hreflang e `og:url`** do endereço antigo: a página declara o endereço atual (`useCanonicalPath`) e o `app.vue` reescreve as tags do `useLocaleHead` só para a rota em que a declaração foi feita.
+- **Modo demo:** o estado guarda o histórico de slugs e handles (versão 3 do estado salvo no navegador; o antigo é refeito do seed).
+- **Ordem do deploy:** a migration precisa estar aplicada **antes** do código novo. O código lê `tracks.slug` (página pública, feed, MCP) e, sem a coluna, toda trilha pública cai no cartão genérico.
