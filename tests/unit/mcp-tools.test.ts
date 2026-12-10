@@ -4,6 +4,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { TOOL_NAMES, runTool, type ToolContext } from '../../server/mcp/tools'
 import { createMcpServer, repositoryFor } from '../../server/mcp/server'
 import { fakeClient, fakeDb, type FakeDb } from './fake-supabase'
+import { localIsoDate } from '../../shared/utils/dates'
 
 const ME = '00000000-0000-4000-8000-000000000001'
 const OTHER = '00000000-0000-4000-8000-000000000002'
@@ -138,7 +139,8 @@ describe('read tools', () => {
   it('get_trail_as_list gives the app list format', async () => {
     const r = text(await runTool('get_trail_as_list', ctx, { trail_id: T1 }))
     expect(r).toContain('# Cloud')
-    expect(r).toContain('- [x] Linux @2026-12-08')
+    // Completion day on the local calendar, the same rule the app uses when it writes the date.
+    expect(r).toContain(`- [x] Linux @${localIsoDate(new Date('2026-12-08T10:00:00Z'))}`)
     expect(r).toContain('- [ ] Networking #net @2027-01-10')
   })
 
@@ -234,7 +236,8 @@ describe('complete_milestone and reopen_milestone', () => {
     expect(r.isError).toBeFalsy()
     const args = db.calls.find(c => c.name === 'complete_milestone')!.payload as { p_evidence: { kind: string, url: string, body: string }, p_completed_at: string }
     expect(args.p_evidence).toMatchObject({ kind: 'link', url: 'https://example.com/x', body: 'done it' })
-    expect(args.p_completed_at.slice(0, 10)).toBe('2026-12-09')
+    // The completion day is on the local calendar, like the app (UTC slicing breaks east of UTC).
+    expect(localIsoDate(new Date(args.p_completed_at))).toBe('2026-12-09')
     expect(history()[0]).toMatchObject({ tool: 'complete_milestone', track_id: T1, target_title: 'Cloud › Networking' })
   })
 

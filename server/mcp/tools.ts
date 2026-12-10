@@ -316,7 +316,7 @@ export const TOOLS: ToolDefs = {
           milestones: p.milestones.map(m => ({
             title: m.title,
             tag: m.tag,
-            date: m.completedAt ? m.completedAt.slice(0, 10) : m.dueDate,
+            date: m.completedAt ? localIsoDate(new Date(m.completedAt)) : m.dueDate,
             done: m.completedAt !== null,
           })),
         })),
