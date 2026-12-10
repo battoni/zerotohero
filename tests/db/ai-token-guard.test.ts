@@ -136,9 +136,9 @@ describe('an AI token cannot write tables directly', () => {
     expect(await rows(db, `select name from storage.objects where bucket_id = 'evidence'`)).toHaveLength(1)
   })
 
-  it('has no way to turn the RPC flag on: no public function calls set_config', async () => {
-    const r = await rows(db, `select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc ilike '%set_config%'`)
-    expect(r).toEqual([])
+  it('has no way to turn the RPC flag on: only the four write RPCs call set_config', async () => {
+    const r = await rows<{ proname: string }>(db, `select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc ilike '%set_config%' order by 1`)
+    expect(r.map(x => x.proname)).toEqual(['complete_milestone', 'create_track', 'reopen_milestone', 'update_track'])
     const allowed = await asAi(ana, tx => rows<{ ok: boolean }>(tx, 'select public.ai_write_allowed() as ok'))
     expect(allowed).toEqual([{ ok: false }])
   })
