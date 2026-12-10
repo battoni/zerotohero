@@ -57,7 +57,7 @@ Também `og:image:width` 1200, `og:image:height` 630, `og:image:alt` (i18n) e `o
 ## Notas da implementação (2026-12-10)
 Onde a construção completou ou se afastou do texto acima, e por quê:
 - **Colunas abertas ao `anon`.** Além das policies, a migration restringe por coluna: `profiles` só `id, handle, display_name, avatar_url` e `milestones` sem `time_spent_minutes`. Idioma, onboarding e tempo gasto não aparecem na página pública, então não precisam sair do banco.
-- **Trilha/perfil não público → 302 para `/login?next=…`.** É o "mesmo comportamento de hoje", agora com a volta. Para ver as tags genéricas com `curl`, use `-L` (o robô do preview segue o redirect e lê o `/login`). Trilha privada, só amigos, arquivada e id inexistente dão o mesmo 302.
+- **Trilha/perfil não público → 200 com as tags genéricas e `noindex`; o navegador vai para `/login?next=…`.** Antes era um 302 no servidor, mas o robô do WhatsApp não segue redirect e mostrava só o domínio, sem cartão (visto em produção, 2026-12-10). Trilha privada, só amigos, arquivada e id inexistente continuam com a mesma resposta.
 - **A volta depois do login** usa `?next=` no `/login`, guardado num cookie de 15 min (`zth_next`) para atravessar o OAuth; quem acabou de criar a conta passa pelo `/welcome` e só depois vai para a página. Só caminhos do próprio site.
 - **Imagem por idioma.** O cartão do perfil tem texto ("3 trilhas públicas"), então a página em pt-BR pede `/og/user/{handle}.png?lang=pt-BR`. O genérico tem duas versões estáticas: `/og-default.png` (en) e `/og-default.pt-BR.png`. O cartão da trilha não tem texto traduzível e ignora `lang`.
 - **`<title>`** continua com o sufixo " · Zero to Hero" do `titleTemplate` do app; `og:title` sai exatamente como na tabela.

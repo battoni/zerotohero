@@ -129,7 +129,12 @@ const loginPath = useLoginPath()
 // Signed out: a public trail renders read-only from server data; anything else goes to sign in.
 const publicTrack = await usePublicData('tracks', id)
 const preview = usePreviewMeta(() => (publicTrack.value ? { kind: 'track', track: publicTrack.value } : null))
-if (!loggedIn.value && !publicTrack.value) await navigateTo(loginPath(route.fullPath))
+// Not public to a visitor: the server answers 200 with the generic tags (preview robots such as
+// WhatsApp do not follow redirects) and noindex; the browser then goes to sign in. Private, missing
+// and archived get the same answer.
+const hidden = computed(() => !loggedIn.value && !publicTrack.value)
+useSeoMeta({ robots: () => (hidden.value ? 'noindex' : undefined) })
+if (import.meta.client && hidden.value) await navigateTo(loginPath(route.fullPath))
 watch(publicTrack, (v) => {
   if (!v && !loggedIn.value) navigateTo(loginPath(route.fullPath))
 })
