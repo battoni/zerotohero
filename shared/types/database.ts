@@ -26,6 +26,16 @@ type Table<Row, Required extends keyof Row, Relationships extends unknown[] = []
 export interface Database {
   public: {
     Tables: {
+      ai_activity: Table<{
+        id: string
+        user_id: string
+        client_id: string
+        client_name: string | null
+        tool: string
+        track_id: string | null
+        target_title: string | null
+        created_at: string
+      }, 'client_id' | 'tool'>
       heartbeat: Table<{
         id: number
         beat_at: string
