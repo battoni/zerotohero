@@ -274,7 +274,7 @@ emoji: 🤖 | color: violet | due: 2026-10-31 | visibility: public
 ### Deploy (Vercel)
 Produção em `https://zerotohero.battoni.dev`. O push no `main` publica.
 
-1. **Projeto:** preset Nuxt, Node 24.x. O `vercel.json` troca a instalação por `npm ci`.
+1. **Projeto:** preset Nuxt, Node 24.x. O `vercel.json` troca a instalação por `npm ci`. As funções rodam em `gru1` (São Paulo), ao lado do Supabase (`sa-east-1`), fixado em `nuxt.config.ts` (`nitro.vercel.functions.regions`). Na região padrão (`iad1`) cada página com dados levava ~1 s e o WhatsApp desistia do preview.
 2. **Variáveis de produção:** `NUXT_PUBLIC_SUPABASE_URL`, `NUXT_PUBLIC_SUPABASE_KEY`, `NUXT_SUPABASE_SECRET_KEY`, `CRON_SECRET`, `NUXT_PUBLIC_SITE_URL` e `NUXT_PUBLIC_I18N_BASE_URL`.
    - A publishable key vai como `--type config`: é pública por desenho, e a CLI recusa um `NUXT_PUBLIC_` que pareça credencial sem o tipo explícito.
    - Só a secret key e o `CRON_SECRET` são `sensitive`.

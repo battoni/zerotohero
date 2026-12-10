@@ -70,4 +70,8 @@ export default defineNuxtConfig({
   },
 
   typescript: { strict: true },
+  // Server functions in São Paulo, next to the Supabase project (sa-east-1). From the default
+  // iad1 each data request crossed the continent (~1 s per trail page), and WhatsApp gave up on
+  // the link preview before the page answered.
+  nitro: { vercel: { functions: { regions: ['gru1'] } } },
 })
