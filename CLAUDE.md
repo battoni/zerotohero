@@ -27,6 +27,10 @@ App genérico de **trilhas de estudo com marcos**. Qualquer pessoa cria uma tril
 | `shared/utils/` | Código puro compartilhado entre cliente, servidor e seed (parser de lista) |
 | `shared/types/database.ts` | Espelho escrito à mão das migrations até `npm run db:types` rodar |
 | `server/api/` | `evidence/[id]/file.get.ts`: URL assinada de evidência; `tick.get.ts`: keep-alive do Supabase via Vercel Cron (escritas compostas são RPCs SQL) |
+| `server/api/public/` | Leitura anônima de trilhas e perfis públicos (spec-previews) |
+| `server/mcp/` | Servidor MCP: validação do token OAuth, ferramentas e handler de `/mcp` (spec-mcp) |
+| `server/og/` | Cartões de preview (satori), fontes e avatar, sem Nuxt/Nitro |
+| `server/routes/` | `/mcp`, `/.well-known/oauth-protected-resource` e as imagens `/og/*` |
 | `supabase/migrations/` | SQL versionado, um arquivo por mudança, nunca editado depois de aplicado |
 | `seed/demo/` | Trilhas públicas dos usuários de demonstração (versionado) |
 | `seed/personal/` | Trilhas do dono (**ignorado pelo git**) |
