@@ -124,7 +124,7 @@ describe('invites', () => {
     expect(await q(rafa, 'select public.can_view_track($1) as ok', [shared])).toEqual([{ ok: false }])
     expect(await q(rafa, 'select track_id, title, emoji, owner_handle, owner_id from public.my_collab_invites()'))
       .toEqual([{ track_id: shared, title: 'Shared trail', emoji: '🎯', owner_handle: 'ana', owner_id: ana }])
-    expect(await q(rafa, 'select * from public.collab_badges()')).toEqual([{ invites: 1, suggestions: 0 }])
+    expect(await q(rafa, 'select * from public.collab_badges()')).toEqual([{ invites: 1, suggestions: 0, requests: 0 }])
     // Only their own membership row.
     expect(await q(rafa, 'select user_id from public.track_collaborators')).toEqual([{ user_id: rafa }])
     await expect(suggest(rafa, shared, 'add_phase', null, null, { title: 'X' })).rejects.toThrow(/trail not found/)
@@ -264,7 +264,7 @@ describe('suggestions', () => {
     expect((await q(rafa, 'select author_id from public.track_suggestions')).every(r => (r as { author_id: string }).author_id === rafa)).toBe(true)
     expect(await q(lu, 'select id from public.track_suggestions')).toEqual([{ id: byLu }])
     expect(await q(carla, 'select id from public.track_suggestions')).toEqual([])
-    expect(await q(ana, 'select * from public.collab_badges()')).toEqual([{ invites: 0, suggestions: 4 }])
+    expect(await q(ana, 'select * from public.collab_badges()')).toEqual([{ invites: 0, suggestions: 4, requests: 0 }])
 
     // Withdrawing: only the author, only while pending.
     await expect(q(rafa, 'select public.withdraw_suggestion($1)', [byLu])).rejects.toThrow(/suggestion not found/)
@@ -607,7 +607,7 @@ describe('copies and deletes', () => {
   it('deleting the trail takes every collaboration row with it', async () => {
     await q(ana, 'delete from public.tracks where id = $1', [shared])
     for (const table of NEW_TABLES) expect(await rows(db, `select * from public.${table} where track_id = $1`, [shared])).toEqual([])
-    expect(await q(rafa, 'select * from public.collab_badges()')).toEqual([{ invites: 0, suggestions: 0 }])
+    expect(await q(rafa, 'select * from public.collab_badges()')).toEqual([{ invites: 0, suggestions: 0, requests: 0 }])
   })
 })
 

@@ -184,6 +184,22 @@ export interface Database {
         learned: string | null
         created_at: string
       }, 'milestone_id' | 'user_id' | 'track_id'>
+      // The shared-link choice screen (20261211000300, docs/spec-join.md): the owner reads the open
+      // requests on their trails, a person their own choices; written only by the RPCs below.
+      join_requests: Table<{
+        track_id: string
+        user_id: string
+        status: 'pending' | 'declined'
+        asked_at: string
+        decided_at: string | null
+        withdrawn_at: string | null
+      }, 'track_id' | 'user_id'>
+      join_choices: Table<{
+        user_id: string
+        track_id: string
+        choice: 'follow' | 'template' | 'collaborate' | 'look'
+        chosen_at: string
+      }, 'user_id' | 'track_id' | 'choice'>
       // "Build with AI", second round (20261211000100, docs/spec-ai-builds.md).
       profile_private: Table<{
         user_id: string
@@ -284,7 +300,12 @@ export interface Database {
       reopen_shared_milestone: { Args: { p_milestone: string }, Returns: undefined }
       my_collab_invites: { Args: Record<string, never>, Returns: { track_id: string, title: string, emoji: string, color: TrackColor, owner_id: string, owner_handle: string, owner_name: string | null, owner_avatar: string | null, invited_at: string }[] }
       track_members_progress: { Args: { p_track: string }, Returns: { user_id: string, role: 'owner' | 'collaborator', done: number, total: number }[] }
-      collab_badges: { Args: Record<string, never>, Returns: { invites: number, suggestions: number }[] }
+      collab_badges: { Args: Record<string, never>, Returns: { invites: number, suggestions: number, requests: number }[] }
+      ask_to_join: { Args: { p_track: string }, Returns: undefined }
+      withdraw_join_request: { Args: { p_track: string }, Returns: undefined }
+      decide_join_request: { Args: { p_track: string, p_user: string, p_accept: boolean }, Returns: undefined }
+      set_join_choice: { Args: { p_track: string, p_choice: 'follow' | 'template' | 'collaborate' | 'look' }, Returns: undefined }
+      join_options: { Args: { p_track: string }, Returns: { choice: 'follow' | 'template' | 'collaborate' | 'look' | null, following: boolean, copy_id: string | null, requested: boolean, invited: boolean, collaborator: boolean, friends: boolean, full: boolean }[] }
       /** p_track null unlinks (the person's app session only). */
       link_ai_build: { Args: { p_build: string, p_track: string | null }, Returns: undefined }
       /** service_role only (the dictation route, with the secret key). */
