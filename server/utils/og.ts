@@ -53,6 +53,14 @@ export function pngParam(event: H3Event, param: string): string | null {
   }
 }
 
+/** Cache of a real card: an hour on the CDN, then served stale while it refreshes. */
+export const CARD_CACHE = 'public, s-maxage=3600, stale-while-revalidate=86400'
+/**
+ * Cache of the generic card (hidden, unknown or broken). Short, so a trail or profile that
+ * just went public shows its own card within a minute instead of an hour.
+ */
+export const GENERIC_CARD_CACHE = 'public, s-maxage=60'
+
 /**
  * Sends a card as PNG. If the card cannot be drawn (a broken image, say), sends the
  * generic card instead, so a preview never ends in an error.
@@ -61,15 +69,17 @@ export async function sendCard(event: H3Event, node: Node | null, lang: Lang) {
   const all = await cardFonts()
   const generic = () => defaultCard({ slogan: ogMessages(lang).meta.slogan })
   let png: Buffer
+  let isGeneric = node === null
   try {
     png = await renderCard(node ?? generic(), all, bundledEmoji)
   }
   catch (e) {
     console.error('[og] card failed, sending the generic one:', e)
     png = await renderCard(generic(), all)
+    isGeneric = true
   }
   setHeader(event, 'Content-Type', 'image/png')
-  setHeader(event, 'Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400')
+  setHeader(event, 'Cache-Control', isGeneric ? GENERIC_CARD_CACHE : CARD_CACHE)
   setHeader(event, 'Content-Length', png.length)
   return png
 }
