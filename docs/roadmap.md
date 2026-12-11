@@ -92,6 +92,11 @@ Um desenho só para os itens 3.1–3.3: uma migration coerente, o formato de lis
 - **Compartilhar** (N20–N25): botão no cabeçalho da trilha e do curso com "Copiar link", "Compartilhar via…" e "Enviar para amigos" (aviso no sino, só para quem consegue ver, dedupe de 24 h, até 50 por hora).
 - Comentários (5.1) e o quadro de ideias ganham tipos próprios quando chegarem (os do quadro já estão reservados).
 
+### 5.2b Ideias e bugs — construída (`docs/spec-ideas.md`)
+- Quadro `/ideas`: ideias públicas para quem está logado (votar, comentar), relatos de bug privados (só quem relatou e os admins), com capturas de tela num bucket privado e explicação ditada pelo Groq.
+- O admin (o dono, em `app_admins`) muda a situação com nota, responde oficialmente, unifica duplicadas e esconde spam. Avisos no sininho com os tipos reservados.
+- **Falta:** aplicar a migration `20261211000800_ideas.sql` no Supabase hospedado e cadastrar o dono como admin (checklist na spec).
+
 ### 5.3 Trilha com vários donos
 - Convidar pessoas para editar a trilha e concluir marcos.
 - **A decidir no desenho:** papéis (dono × editor), se a conclusão é da trilha ou de cada pessoa, e o que acontece quando o dono sai.
