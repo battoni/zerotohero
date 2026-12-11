@@ -13,27 +13,102 @@
   },
   "landing": {
     "title": "From zero to hero, one milestone at a time",
-    "lede": "For a certification, a new language or a career shift. Use it alone or with friends.",
-    "cta": "Get started",
+    "lede": "Turn whatever you're learning into a trail of milestones you can actually finish. Paste a plan or let your AI draft it, tick each step off with proof, and bring your friends along.",
+    "cta": "Start your trail",
+    "ctaSignedIn": "Open my trails",
     "demo": "Try the demo",
     "hereLabel": "you are here",
-    "steps": {
-      "create": {
-        "title": "Create a trail",
-        "body": "Give it a name, a goal and, if you like, a date. Start from scratch or copy someone's template."
+    "facts": {
+      "free": "Free",
+      "signIn": "Google or GitHub sign-in",
+      "languages": "English and Portuguese"
+    },
+    "card": {
+      "title": "Rust for backend devs",
+      "goal": "Ship a production API in Rust by March.",
+      "phase0": "Foundations",
+      "phase1": "Async & web",
+      "phase2": "Production",
+      "m0": "Ownership and borrowing",
+      "m1": "Traits and generics",
+      "m2": "Error handling with Result",
+      "m3": "Async with Tokio",
+      "m4": "Ship an Axum API",
+      "tagStudy": "study",
+      "tagPractice": "practice",
+      "tagProject": "project",
+      "handle": "you",
+      "slug": "rust-for-backend-devs",
+      "shareText": "8 weeks from the borrow checker to a production API.",
+      "message": "My plan for this quarter. Who's in?",
+      "reply": "I'm in. Copying it as my template!"
+    },
+    "trail": {
+      "title": "Big goals, broken into steps you can finish",
+      "body": "Split a trail into phases and milestones, tag them and set a target date. Zero to Hero keeps track of your pace and tells you when you'll actually get there."
+    },
+    "paste": {
+      "title": "Paste a list. Get a trail.",
+      "body": "Type it in plain text, or ask any AI for a study plan and paste the answer. Headings become phases, lines become milestones, and #tags and dates come along for the ride."
+    },
+    "evidence": {
+      "title": "Finish with proof. Then celebrate.",
+      "body": "Close a milestone with a link, a note, a file or the certificate, plus the time it took. Every one gets a little party, because momentum is the whole game.",
+      "sampleUrl": "github.com/you/tokio-chat",
+      "minutes": "Time spent (min)"
+    },
+    "ai": {
+      "title": "Your AI, on your trails",
+      "body": "Connect Claude, ChatGPT or any MCP client through OAuth. It reads your trails, drafts new ones, updates them, ticks milestones and reviews your plan. It can never delete a thing: that rule lives in the database, not in a prompt.",
+      "ask1": "Build me an 8-week trail to learn Rust for backend work.",
+      "res1": "Created “Rust for backend devs”: 3 phases, 12 milestones.",
+      "ask2": "Finished the Tokio chapter. Mark it done with my repo link.",
+      "res2": "Done: “Async with Tokio”. 4 to go.",
+      "ask3": "Am I on track for March?",
+      "res3": "At about 2 a week you finish around {date}, ahead of your target.",
+      "canTitle": "What your AI can do",
+      "can": {
+        "read": "Read your trails and progress",
+        "create": "Create trails from a plan",
+        "update": "Update titles, dates and milestones",
+        "complete": "Complete milestones with a note or link",
+        "review": "Review a trail and say what it thinks"
       },
-      "split": {
-        "title": "Break it into milestones",
-        "body": "Group milestones into phases. Each milestone is something you can finish."
-      },
-      "tick": {
-        "title": "Tick them off",
-        "body": "Attach evidence when you finish: a link, a note or the certificate."
-      },
-      "share": {
-        "title": "Share",
-        "body": "Publish your trail as a template, follow friends and cheer them on."
-      }
+      "cannot": "Delete anything",
+      "cannotNote": "Blocked in the database"
+    },
+    "social": {
+      "title": "Don't start from zero. Don't go alone.",
+      "body": "Explore public trails, copy one as your template and make it yours. Follow friends, watch their progress in your feed, cheer them on, and keep some trails just for them.",
+      "exploreTitle": "AWS Developer in 8 weeks",
+      "exploreOwner": "Rafa",
+      "friendA": "Ana",
+      "friendATrack": "Technical English",
+      "friendAMilestone": "Unit 4: meetings",
+      "friendB": "Luiza",
+      "friendBTrack": "Vue 3 from zero to senior"
+    },
+    "share": {
+      "title": "A link worth sharing",
+      "body": "Your profile lives at /u/your-handle and every public trail gets a clean address. Drop it in WhatsApp or Slack and it unfolds into a real card, with a share text you write yourself."
+    },
+    "showcase": {
+      "title": "Trails people are walking",
+      "body": "Real public trails on Zero to Hero. Open one, or copy it as your starting point."
+    },
+    "extras": {
+      "title": "The small things, done right",
+      "week": "Your week at a glance",
+      "themes": "Light and dark themes",
+      "languages": "English and Portuguese",
+      "free": "Free to use",
+      "signIn": "Google or GitHub sign-in",
+      "soon": "Coming next",
+      "next": "Richer milestones with notes and links, a “Build with AI” prompt, and trails you build together."
+    },
+    "final": {
+      "title": "Your next milestone is waiting",
+      "body": "Pick the thing you keep putting off. Give it a trail. Tick the first milestone today."
     }
   },
   "login": {

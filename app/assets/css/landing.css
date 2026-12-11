@@ -1,0 +1,300 @@
+/*
+ * Landing page (docs/spec-landing.md). Rule for every animation here: the element's
+ * own style is its FINAL state, and the keyframes only run from the start up to it
+ * (fill-mode `both`). With no JS, no IntersectionObserver or reduced motion nothing
+ * plays and the page is complete. Section illustrations play under `.is-in`, which
+ * useLandingReveal sets once a section that started below the fold scrolls in.
+ * Only transform, opacity, clip-path and stroke offsets move.
+ */
+
+/* In the components layer, so Tailwind utilities on the same elements (md:hidden…) win. */
+@layer components {
+.lp {
+  --lp-ease: cubic-bezier(.16, 1, .3, 1);
+  --lp-hero: 3.4s;
+  --lp-hero-delay: .7s;
+}
+.lp ::selection { background: var(--violet-soft); color: var(--ink); }
+
+/* Type */
+.lp-h1 {
+  font-size: clamp(2.75rem, 1rem + 5vw, 5.25rem);
+  font-weight: 900;
+  line-height: .95;
+  letter-spacing: -.04em;
+}
+.lp-h2 {
+  font-size: clamp(2rem, 1.1rem + 2.4vw, 3.25rem);
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: -.035em;
+}
+
+/* Section frame: a gutter with the milestone node and the rail, then the body. */
+.lp-sec { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+.lp-gutter { display: none; }
+.lp-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; align-items: start; padding-bottom: 104px; }
+.lp-copy p { max-width: 60ch; }
+
+@media (min-width: 768px) {
+  .lp-sec { grid-template-columns: 34px minmax(0, 1fr); column-gap: 36px; }
+  .lp-gutter { display: flex; flex-direction: column; align-items: center; padding-top: 6px; }
+  .lp-body { padding-bottom: 144px; gap: 48px; }
+}
+@media (min-width: 1024px) {
+  .lp-sec--split .lp-body { grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: 72px; }
+  .lp-sec--flip .lp-body { grid-template-columns: minmax(0, 1.18fr) minmax(0, .82fr); gap: 72px; }
+  .lp-sec--flip .lp-copy { order: 2; }
+  .lp-sec--split .lp-copy, .lp-sec--flip .lp-copy { position: sticky; top: 96px; padding-top: 8px; }
+}
+.lp-sec--stack .lp-copy { max-width: 780px; }
+
+.lp-rail { position: relative; flex: 1; width: 3px; margin-top: 10px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.lp-rail-fill { position: absolute; inset: 0; background: var(--mint); transform-origin: top; }
+
+/* The dark band (AI). Fixed colours: the same night panel in both themes. */
+.lp-sec--night .lp-body {
+  position: relative;
+  padding: 28px 20px;
+  margin-bottom: 104px;
+  border-radius: 28px;
+  background: radial-gradient(120% 80% at 100% 0%, #2A2160 0%, transparent 60%), #15122A;
+  box-shadow: 0 30px 80px -40px rgba(40, 30, 90, .55);
+}
+.lp-sec--night .lp-h2 { color: #fff; }
+
+@media (min-width: 640px) { .lp-sec--night .lp-body { padding: 44px; } }
+@media (min-width: 768px) { .lp-sec--night .lp-body { margin-bottom: 144px; } }
+@media (min-width: 1024px) { .lp-sec--night .lp-body { padding: 60px; } }
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .lp-sec--night .lp-body { box-shadow: inset 0 0 0 1px rgba(220, 210, 255, .09); }
+}
+
+/* Milestone node (same ring as the trail page). */
+.lp-node {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 3px solid var(--mint);
+  background: var(--surface);
+}
+.lp-node-fill { position: absolute; inset: -3px; border-radius: inherit; background: var(--mint); }
+.lp-node-check { position: relative; width: 16px; height: 16px; }
+.lp-node-check path { stroke-dasharray: 24; stroke-dashoffset: 0; }
+.lp-node--current { border-color: var(--violet); box-shadow: 0 0 0 5px var(--violet-soft); }
+.lp-node--current::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 3px solid var(--violet);
+  animation: lp-ping 2.6s var(--lp-ease) 1s infinite both;
+}
+
+/* Confetti, as UiConfetti draws it. Invisible at rest. */
+.lp-burst { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+.lp-burst i { position: absolute; width: 7px; height: 7px; margin: -3.5px; border-radius: 2px; opacity: 0; }
+
+/* Scroll reveal */
+.lp-reveal { transition: opacity .9s var(--lp-ease) var(--d, 0ms), transform .9s var(--lp-ease) var(--d, 0ms); }
+.lp-pending .lp-reveal { opacity: 0; transform: translateY(36px); }
+.lp-pending .lp-node--done { border-color: var(--ring); }
+.lp-pending .lp-node-fill { transform: scale(0); }
+.lp-pending .lp-node-check path { stroke-dashoffset: 24; }
+.lp-pending .lp-rail-fill { transform: scaleY(0); }
+
+.is-in .lp-node--done { animation: lp-ring-border .3s linear .3s backwards; }
+.is-in .lp-node-fill { animation: lp-pop .55s var(--lp-ease) .3s both; }
+.is-in .lp-node-check path { animation: lp-draw .4s ease-out .5s both; }
+.is-in .lp-node .lp-burst i { animation: lp-burst .8s cubic-bezier(.2, .8, .3, 1) .4s both; }
+.is-in .lp-rail-fill { animation: lp-grow-y 1.8s var(--lp-ease) .6s both; }
+
+/* Number that steps through values: a column of lines in a one-line window. */
+.lp-stack { display: inline-grid; height: 1lh; overflow: hidden; vertical-align: top; }
+.lp-stack-track { display: flex; flex-direction: column; }
+.lp-stack-track > span { display: block; white-space: nowrap; }
+
+/* ---------- Hero ---------- */
+.lp-rise { animation: lp-rise .9s var(--lp-ease) var(--d, 0ms) both; }
+.lp-hero-card { animation: lp-card-in 1.1s var(--lp-ease) .1s both; }
+.lp-hero-path { animation: lp-fade 1.6s ease .4s both; }
+
+.lp-h-steps { transform: translateY(-66.6667%); animation: lp-h-steps var(--lp-hero) var(--lp-ease) var(--lp-hero-delay) both; }
+.lp-h-ring { stroke-dashoffset: 33.33; animation: lp-h-ring var(--lp-hero) var(--lp-ease) var(--lp-hero-delay) both; }
+.lp-h-bar { transform: scaleX(.6667); animation: lp-h-bar var(--lp-hero) var(--lp-ease) var(--lp-hero-delay) both; }
+
+.lp-t1-cur { opacity: 0; animation: lp-t1-cur var(--lp-hero) linear var(--lp-hero-delay) both; }
+.lp-t1-fill { animation: lp-t1-fill var(--lp-hero) linear var(--lp-hero-delay) both; }
+.lp-t1-check { stroke-dashoffset: 0; animation: lp-t1-check var(--lp-hero) linear var(--lp-hero-delay) both; }
+.lp-t1-title { animation: lp-t1-title var(--lp-hero) linear var(--lp-hero-delay) both; }
+.lp-t1-strike { animation: lp-t1-strike var(--lp-hero) linear var(--lp-hero-delay) both; }
+.lp-t1-line { animation: lp-t1-line var(--lp-hero) linear var(--lp-hero-delay) both; }
+.lp-t1-burst i { animation: lp-t1-burst var(--lp-hero) linear var(--lp-hero-delay) both; }
+
+.lp-t2-cur { opacity: 0; animation: lp-t2-cur var(--lp-hero) linear var(--lp-hero-delay) both; }
+.lp-t2-fill { animation: lp-t2-fill var(--lp-hero) linear var(--lp-hero-delay) both; }
+.lp-t2-check { stroke-dashoffset: 0; animation: lp-t2-check var(--lp-hero) linear var(--lp-hero-delay) both; }
+.lp-t2-title { animation: lp-t2-title var(--lp-hero) linear var(--lp-hero-delay) both; }
+.lp-t2-strike { animation: lp-t2-strike var(--lp-hero) linear var(--lp-hero-delay) both; }
+.lp-t2-line { animation: lp-t2-line var(--lp-hero) linear var(--lp-hero-delay) both; }
+.lp-t2-burst i { animation: lp-t2-burst var(--lp-hero) linear var(--lp-hero-delay) both; }
+
+.lp-t3-cur { animation: lp-t3-cur var(--lp-hero) linear var(--lp-hero-delay) both; }
+.lp-t3-cur::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 3px solid var(--violet);
+  opacity: 0;
+  animation: lp-ping 2.6s var(--lp-ease) calc(var(--lp-hero-delay) + var(--lp-hero) + .4s) infinite;
+}
+.lp-h-strike { transform-origin: left; }
+.lp-h-toast { animation: lp-h-toast var(--lp-hero) linear var(--lp-hero-delay) both; }
+
+@keyframes lp-h-steps {
+  0%, 24% { transform: translateY(0); }
+  30%, 57% { transform: translateY(-33.3333%); }
+  63%, 100% { transform: translateY(-66.6667%); }
+}
+@keyframes lp-h-ring {
+  0%, 24% { stroke-dashoffset: 50; }
+  30%, 57% { stroke-dashoffset: 41.67; }
+  63%, 100% { stroke-dashoffset: 33.33; }
+}
+@keyframes lp-h-bar {
+  0%, 24% { transform: scaleX(.5); }
+  30%, 57% { transform: scaleX(.5833); }
+  63%, 100% { transform: scaleX(.6667); }
+}
+@keyframes lp-t1-cur { 0%, 21% { opacity: 1; } 25%, 100% { opacity: 0; } }
+@keyframes lp-t1-fill {
+  0%, 21% { transform: scale(0); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
+  27% { transform: scale(1.18); }
+  31%, 100% { transform: scale(1); }
+}
+@keyframes lp-t1-check { 0%, 24% { stroke-dashoffset: 24; } 31%, 100% { stroke-dashoffset: 0; } }
+@keyframes lp-t1-title { 0%, 24% { color: var(--ink); } 30%, 100% { color: var(--muted); } }
+@keyframes lp-t1-strike { 0%, 26% { transform: scaleX(0); } 34%, 100% { transform: scaleX(1); } }
+@keyframes lp-t1-line { 0%, 27% { transform: scaleY(0); } 40%, 100% { transform: scaleY(1); } }
+@keyframes lp-t1-burst {
+  0%, 25% { opacity: 0; transform: translate(0, 0) scale(1); }
+  26% { opacity: 1; transform: translate(0, 0) scale(1); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
+  48%, 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.4) rotate(160deg); }
+}
+@keyframes lp-t2-cur {
+  0%, 27% { opacity: 0; transform: scale(.7); }
+  32%, 54% { opacity: 1; transform: scale(1); }
+  58%, 100% { opacity: 0; transform: scale(1); }
+}
+@keyframes lp-t2-fill {
+  0%, 54% { transform: scale(0); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
+  60% { transform: scale(1.18); }
+  64%, 100% { transform: scale(1); }
+}
+@keyframes lp-t2-check { 0%, 57% { stroke-dashoffset: 24; } 64%, 100% { stroke-dashoffset: 0; } }
+@keyframes lp-t2-title { 0%, 57% { color: var(--ink); } 63%, 100% { color: var(--muted); } }
+@keyframes lp-t2-strike { 0%, 59% { transform: scaleX(0); } 67%, 100% { transform: scaleX(1); } }
+@keyframes lp-t2-line { 0%, 60% { transform: scaleY(0); } 73%, 100% { transform: scaleY(1); } }
+@keyframes lp-t2-burst {
+  0%, 58% { opacity: 0; transform: translate(0, 0) scale(1); }
+  59% { opacity: 1; transform: translate(0, 0) scale(1); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
+  81%, 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.4) rotate(160deg); }
+}
+@keyframes lp-t3-cur {
+  0%, 60% { opacity: 0; transform: scale(.7); }
+  66%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes lp-h-toast {
+  0%, 67% { opacity: 0; transform: translateY(20px) scale(.92); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
+  77% { opacity: 1; transform: translateY(-4px) scale(1.02); }
+  84%, 100% { opacity: 1; transform: none; }
+}
+
+/* ---------- Trail ---------- */
+.lp-tr-ring { stroke-dashoffset: 33; }
+.is-in .lp-tr-ring { animation: lp-tr-ring 1.8s var(--lp-ease) .5s both; }
+.is-in .lp-tr-seg { animation: lp-grow-x .55s var(--lp-ease) calc(.5s + var(--i) * 90ms) both; }
+.is-in .lp-tr-heat { animation: lp-pop-in .45s var(--lp-ease) calc(1.1s + var(--i) * 35ms) both; }
+.is-in .lp-tr-forecast { animation: lp-rise .8s var(--lp-ease) 1.9s both; }
+@keyframes lp-tr-ring { from { stroke-dashoffset: 100; } }
+
+/* ---------- Paste ---------- */
+.is-in .lp-type { animation: lp-type .5s steps(16, end) calc(.4s + var(--i) * .26s) both; }
+.is-in .lp-apply { animation: lp-press .6s var(--lp-ease) 2.9s both; }
+.is-in .lp-out { animation: lp-slide-in .6s var(--lp-ease) calc(3.2s + var(--i) * 110ms) both; }
+
+/* ---------- Evidence ---------- */
+.is-in .lp-ev-pill { animation: lp-ev-pill .3s ease .7s both; }
+.is-in .lp-ev-sel { animation: lp-pop .45s var(--lp-ease) .7s both; }
+.is-in .lp-ev-url { animation: lp-type .9s steps(26, end) 1.1s both; }
+.is-in .lp-ev-btn { animation: lp-press .6s var(--lp-ease) 2.3s both; }
+.is-in .lp-ev-win { animation: lp-win .8s var(--lp-ease) 2.65s both; }
+.is-in .lp-burst--win i { animation: lp-burst 1s cubic-bezier(.2, .8, .3, 1) 2.9s both; }
+@keyframes lp-ev-pill { from { color: var(--muted); } }
+.lp-caret { display: inline-block; border-radius: 1px; animation: lp-blink 1.1s steps(1, end) infinite; }
+
+/* ---------- AI ---------- */
+.is-in .lp-term-line { animation: lp-rise .6s var(--lp-ease) calc(.35s + var(--i) * .42s) both; }
+
+/* ---------- Social ---------- */
+.lp-so-count { transform: translateY(-50%); }
+.is-in .lp-so-item { animation: lp-slide-in .6s var(--lp-ease) calc(.5s + var(--i) * .2s) both; }
+.is-in .lp-so-use { animation: lp-press .6s var(--lp-ease) 1.2s both; }
+.is-in .lp-so-count { animation: lp-so-count .5s var(--lp-ease) 1.45s both; }
+.is-in .lp-so-heart { animation: lp-heart .7s var(--lp-ease) 1.9s both; }
+@keyframes lp-so-count { from { transform: translateY(0); } }
+@keyframes lp-heart { 0% { transform: scale(0); } 55% { transform: scale(1.5); } 100% { transform: scale(1); } }
+
+/* ---------- Share ---------- */
+.is-in .lp-sh-bubble { animation: lp-rise .7s var(--lp-ease) .3s both; }
+.is-in .lp-sh-url { animation: lp-type .9s steps(30, end) .8s both; }
+.is-in .lp-sh-card { animation: lp-unfold .9s var(--lp-ease) 1.8s both; }
+.is-in .lp-sh-reply { animation: lp-rise .6s var(--lp-ease) 2.6s both; }
+.is-in .lp-sh-profile { animation: lp-rise .7s var(--lp-ease) 3s both; }
+
+/* ---------- Extras and final ---------- */
+.is-in .lp-chip { animation: lp-pop-in .55s var(--lp-ease) calc(.35s + var(--i) * 80ms) both; }
+.lp-final-path { stroke-dashoffset: 0; }
+.is-in .lp-final-path { animation: lp-draw-100 1.8s var(--lp-ease) .5s both; }
+.lp-final-pulse { transform-box: fill-box; transform-origin: center; animation: lp-ping-svg 2.6s var(--lp-ease) 1.2s infinite both; }
+
+/* ---------- Shared keyframes ---------- */
+@keyframes lp-rise { from { opacity: 0; transform: translateY(16px); } }
+@keyframes lp-fade { from { opacity: 0; } }
+@keyframes lp-card-in { from { opacity: 0; transform: translateY(28px) rotate(-1.5deg) scale(.98); } }
+@keyframes lp-grow-x { from { transform: scaleX(0); } }
+@keyframes lp-grow-y { from { transform: scaleY(0); } }
+@keyframes lp-pop { 0% { transform: scale(0); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@keyframes lp-pop-in { from { opacity: 0; transform: scale(.6); } }
+@keyframes lp-draw { from { stroke-dashoffset: 24; } }
+@keyframes lp-draw-100 { from { stroke-dashoffset: 100; } }
+@keyframes lp-ring-border { from, to { border-color: var(--ring); } }
+@keyframes lp-burst {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.4) rotate(160deg); }
+}
+@keyframes lp-ping { 0% { opacity: .7; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1.7); } }
+@keyframes lp-ping-svg { 0% { opacity: .8; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(2.1); } }
+@keyframes lp-type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes lp-press {
+  0% { transform: scale(1); }
+  35% { transform: scale(.9); box-shadow: 0 0 0 0 var(--violet-soft); }
+  70% { transform: scale(1.04); box-shadow: 0 0 0 10px transparent; }
+  100% { transform: scale(1); }
+}
+@keyframes lp-slide-in { from { opacity: 0; transform: translateX(-16px); } }
+@keyframes lp-win { from { opacity: 0; transform: translateY(36px) rotate(-3deg) scale(.9); } }
+@keyframes lp-unfold { from { opacity: 0; clip-path: inset(0 0 100% 0 round 16px); } to { opacity: 1; clip-path: inset(0 0 0 0 round 16px); } }
+@keyframes lp-blink { 50% { opacity: 0; } }
+
+/* Reduced motion: no animation at all, so every element shows its final state. */
+@media (prefers-reduced-motion: reduce) {
+  .lp *, .lp *::before, .lp *::after { animation: none !important; transition: none !important; }
+  .lp-caret { display: none; }
+}
+}

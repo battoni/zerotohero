@@ -1,6 +1,6 @@
 # Spec — Landing nova
 
-Atualizado: 2026-12-10 · status: **em construção**
+Atualizado: 2026-12-10 · status: **construída**
 
 ## Por quê
 O dono (2026-12-10): "A home é simples demais e não tem animação. Quero uma página incrível, com animações. Quem vai usar são, na maioria, desenvolvedores e pessoas muito estudadas que querem se esforçar mais, aprender mais, ser mais produtivas e compartilhar com os amigos. Ela tem que empolgar o visitante a usar e apresentar todas as funcionalidades que temos."
@@ -65,3 +65,12 @@ Nada é anunciado sem existir: a lista acima é o que o app faz hoje (spec-mvp, 
 - Com movimento reduzido, todas as ilustrações mostram o estado final.
 - `npm run gates` passa; o e2e do demo cobre: todas as seções renderizam, o botão principal deslogado leva ao login, o demo entra, e movimento reduzido mostra o estado final.
 - Meta tags da home continuam as genéricas (cartão padrão).
+
+## Notas da construção (2026-12-10)
+- **Componentes** em `app/components/landing/` (`Section`, `Node`, `HeroCard`, `TrailViz`, `PasteViz`, `EvidenceViz`, `AiViz`, `SocialViz`, `ShareViz`, `ShowcaseCard`); a entrada por rolagem em `app/composables/useLandingReveal.ts`; todo o movimento em `app/assets/css/landing.css`, dentro de `@layer components` para que os utilitários do Tailwind (`md:hidden`…) continuem ganhando.
+- **A mesma trilha de exemplo** ("Rust para devs backend") atravessa hero, lista colada, evidência, IA e compartilhamento, para a página contar uma história só. É desenho, rotulado como exemplo pelo contexto; não aparece como dado real.
+- **Domínio nas ilustrações** (terminal, link e preview) vem do `NUXT_PUBLIC_SITE_URL`, como na prévia do editor; em dev aparece `localhost`.
+- **Datas por extenso** nas ilustrações ("14 de março"): o mês curto em pt-BR termina em ponto e brigava com o ponto final da frase de previsão.
+- **Botão principal logado** ganhou texto próprio ("Abrir minhas trilhas"); o destino continua `/tracks`.
+- **`UiBtn`** ganhou o tamanho `lg`.
+- **Testes:** `tests/unit/showcase.test.ts` (montagem da fileira e helpers) e `e2e/landing.spec.ts` (seções em en e pt-BR, CTAs deslogado e logado, 390px sem rolagem lateral, movimento reduzido sem animação e com os estados finais).

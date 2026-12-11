@@ -13,27 +13,102 @@
   },
   "landing": {
     "title": "Do zero ao herói, um marco de cada vez",
-    "lede": "Para uma certificação, uma linguagem nova ou uma virada de carreira. Sozinho ou com os amigos.",
-    "cta": "Começar",
+    "lede": "Transforme o que você está aprendendo numa trilha de marcos que dá para terminar de verdade. Cole um plano ou peça para a sua IA montar, risque cada etapa com prova e leve os amigos junto.",
+    "cta": "Começar minha trilha",
+    "ctaSignedIn": "Abrir minhas trilhas",
     "demo": "Ver a demo",
     "hereLabel": "você está aqui",
-    "steps": {
-      "create": {
-        "title": "Crie uma trilha",
-        "body": "Dê um nome, um objetivo e, se quiser, uma data. Comece do zero ou copie o modelo de alguém."
+    "facts": {
+      "free": "Grátis",
+      "signIn": "Login com Google ou GitHub",
+      "languages": "Em português e inglês"
+    },
+    "card": {
+      "title": "Rust para devs backend",
+      "goal": "Colocar uma API Rust em produção até março.",
+      "phase0": "Fundamentos",
+      "phase1": "Async e web",
+      "phase2": "Produção",
+      "m0": "Ownership e borrowing",
+      "m1": "Traits e generics",
+      "m2": "Tratamento de erros com Result",
+      "m3": "Async com Tokio",
+      "m4": "Publicar uma API com Axum",
+      "tagStudy": "estudo",
+      "tagPractice": "prática",
+      "tagProject": "projeto",
+      "handle": "voce",
+      "slug": "rust-para-devs-backend",
+      "shareText": "8 semanas do borrow checker a uma API em produção.",
+      "message": "Meu plano para este trimestre. Quem topa?",
+      "reply": "Tô dentro. Vou copiar como modelo!"
+    },
+    "trail": {
+      "title": "Metas grandes, quebradas em passos que dá para concluir",
+      "body": "Divida a trilha em fases e marcos, coloque tags e uma data alvo. O Zero to Hero acompanha o seu ritmo e mostra quando você chega de verdade."
+    },
+    "paste": {
+      "title": "Cole uma lista. Ganhe uma trilha.",
+      "body": "Escreva em texto puro, ou peça um plano de estudos para qualquer IA e cole a resposta. Títulos viram fases, linhas viram marcos, e as #tags e datas vêm de carona."
+    },
+    "evidence": {
+      "title": "Conclua com prova. Depois, comemore.",
+      "body": "Feche um marco com um link, uma anotação, um arquivo ou o certificado, e o tempo que levou. Cada um ganha uma festinha, porque o jogo todo é manter o embalo.",
+      "sampleUrl": "github.com/voce/tokio-chat",
+      "minutes": "Tempo gasto (min)"
+    },
+    "ai": {
+      "title": "Sua IA nas suas trilhas",
+      "body": "Conecte o Claude, o ChatGPT ou qualquer cliente MCP por OAuth. Ela lê suas trilhas, monta novas, atualiza, risca marcos e revisa o seu plano. Apagar, nunca: essa regra mora no banco de dados, não num prompt.",
+      "ask1": "Monta uma trilha de 8 semanas para eu aprender Rust para backend.",
+      "res1": "Criei “Rust para devs backend”: 3 fases, 12 marcos.",
+      "ask2": "Terminei o capítulo de Tokio. Marca como feito com o link do repositório.",
+      "res2": "Feito: “Async com Tokio”. Faltam 4.",
+      "ask3": "Estou no ritmo para março?",
+      "res3": "Com uns 2 por semana você termina por volta de {date}, antes da data alvo.",
+      "canTitle": "O que a sua IA pode fazer",
+      "can": {
+        "read": "Ler suas trilhas e o progresso",
+        "create": "Criar trilhas a partir de um plano",
+        "update": "Atualizar títulos, datas e marcos",
+        "complete": "Concluir marcos com nota ou link",
+        "review": "Revisar uma trilha e dar opinião"
       },
-      "split": {
-        "title": "Quebre em marcos",
-        "body": "Agrupe os marcos em fases. Cada marco é algo que dá para concluir."
-      },
-      "tick": {
-        "title": "Vá riscando",
-        "body": "Ao concluir, anexe a evidência: um link, uma anotação ou o certificado."
-      },
-      "share": {
-        "title": "Compartilhe",
-        "body": "Publique a trilha como modelo, acompanhe amigos e aplauda cada avanço."
-      }
+      "cannot": "Apagar qualquer coisa",
+      "cannotNote": "Bloqueado no banco de dados"
+    },
+    "social": {
+      "title": "Não comece do zero. Não vá sozinho.",
+      "body": "Explore trilhas públicas, copie uma como modelo e deixe do seu jeito. Siga os amigos, veja o progresso deles no feed, mande um aplauso e guarde algumas trilhas só para eles.",
+      "exploreTitle": "AWS Developer em 8 semanas",
+      "exploreOwner": "Rafa",
+      "friendA": "Ana",
+      "friendATrack": "Inglês técnico",
+      "friendAMilestone": "Unidade 4: reuniões",
+      "friendB": "Luiza",
+      "friendBTrack": "Vue 3 do zero ao sênior"
+    },
+    "share": {
+      "title": "Um link que dá vontade de mandar",
+      "body": "Seu perfil fica em /u/seu-handle e cada trilha pública ganha um endereço limpo. Cole no WhatsApp ou no Slack e ele vira um cartão de verdade, com um texto que você mesmo escreve."
+    },
+    "showcase": {
+      "title": "Trilhas que já estão sendo percorridas",
+      "body": "Trilhas públicas de verdade no Zero to Hero. Abra uma ou copie como ponto de partida."
+    },
+    "extras": {
+      "title": "Os detalhes, bem feitos",
+      "week": "Sua semana num relance",
+      "themes": "Tema claro e escuro",
+      "languages": "Português e inglês",
+      "free": "Grátis",
+      "signIn": "Login com Google ou GitHub",
+      "soon": "Vem aí",
+      "next": "Marcos mais ricos, com notas e links, um prompt “Montar com IA” e trilhas feitas a várias mãos."
+    },
+    "final": {
+      "title": "Seu próximo marco está esperando",
+      "body": "Escolha aquilo que você vive adiando. Dê uma trilha para ele. Risque o primeiro marco hoje."
     }
   },
   "login": {
