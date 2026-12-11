@@ -25,7 +25,7 @@ App genérico de **trilhas de estudo com marcos**. Qualquer pessoa cria uma tril
 | `app/composables/` | `useRepo`, `useSession` (dados via `app/repositories/`) |
 | `app/repositories/` | Contrato `DataRepository` e as implementações demo e Supabase |
 | `shared/utils/` | Código puro compartilhado entre cliente, servidor e seed: parser do formato de lista, Markdown das notas, slugs, progresso, datas, vitrine da landing e o preenchimento do prompt de "Montar com IA" |
-| `shared/prompts/` | Prompts versionados, um arquivo por língua (`build-trail.<lang>.md`, de "Montar com IA") |
+| `prompts/` | Prompts versionados, um arquivo por língua (`build-trail.<lang>.md`, de "Montar com IA") |
 | `shared/types/database.ts` | Espelho escrito à mão das migrations até `npm run db:types` rodar |
 | `server/api/` | `evidence/[id]/file.get.ts`: URL assinada de evidência; `tick.get.ts`: keep-alive do Supabase via Vercel Cron (escritas compostas são RPCs SQL) |
 | `server/api/public/` | Leitura anônima de trilhas e perfis públicos (spec-previews) |

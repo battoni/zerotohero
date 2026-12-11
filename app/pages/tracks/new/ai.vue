@@ -173,14 +173,15 @@
 </template>
 
 <script setup lang="ts">
-import tplEn from '~~/shared/prompts/build-trail.en.md?raw'
-import tplPt from '~~/shared/prompts/build-trail.pt-BR.md?raw'
 import {
   PROMPT_LIMITS, aiLink, buildTrailPrompt, cleanAnswer, mcpUrlFor, type AiTarget, type PromptLocale,
 } from '~~/shared/utils/build-trail-prompt'
 import { createDictation, type DictationRecognizerCtor } from '~/utils/dictation'
 
-const TEMPLATES: Record<PromptLocale, string> = { 'en': tplEn, 'pt-BR': tplPt }
+// Same loader as the demo seed (useRepo): prompts live outside shared/, whose files Nuxt leaves to the server bundler, which cannot load ?raw.
+const promptFiles = import.meta.glob('~~/prompts/build-trail.*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+const promptFile = (lang: PromptLocale) => Object.entries(promptFiles).find(([path]) => path.endsWith(`build-trail.${lang}.md`))![1]
+const TEMPLATES: Record<PromptLocale, string> = { 'en': promptFile('en'), 'pt-BR': promptFile('pt-BR') }
 const AI_ORDER: AiTarget[] = ['claude', 'chatgpt']
 
 const { t, locale } = useI18n()

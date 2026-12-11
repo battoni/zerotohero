@@ -1,5 +1,5 @@
 // "Build with AI" (docs/spec-ai-trails.md, feature 2): fills the versioned prompt
-// (shared/prompts/build-trail.<locale>.md) and builds the "Open in Claude / ChatGPT" links.
+// (prompts/build-trail.<locale>.md) and builds the "Open in Claude / ChatGPT" links.
 // Pure functions — no Nuxt, no I/O; the page passes the template text in.
 
 export const PROMPT_LOCALES = ['en', 'pt-BR'] as const

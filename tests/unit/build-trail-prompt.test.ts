@@ -8,7 +8,7 @@ import {
 import { FIELD_KEYWORDS, LIMITS, RESOURCE_COSTS, RESOURCE_KINDS, TRACK_COLORS, TRACK_VISIBILITIES, parseTrackList } from '../../shared/utils/track-list'
 import { TOOL_NAMES, toolShape, type ToolName } from '../../server/mcp/tools'
 
-const template = (locale: string) => readFileSync(join(__dirname, '..', '..', 'shared', 'prompts', `build-trail.${locale}.md`), 'utf8')
+const template = (locale: string) => readFileSync(join(__dirname, '..', '..', 'prompts', `build-trail.${locale}.md`), 'utf8')
 const SITE = 'https://zerotohero.battoni.dev'
 const GOAL = 'Rust for backend development'
 const ABOUT = 'Five years of Python, 6 hours a week, no deadline.'
