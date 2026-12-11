@@ -17,6 +17,15 @@
           :data-testid="`nav-${item.id}`"
         >
           {{ $t(item.label) }}
+          <ClientOnly>
+            <span
+              v-if="item.id === 'tracks' && collabTotal"
+              class="num ml-1 inline-grid min-w-5 place-items-center rounded-full bg-coral px-1.5 text-[11px] font-extrabold leading-5 text-white"
+              data-testid="nav-collab-badge"
+            >
+              <span class="sr-only">{{ $t('collab.navBadge', { count: collabTotal }, collabTotal) }}</span><span aria-hidden="true">{{ collabTotal }}</span>
+            </span>
+          </ClientOnly>
         </NuxtLink>
       </nav>
       <div class="flex items-center gap-2">
@@ -62,10 +71,23 @@ const items = [
 
 const otherLocales = computed(() => locales.value.filter(l => l.code !== locale.value))
 
+// Invites and suggestions waiting on me (docs/spec-ai-trails.md, C16), refreshed on navigation.
+const { total: collabTotal, refresh: refreshBadges, clear: clearBadges } = useCollabBadges()
+const route = useRoute()
 onMounted(() => {
-  if (loggedIn.value) loadMe().catch(() => {})
+  if (loggedIn.value) {
+    loadMe().catch(() => {})
+    refreshBadges()
+  }
 })
 watch(loggedIn, (v) => {
-  if (v) loadMe().catch(() => {})
+  if (v) {
+    loadMe().catch(() => {})
+    refreshBadges()
+  }
+  else clearBadges()
+})
+watch(() => route.path, () => {
+  if (loggedIn.value) refreshBadges()
 })
 </script>

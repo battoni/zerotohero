@@ -21,6 +21,9 @@
               <template v-if="track.copiesCount"> · {{ $t('track.copiedTimes', { count: track.copiesCount }, track.copiesCount) }}</template>
               <template v-if="!track.isOwner"> · {{ $t('track.by', { name: track.owner.displayName || track.owner.handle }) }}</template>
             </span>
+            <span v-if="track.isCollaborator" class="inline-flex items-center gap-1.5 self-start rounded-full bg-white/20 px-2.5 py-0.5 text-[12px] font-bold" data-testid="track-shared-badge">
+              <span aria-hidden="true">🤝</span> {{ $t('collab.sharedBadge') }}
+            </span>
             <h1 class="text-3xl font-black leading-tight outline-none sm:text-4xl" tabindex="-1" data-testid="track-title">{{ track.title }}</h1>
             <p v-if="track.goal" class="max-w-[60ch] opacity-90">{{ track.goal }}</p>
             <p v-if="forecastText" class="text-[13px] font-semibold opacity-90" data-testid="track-forecast">{{ forecastText }}</p>
@@ -31,7 +34,7 @@
               </template>
               <template v-else>
                 <UiBtn size="sm" variant="ink" :to="localePath(`/tracks/new?from=${track.id}`)" data-testid="track-copy">{{ $t('track.useTemplate') }}</UiBtn>
-                <UiBtn size="sm" variant="ghost" class="bg-white/15! text-white!" :disabled="busy" :data-on="track.isFollowing" data-testid="track-follow" @click="toggleFollow">
+                <UiBtn v-if="!track.isCollaborator" size="sm" variant="ghost" class="bg-white/15! text-white!" :disabled="busy" :data-on="track.isFollowing" data-testid="track-follow" @click="toggleFollow">
                   {{ track.isFollowing ? $t('track.following') : $t('track.follow') }}
                 </UiBtn>
               </template>
@@ -41,18 +44,51 @@
         </header>
 
         <p v-if="actionError" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert" data-testid="track-action-error">{{ $t('track.actionError') }}</p>
+        <p v-if="notice" class="rounded-xl bg-mint-soft px-4 py-3 text-sm font-semibold text-mint" role="status" data-testid="track-notice">{{ notice }}</p>
+
+        <CollabTogether v-if="showTogether" :members="collab!.members" :me-id="me?.id" />
+        <CollabQueue
+          v-if="track.isOwner && collab && pendingSuggestions.length"
+          :suggestions="collab.suggestions"
+          :phases="track.phases"
+          :busy="busy"
+          @accept="acceptSuggestion"
+          @edit="editSuggestion"
+          @reject="rejectSuggestion"
+        />
 
         <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <section class="rounded-card bg-surface p-5 shadow-soft">
-            <TrackTrail :phases="track.phases" :editable="track.isOwner" :bursts="bursts" @toggle="onToggle" @open="openDetail" />
+            <TrackTrail
+              :phases="track.phases"
+              :editable="tracksProgress"
+              :suggestable="track.isCollaborator"
+              :bursts="bursts"
+              @toggle="onToggle"
+              @open="openDetail"
+              @suggest="p => openSuggest('add_milestone', { phaseId: p.id })"
+            />
           </section>
 
           <aside class="flex flex-col gap-3.5">
             <div class="flex flex-col gap-2.5 rounded-[18px] bg-violet-soft p-4" data-testid="track-next">
               <span class="text-xs font-bold text-muted">{{ track.done === track.total && track.total ? $t('track.allDone') : $t('track.next') }}</span>
               <h2 v-if="next" class="font-extrabold">{{ next.title }}</h2>
-              <UiBtn v-if="next && track.isOwner" variant="primary" data-testid="track-complete-next" @click="openSheet(next)">{{ $t('track.completeWithEvidence') }}</UiBtn>
+              <UiBtn v-if="next && tracksProgress" variant="primary" data-testid="track-complete-next" @click="openSheet(next)">{{ $t('track.completeWithEvidence') }}</UiBtn>
             </div>
+
+            <CollabOwnerPanel v-if="track.isOwner" :track-id="track.id" :collab="collab ?? null" @changed="refreshCollab" @error="actionError = true" />
+            <CollabMemberPanel
+              v-if="track.isCollaborator && collab"
+              :track-id="track.id"
+              :collab="collab"
+              :phases="track.phases"
+              :me-id="me?.id"
+              @suggest="k => openSuggest(k)"
+              @changed="refreshCollab"
+              @left="onLeft"
+              @error="actionError = true"
+            />
 
             <div class="flex flex-col gap-2.5 rounded-[18px] bg-surface p-4 shadow-soft" data-testid="track-followers">
               <h2 class="font-extrabold">{{ $t('track.followers') }}</h2>
@@ -88,18 +124,34 @@
         <TrackMilestoneDetail
           :open="detailOpen"
           :milestone="detailMilestone"
-          :editable="track.isOwner"
-          :edit-to="detailMilestone ? localePath(`/tracks/${track.id}/edit?open=${detailMilestone.id}`) : undefined"
+          :editable="tracksProgress"
+          :edit-to="track.isOwner && detailMilestone ? localePath(`/tracks/${track.id}/edit?open=${detailMilestone.id}`) : undefined"
+          :suggestable="track.isCollaborator"
           @close="detailOpen = false"
           @complete="completeFromDetail"
+          @suggest="suggestFromDetail"
         />
 
         <TrackCompleteSheet
           :open="sheetOpen"
           :milestone="sheetMilestone"
           :remaining-after="remainingAfter"
+          :no-files="track.isCollaborator"
           @close="sheetOpen = false"
           @submit="completeFromSheet"
+        />
+
+        <CollabSuggestSheet
+          :open="suggestOpen"
+          :kind="suggestKind"
+          :mode="decidingId ? 'decide' : 'suggest'"
+          :phases="track.phases"
+          :phase-id="suggestPhaseId"
+          :milestone="suggestMilestone"
+          :initial="suggestInitial"
+          :owner-name="track.owner.displayName || track.owner.handle"
+          @close="suggestOpen = false"
+          @submit="submitSuggestion"
         />
 
         <UiConfirm
@@ -124,7 +176,7 @@
 </template>
 
 <script setup lang="ts">
-import type { CompleteInput, Milestone, PublicTrackData, TrackDetail } from '~~/shared/types/domain'
+import type { CompleteInput, Milestone, PublicTrackData, Suggestion, SuggestionInput, SuggestionKind, SuggestionPayload, TrackDetail } from '~~/shared/types/domain'
 import { forecastFinish, percent } from '~~/shared/utils/progress'
 import { pathOf } from '~~/shared/utils/slug'
 
@@ -144,7 +196,8 @@ const localePath = useLocalePath()
 const { t, locale } = useI18n()
 const id = computed(() => props.trackId ?? null)
 const publicTrack = computed(() => props.publicTrack)
-const { loggedIn } = useSession()
+const { loggedIn, me } = useSession()
+const collabBadges = useCollabBadges()
 const loginPath = useLoginPath()
 
 // Signed out: a public trail renders read-only from server data; anything else goes to sign in.
@@ -165,6 +218,22 @@ const { data: track, error, refresh } = useAsyncData(
   { server: false, watch: [id], deep: true },
 )
 useHead({ title: () => preview.value?.title ?? track.value?.title ?? t('nav.myTracks') })
+
+// Collaborative trails (docs/spec-ai-trails.md, feature 3): null for anyone not in the trail.
+const { data: collab, refresh: refreshCollabData } = useAsyncData(
+  () => `collab-${id.value}`,
+  () => (loggedIn.value && id.value ? repo.collaboration(id.value).catch(() => null) : Promise.resolve(null)),
+  { server: false, watch: [id] },
+)
+/** The viewer tracks progress here: the owner's own, or a collaborator's own (D4). */
+const tracksProgress = computed(() => !!track.value && (track.value.isOwner || track.value.isCollaborator))
+const showTogether = computed(() => (collab.value?.members.filter(m => m.status === 'accepted').length ?? 0) > 1)
+const pendingSuggestions = computed(() => collab.value?.suggestions.filter(s => s.status === 'pending') ?? [])
+
+async function refreshCollab() {
+  await Promise.all([refreshCollabData(), refresh()])
+  collabBadges.refresh()
+}
 
 function retry() {
   if (props.resolveError) emit('retry')
@@ -205,6 +274,14 @@ watch([warmId, mounted], ([tid, ready]) => {
 const bursts = reactive<Record<string, number>>({})
 const busy = ref(false)
 const actionError = ref(false)
+const notice = ref('')
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
+function say(text: string) {
+  notice.value = text
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => (notice.value = ''), 5000)
+}
+onBeforeUnmount(() => clearTimeout(noticeTimer))
 const confirmDelete = ref(false)
 const pendingReopen = ref<Milestone | null>(null)
 const sheetOpen = ref(false)
@@ -263,7 +340,11 @@ async function applyToggle(m: Milestone) {
   recount(tr)
   if (!wasDone) bursts[m.id] = (bursts[m.id] ?? 0) + 1
   try {
-    if (wasDone) await repo.reopenMilestone(m.id)
+    if (tr.isCollaborator) {
+      if (wasDone) await repo.reopenSharedMilestone(m.id)
+      else await repo.completeSharedMilestone(m.id)
+    }
+    else if (wasDone) await repo.reopenMilestone(m.id)
     else await repo.completeMilestone(m.id)
   }
   catch {
@@ -275,6 +356,7 @@ async function applyToggle(m: Milestone) {
   }
   // The write went through; a failed reload is not a failed toggle. Stay busy until it settles.
   await refresh()
+  if (tr.isCollaborator || collab.value) refreshCollabData()
   busy.value = false
 }
 
@@ -303,14 +385,85 @@ async function completeFromSheet(input: CompleteInput, done: (ok: boolean) => vo
   const m = sheetMilestone.value
   if (!m) return done(false)
   try {
-    await repo.completeMilestone(m.id, input)
+    if (track.value?.isCollaborator) await repo.completeSharedMilestone(m.id, input)
+    else await repo.completeMilestone(m.id, input)
     bursts[m.id] = (bursts[m.id] ?? 0) + 1
     done(true)
     await refresh()
+    if (collab.value) refreshCollabData()
   }
   catch {
     done(false)
   }
+}
+
+// ---- Suggestions: a collaborator proposes; the owner accepts, edits then accepts, or rejects ----
+const suggestOpen = ref(false)
+const suggestKind = ref<SuggestionKind>('add_milestone')
+const suggestPhaseId = ref<string | null>(null)
+const suggestMilestone = ref<Milestone | null>(null)
+const suggestInitial = ref<SuggestionPayload | null>(null)
+const decidingId = ref<string | null>(null)
+
+function openSuggest(kind: SuggestionKind, opts: { phaseId?: string | null, milestone?: Milestone | null, initial?: SuggestionPayload | null, deciding?: string | null } = {}) {
+  suggestKind.value = kind
+  suggestPhaseId.value = opts.phaseId ?? null
+  suggestMilestone.value = opts.milestone ?? null
+  suggestInitial.value = opts.initial ?? null
+  decidingId.value = opts.deciding ?? null
+  suggestOpen.value = true
+}
+
+function suggestFromDetail(m: Milestone) {
+  detailOpen.value = false
+  nextTick(() => openSuggest('edit_milestone', { milestone: m }))
+}
+
+async function submitSuggestion(input: SuggestionInput, done: (ok: boolean) => void) {
+  const tr = track.value
+  if (!tr) return done(false)
+  try {
+    if (decidingId.value) {
+      await repo.decideSuggestion(decidingId.value, true, input.payload)
+      say(t('collab.acceptedNotice'))
+    }
+    else {
+      await repo.suggestChange(tr.id, input)
+      say(t('collab.sent', { name: tr.owner.displayName || tr.owner.handle }))
+    }
+    done(true)
+    suggestOpen.value = false
+    await refreshCollab()
+  }
+  catch {
+    done(false)
+  }
+}
+
+function acceptSuggestion(s: Suggestion) {
+  return guarded(async () => {
+    await repo.decideSuggestion(s.id, true)
+    await refreshCollab()
+    say(t('collab.acceptedNotice'))
+  })
+}
+
+function editSuggestion(s: Suggestion) {
+  const m = track.value?.phases.flatMap(p => p.milestones).find(x => x.id === s.milestoneId) ?? null
+  openSuggest(s.kind, { phaseId: s.phaseId, milestone: m, initial: s.payload, deciding: s.id })
+}
+
+function rejectSuggestion(s: Suggestion) {
+  return guarded(async () => {
+    await repo.decideSuggestion(s.id, false)
+    await refreshCollab()
+    say(t('collab.rejectedNotice'))
+  })
+}
+
+async function onLeft() {
+  collabBadges.refresh()
+  await navigateTo(localePath('/tracks'))
 }
 
 async function guarded(fn: () => Promise<void>) {

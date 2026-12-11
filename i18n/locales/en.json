@@ -79,7 +79,7 @@
     },
     "social": {
       "title": "Don't start from zero. Don't go alone.",
-      "body": "Explore public trails, copy one as your template and make it yours. Follow friends, watch their progress in your feed, cheer them on, and keep some trails just for them.",
+      "body": "Explore public trails, copy one as your template and make it yours. Follow friends, cheer them on, or invite them into your trail: they suggest milestones, you decide what goes in, and each of you tracks your own progress.",
       "exploreTitle": "AWS Developer in 8 weeks",
       "exploreOwner": "Rafa",
       "friendA": "Ana",
@@ -102,9 +102,7 @@
       "themes": "Light and dark themes",
       "languages": "English and Portuguese",
       "free": "Free to use",
-      "signIn": "Google or GitHub sign-in",
-      "soon": "Coming next",
-      "next": "Trails you build together with friends."
+      "signIn": "Google or GitHub sign-in"
     },
     "final": {
       "title": "Your next milestone is waiting",
@@ -530,7 +528,9 @@
         "reopen_milestone": "reopened",
         "copy_public_trail": "copied a template into"
       }
-    }
+    },
+    "demoAs": "See the demo as",
+    "demoAsBody": "Switch person to see a shared trail from the other side."
   },
   "consent": {
     "title": "Connect an AI app",
@@ -660,5 +660,116 @@
         "body": "When these terms change, the date at the top changes too. Using the app after that means you accept the new version."
       }
     }
+  },
+  "collab": {
+    "title": "Build it together",
+    "toggle": "Collaborate on this trail",
+    "offBody": "Invite friends to suggest milestones and links. You decide what goes in; each of you tracks your own progress.",
+    "invite": "Invite a friend",
+    "inviteTitle": "Invite to collaborate",
+    "inviteBody": "Friends you invite can read this trail, suggest changes and track their own progress. Only you edit it.",
+    "inviteOne": "Invite",
+    "invited": "Invited",
+    "noFriends": "You need friends to invite first.",
+    "findFriends": "Find friends",
+    "statusPending": "Invite sent",
+    "memberCount": "{count}/{max} collaborators",
+    "remove": "Remove {name}",
+    "removeTitle": "Remove {name} from this trail?",
+    "removeBody": "Their progress here and their pending suggestions are deleted.",
+    "removeYes": "Yes, remove",
+    "endTitle": "Stop collaborating on this trail?",
+    "endBody": "Everyone leaves, and their progress and pending suggestions here are deleted. Your trail stays as it is.",
+    "endYes": "Stop collaborating",
+    "memberTitle": "You collaborate here",
+    "memberBody": "{name} owns this trail. Suggest milestones or changes; they decide what goes in.",
+    "suggestMilestone": "Suggest a milestone",
+    "suggestPhase": "Suggest a phase",
+    "suggestChange": "Suggest a change",
+    "suggestHere": "Suggest here",
+    "suggestHereIn": "Suggest a milestone in {phase}",
+    "mine": "Your suggestions",
+    "mineEmpty": "Nothing suggested yet.",
+    "withdraw": "Withdraw suggestion",
+    "leave": "Leave this trail",
+    "leaveTitle": "Leave this trail?",
+    "leaveBody": "Your progress here and your pending suggestions are deleted.",
+    "leaveYes": "Yes, leave",
+    "status": {
+      "pending": "Waiting",
+      "accepted": "Accepted",
+      "rejected": "Declined"
+    },
+    "short": {
+      "add_milestone": "New milestone",
+      "add_phase": "New phase",
+      "edit_milestone": "Change"
+    },
+    "kind": {
+      "add_milestone": "{name} suggests a new milestone in {phase}",
+      "add_phase": "{name} suggests a new phase",
+      "edit_milestone": "{name} suggests a change to {milestone}"
+    },
+    "queue": "Suggestions",
+    "queueCount": "{count} waiting | {count} waiting",
+    "accept": "Accept",
+    "editAccept": "Edit and accept",
+    "reject": "Decline",
+    "gone": "The phase or milestone this was for no longer exists. You can only decline it.",
+    "goneTarget": "a deleted milestone",
+    "before": "Now",
+    "after": "Suggested",
+    "empty": "(empty)",
+    "fields": {
+      "title": "Title",
+      "tag": "Tag",
+      "notes": "Notes",
+      "practice": "How to practice",
+      "doneWhen": "Done when",
+      "resources": "Resources"
+    },
+    "sheet": {
+      "add_milestone": "Suggest a milestone",
+      "add_phase": "Suggest a phase",
+      "edit_milestone": "Suggest a change",
+      "decide": "Edit, then accept"
+    },
+    "phase": "Phase",
+    "phaseTitle": "Phase name",
+    "milestoneTitle": "Milestone",
+    "tag": "Tag (optional)",
+    "message": "A note for {name} (optional)",
+    "messagePlaceholder": "Why this helps",
+    "send": "Send suggestion",
+    "sending": "Sending…",
+    "acceptEdited": "Accept with my edits",
+    "sent": "Suggestion sent. {name} will see it on the trail.",
+    "acceptedNotice": "Added to the trail.",
+    "rejectedNotice": "Suggestion declined.",
+    "error": "That did not work. Try again.",
+    "issue": {
+      "empty": "Change at least one thing.",
+      "title": "Give it a title.",
+      "title_long": "The title is too long.",
+      "tag": "The tag is too long.",
+      "message": "The note is too long (500 characters at most).",
+      "notes": "The notes are too long.",
+      "practice": "How to practice is too long.",
+      "done_when": "Done when is too long.",
+      "too_many_resources": "Too many resources.",
+      "resource_title": "Every resource needs a title.",
+      "resource_url": "Every resource needs a link that starts with http:// or https://."
+    },
+    "together": "Together",
+    "togetherLabel": "{name}: {pct}% done",
+    "you": "You",
+    "owner": "owner",
+    "sharedBadge": "Shared with you",
+    "sharedWithMe": "Shared with me",
+    "invitesTitle": "Invites",
+    "inviteCard": "{name} invited you to build",
+    "acceptInvite": "Join",
+    "declineInvite": "Not now",
+    "navBadge": "{count} waiting for you | {count} waiting for you"
   }
 }

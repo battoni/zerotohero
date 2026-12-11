@@ -118,6 +118,9 @@ test('a bad link line in a pasted list is reported', async ({ page }) => {
 
 test('someone else\'s public trail shows the content read-only', async ({ page }) => {
   await enterDemo(page)
+  // The demo seeds Alex as a collaborator on this trail (feature 3); Ana only reads it.
+  await go(page, '/settings')
+  await page.getByTestId('settings-demo-as-ana').click()
   await go(page, '/u/luiza/vue-3-from-zero-to-senior')
   await expect(page.getByTestId('track-title')).toHaveText('Vue 3 from zero to senior')
   await page.getByRole('button', { name: /Composables that return refs/ }).click()

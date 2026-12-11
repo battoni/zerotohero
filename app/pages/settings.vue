@@ -47,6 +47,23 @@
         <UiBtn data-testid="settings-demo-reset" @click="confirmReset = true">{{ $t('settings.demoReset') }}</UiBtn>
         <span v-if="resetDone" class="text-sm font-bold text-mint" role="status">{{ $t('settings.demoResetDone') }}</span>
       </div>
+      <div class="flex w-full flex-col gap-2 border-t border-line pt-3" role="group" aria-labelledby="demo-as-label" data-testid="settings-demo-as">
+        <span id="demo-as-label" class="text-[13px] font-bold text-muted">{{ $t('settings.demoAs') }}</span>
+        <p class="text-[13px] text-muted">{{ $t('settings.demoAsBody') }}</p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="p in DEMO_PERSONAS" :key="p.id" type="button"
+            class="flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm font-bold"
+            :class="me?.id === p.id ? 'bg-violet text-white' : 'bg-surface-2 hover:bg-violet-soft'"
+            :aria-pressed="me?.id === p.id"
+            :data-testid="`settings-demo-as-${p.handle}`"
+            @click="switchPersona(p.id)"
+          >
+            <UiAvatar :profile="p" :size="26" />
+            {{ p.displayName }}
+          </button>
+        </div>
+      </div>
     </section>
 
     <SettingsAiApps />
@@ -68,6 +85,7 @@
 </template>
 
 <script setup lang="ts">
+import { DEMO_PERSONAS } from '~/repositories/demo'
 import type { Locale } from '~~/shared/types/domain'
 import { RepoError } from '~/repositories/types'
 
@@ -134,6 +152,14 @@ async function resetDemo() {
   fillFrom(await loadMe(true))
   clearNuxtData()
   resetDone.value = true
+}
+
+// Demo only: see a collaborative trail from the other side (docs/spec-ai-trails.md, C20).
+async function switchPersona(id: string) {
+  useDemoRepo().switchUser(id)
+  fillFrom(await loadMe(true))
+  clearNuxtData()
+  useCollabBadges().refresh()
 }
 
 async function leave() {

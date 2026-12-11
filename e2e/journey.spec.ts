@@ -74,7 +74,7 @@ test('copy a public template and cheer a friend', async ({ page }) => {
   // Cancelling creates nothing.
   await page.getByTestId('editor-cancel').click()
   await page.waitForURL('**/tracks')
-  await expect(page.locator('[data-testid^="track-card-"]')).toHaveCount(2)
+  await expect(page.getByTestId('home-tracks').locator('[data-testid^="track-card-"]')).toHaveCount(2)
 
   await go(page, '/explore')
   await page.getByTestId('explore-search').fill('aws')
@@ -134,7 +134,7 @@ test('switches language and keeps the session', async ({ page }) => {
   await page.getByTestId('locale-switch').click()
   await page.waitForURL('**/pt-BR/tracks')
   await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR')
-  await expect(page.getByTestId('nav-tracks')).toHaveText('Minhas trilhas')
+  await expect(page.getByTestId('nav-tracks')).toContainText('Minhas trilhas')
   await expect(page.getByTestId('home-greeting')).toContainText('Bora riscar')
 })
 

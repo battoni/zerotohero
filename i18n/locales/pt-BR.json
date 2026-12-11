@@ -79,7 +79,7 @@
     },
     "social": {
       "title": "Não comece do zero. Não vá sozinho.",
-      "body": "Explore trilhas públicas, copie uma como modelo e deixe do seu jeito. Siga os amigos, veja o progresso deles no feed, mande um aplauso e guarde algumas trilhas só para eles.",
+      "body": "Explore trilhas públicas, copie uma como modelo e deixe do seu jeito. Siga os amigos, mande um aplauso ou chame para a sua trilha: eles sugerem marcos, você decide o que entra, e cada um acompanha o próprio progresso.",
       "exploreTitle": "AWS Developer em 8 semanas",
       "exploreOwner": "Rafa",
       "friendA": "Ana",
@@ -102,9 +102,7 @@
       "themes": "Tema claro e escuro",
       "languages": "Português e inglês",
       "free": "Grátis",
-      "signIn": "Login com Google ou GitHub",
-      "soon": "Vem aí",
-      "next": "Trilhas feitas a várias mãos, com amigos."
+      "signIn": "Login com Google ou GitHub"
     },
     "final": {
       "title": "Seu próximo marco está esperando",
@@ -530,7 +528,9 @@
         "reopen_milestone": "reabriu",
         "copy_public_trail": "copiou um modelo em"
       }
-    }
+    },
+    "demoAs": "Ver a demo como",
+    "demoAsBody": "Troque de pessoa para ver uma trilha compartilhada pelo outro lado."
   },
   "consent": {
     "title": "Conectar um app de IA",
@@ -660,5 +660,116 @@
         "body": "Quando estes termos mudarem, a data no topo muda junto. Continuar usando o app depois disso significa aceitar a nova versão."
       }
     }
+  },
+  "collab": {
+    "title": "Construam juntos",
+    "toggle": "Colaborar nesta trilha",
+    "offBody": "Convide amigos para sugerir marcos e links. Você decide o que entra, e cada um acompanha o próprio progresso.",
+    "invite": "Convidar um amigo",
+    "inviteTitle": "Convidar para colaborar",
+    "inviteBody": "Quem você convidar pode ler esta trilha, sugerir mudanças e acompanhar o próprio progresso. Só você edita.",
+    "inviteOne": "Convidar",
+    "invited": "Convidado",
+    "noFriends": "Primeiro você precisa de amigos para convidar.",
+    "findFriends": "Achar amigos",
+    "statusPending": "Convite enviado",
+    "memberCount": "{count}/{max} colaboradores",
+    "remove": "Remover {name}",
+    "removeTitle": "Remover {name} desta trilha?",
+    "removeBody": "O progresso dessa pessoa aqui e as sugestões pendentes dela serão apagados.",
+    "removeYes": "Sim, remover",
+    "endTitle": "Parar de colaborar nesta trilha?",
+    "endBody": "Todos saem, e o progresso e as sugestões pendentes deles aqui serão apagados. Sua trilha continua como está.",
+    "endYes": "Parar de colaborar",
+    "memberTitle": "Você colabora aqui",
+    "memberBody": "A trilha é de {name}. Sugira marcos ou mudanças; quem decide o que entra é a pessoa dona.",
+    "suggestMilestone": "Sugerir um marco",
+    "suggestPhase": "Sugerir uma fase",
+    "suggestChange": "Sugerir mudança",
+    "suggestHere": "Sugerir aqui",
+    "suggestHereIn": "Sugerir um marco em {phase}",
+    "mine": "Suas sugestões",
+    "mineEmpty": "Nada sugerido ainda.",
+    "withdraw": "Retirar sugestão",
+    "leave": "Sair desta trilha",
+    "leaveTitle": "Sair desta trilha?",
+    "leaveBody": "Seu progresso aqui e suas sugestões pendentes serão apagados.",
+    "leaveYes": "Sim, sair",
+    "status": {
+      "pending": "Aguardando",
+      "accepted": "Aceita",
+      "rejected": "Recusada"
+    },
+    "short": {
+      "add_milestone": "Novo marco",
+      "add_phase": "Nova fase",
+      "edit_milestone": "Mudança"
+    },
+    "kind": {
+      "add_milestone": "{name} sugere um marco novo em {phase}",
+      "add_phase": "{name} sugere uma fase nova",
+      "edit_milestone": "{name} sugere uma mudança em {milestone}"
+    },
+    "queue": "Sugestões",
+    "queueCount": "{count} aguardando | {count} aguardando",
+    "accept": "Aceitar",
+    "editAccept": "Editar e aceitar",
+    "reject": "Recusar",
+    "gone": "A fase ou o marco desta sugestão não existe mais. Só dá para recusar.",
+    "goneTarget": "um marco apagado",
+    "before": "Agora",
+    "after": "Sugerido",
+    "empty": "(vazio)",
+    "fields": {
+      "title": "Título",
+      "tag": "Tag",
+      "notes": "Notas",
+      "practice": "Como praticar",
+      "doneWhen": "Pronto quando",
+      "resources": "Recursos"
+    },
+    "sheet": {
+      "add_milestone": "Sugerir um marco",
+      "add_phase": "Sugerir uma fase",
+      "edit_milestone": "Sugerir mudança",
+      "decide": "Editar e aceitar"
+    },
+    "phase": "Fase",
+    "phaseTitle": "Nome da fase",
+    "milestoneTitle": "Marco",
+    "tag": "Tag (opcional)",
+    "message": "Um recado para {name} (opcional)",
+    "messagePlaceholder": "Por que isso ajuda",
+    "send": "Enviar sugestão",
+    "sending": "Enviando…",
+    "acceptEdited": "Aceitar com minhas edições",
+    "sent": "Sugestão enviada. {name} vai ver na trilha.",
+    "acceptedNotice": "Entrou na trilha.",
+    "rejectedNotice": "Sugestão recusada.",
+    "error": "Não deu certo. Tente de novo.",
+    "issue": {
+      "empty": "Mude pelo menos uma coisa.",
+      "title": "Dê um título.",
+      "title_long": "O título está longo demais.",
+      "tag": "A tag está longa demais.",
+      "message": "O recado está longo demais (no máximo 500 caracteres).",
+      "notes": "As notas estão longas demais.",
+      "practice": "Como praticar está longo demais.",
+      "done_when": "Pronto quando está longo demais.",
+      "too_many_resources": "Recursos demais.",
+      "resource_title": "Todo recurso precisa de um título.",
+      "resource_url": "Todo recurso precisa de um link que comece com http:// ou https://."
+    },
+    "together": "Juntos",
+    "togetherLabel": "{name}: {pct}% concluído",
+    "you": "Você",
+    "owner": "dona",
+    "sharedBadge": "Compartilhada com você",
+    "sharedWithMe": "Compartilhadas comigo",
+    "invitesTitle": "Convites",
+    "inviteCard": "{name} te convidou para construir",
+    "acceptInvite": "Entrar",
+    "declineInvite": "Agora não",
+    "navBadge": "{count} esperando por você | {count} esperando por você"
   }
 }

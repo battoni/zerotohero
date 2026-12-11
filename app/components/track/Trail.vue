@@ -1,10 +1,22 @@
 <template>
   <div class="flex flex-col" data-testid="trail">
     <div v-for="phase in phases" :key="phase.id" class="flex flex-col">
-      <h2 class="flex items-center gap-2.5 pb-2.5 pt-1.5 text-[15px] font-extrabold">
-        <span>{{ phase.title }}</span>
-        <span class="num text-xs font-bold text-muted">{{ $t('track.phaseCount', { done: doneIn(phase), total: phase.milestones.length }) }}</span>
-      </h2>
+      <div class="flex items-center gap-2.5 pb-2.5 pt-1.5">
+        <h2 class="flex items-center gap-2.5 text-[15px] font-extrabold">
+          <span>{{ phase.title }}</span>
+          <span class="num text-xs font-bold text-muted">{{ $t('track.phaseCount', { done: doneIn(phase), total: phase.milestones.length }) }}</span>
+        </h2>
+        <button
+          v-if="suggestable"
+          type="button"
+          class="ml-auto rounded-full px-2.5 py-1 text-xs font-bold text-violet hover:bg-violet-soft"
+          :aria-label="$t('collab.suggestHereIn', { phase: phase.title })"
+          :data-testid="`suggest-here-${phase.id}`"
+          @click="emit('suggest', phase)"
+        >
+          + {{ $t('collab.suggestHere') }}
+        </button>
+      </div>
       <div
         v-for="m in phase.milestones"
         :key="m.id"
@@ -77,8 +89,8 @@
 import type { Milestone, Phase } from '~~/shared/types/domain'
 import { hasContent } from '~~/shared/utils/track-list'
 
-const props = defineProps<{ phases: Phase[], editable: boolean, bursts: Record<string, number> }>()
-const emit = defineEmits<{ toggle: [milestone: Milestone], open: [milestone: Milestone] }>()
+const props = withDefaults(defineProps<{ phases: Phase[], editable: boolean, bursts: Record<string, number>, suggestable?: boolean }>(), { suggestable: false })
+const emit = defineEmits<{ toggle: [milestone: Milestone], open: [milestone: Milestone], suggest: [phase: Phase] }>()
 const { locale } = useI18n()
 
 const all = computed(() => props.phases.flatMap(p => p.milestones))

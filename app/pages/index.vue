@@ -63,10 +63,6 @@
           {{ $t(x.key) }}
         </li>
       </ul>
-      <p class="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-[15px] text-muted" data-testid="landing-next">
-        <span class="rounded-full bg-sun-soft px-3 py-1 text-[13px] font-bold text-sun">{{ $t('landing.extras.soon') }}</span>
-        {{ $t('landing.extras.next') }}
-      </p>
     </LandingSection>
 
     <LandingSection testid="landing-final" layout="stack" current>

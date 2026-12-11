@@ -50,12 +50,13 @@
       </section>
 
       <p v-if="!hasContent(milestone)" class="rounded-2xl bg-surface-2 p-4 text-sm text-muted" data-testid="milestone-empty">
-        {{ editable ? $t('milestone.emptyOwner') : $t('milestone.empty') }}
+        {{ editable && editTo ? $t('milestone.emptyOwner') : $t('milestone.empty') }}
       </p>
 
-      <div v-if="editable" class="flex flex-wrap gap-2">
-        <UiBtn v-if="!milestone.completedAt" variant="mint" data-testid="milestone-complete" @click="emit('complete', milestone)">{{ $t('track.completeWithEvidence') }}</UiBtn>
-        <UiBtn v-if="editTo" variant="ghost" :to="editTo" data-testid="milestone-edit">{{ $t('milestone.edit') }}</UiBtn>
+      <div v-if="editable || suggestable" class="flex flex-wrap gap-2">
+        <UiBtn v-if="editable && !milestone.completedAt" variant="mint" data-testid="milestone-complete" @click="emit('complete', milestone)">{{ $t('track.completeWithEvidence') }}</UiBtn>
+        <UiBtn v-if="editable && editTo" variant="ghost" :to="editTo" data-testid="milestone-edit">{{ $t('milestone.edit') }}</UiBtn>
+        <UiBtn v-if="suggestable" variant="soft" data-testid="milestone-suggest" @click="emit('suggest', milestone)">✎ {{ $t('collab.suggestChange') }}</UiBtn>
       </div>
     </div>
   </UiSheet>
@@ -68,11 +69,14 @@ import { hasContent, type ResourceCost, type ResourceKind } from '~~/shared/util
 defineProps<{
   open: boolean
   milestone: Milestone | null
-  /** The viewer owns the trail: offers completion and a way to edit. */
+  /** The viewer tracks progress here (owner or collaborator): offers completion. */
   editable: boolean
+  /** Owner only: where to edit the content. */
   editTo?: string
+  /** A collaborator: offers "Suggest a change". */
+  suggestable?: boolean
 }>()
-const emit = defineEmits<{ close: [], complete: [milestone: Milestone] }>()
+const emit = defineEmits<{ close: [], complete: [milestone: Milestone], suggest: [milestone: Milestone] }>()
 const { locale } = useI18n()
 
 const KIND_ICON: Record<ResourceKind, string> = {

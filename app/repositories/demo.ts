@@ -76,6 +76,9 @@ const PEOPLE: Profile[] = [
   { id: 'u-carla', handle: 'carla', displayName: 'Carla', avatarUrl: null, locale: 'en', onboarded: true },
 ]
 
+/** Who "See the demo as" offers: Alex and the three friends in the seeded collaborations. */
+export const DEMO_PERSONAS: Profile[] = PEOPLE.filter(p => ['alex', 'ana', 'luiza', 'rafa'].includes(p.handle))
+
 const DAY = 86_400_000
 /** Bump whenever the stored shape or its rules change: older browser state is then re-seeded. */
 export const DEMO_STATE_VERSION = 6

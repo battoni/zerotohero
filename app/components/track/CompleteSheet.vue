@@ -78,13 +78,19 @@
 import type { CompleteInput, EvidenceKind, Milestone } from '~~/shared/types/domain'
 import { completionAt, isFutureDate, localIsoDate } from '~~/shared/utils/dates'
 
-const props = defineProps<{ open: boolean, milestone: Milestone | null, remainingAfter: number }>()
+const props = withDefaults(defineProps<{
+  open: boolean
+  milestone: Milestone | null
+  remainingAfter: number
+  /** A collaborator's own progress takes a link or a note, never a file (docs/spec-ai-trails.md, C7). */
+  noFiles?: boolean
+}>(), { noFiles: false })
 const emit = defineEmits<{ close: [], submit: [input: CompleteInput, done: (ok: boolean) => void] }>()
 const mode = useDataMode()
 const { t } = useI18n()
 
 type Kind = EvidenceKind | 'none'
-const kinds: Kind[] = ['link', 'note', 'file', 'certificate', 'none']
+const kinds = computed<Kind[]>(() => (props.noFiles ? ['link', 'note', 'none'] : ['link', 'note', 'file', 'certificate', 'none']))
 // Local calendar date (toISOString would give tomorrow in the evening west of UTC).
 const localIso = localIsoDate
 // Recomputed on every open: a tab left open past midnight must not stay on yesterday.

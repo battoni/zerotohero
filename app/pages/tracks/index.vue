@@ -20,6 +20,12 @@
       <span v-if="friendsMoving" class="text-muted">{{ $t('home.friendsMoving') }}</span>
     </div>
 
+    <section v-if="invites.length" class="flex flex-col gap-2.5" aria-labelledby="invites-title" data-testid="home-invites">
+      <h2 id="invites-title" class="text-lg font-extrabold">{{ $t('collab.invitesTitle') }}</h2>
+      <CollabInviteCard v-for="inv in invites" :key="inv.trackId" :invite="inv" :busy="responding" @respond="a => respond(inv.trackId, a)" />
+      <p v-if="respondError" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert">{{ $t('collab.error') }}</p>
+    </section>
+
     <UiState :pending="data === undefined && !error" :error="error" @retry="refresh">
       <div class="grid gap-3.5 [grid-template-columns:repeat(auto-fill,minmax(240px,1fr))]" data-testid="home-tracks">
         <TrackCard v-for="tr in tracks" :key="tr.id" :track="tr" />
@@ -39,6 +45,13 @@
         <UiBtn size="sm" variant="primary" :to="localePath('/tracks/new/ai')" data-testid="tracks-empty-ai">✨ {{ $t('home.emptyAi') }}</UiBtn>
         <UiBtn size="sm" :to="localePath('/explore')">{{ $t('home.emptyCta') }}</UiBtn>
       </div>
+
+      <section v-if="shared.length" class="mt-6 flex flex-col gap-3" aria-labelledby="shared-title" data-testid="home-shared">
+        <h2 id="shared-title" class="flex items-center gap-2 text-lg font-extrabold"><span aria-hidden="true">🤝</span> {{ $t('collab.sharedWithMe') }}</h2>
+        <div class="grid gap-3.5 [grid-template-columns:repeat(auto-fill,minmax(240px,1fr))]">
+          <TrackCard v-for="tr in shared" :key="tr.id" :track="tr" />
+        </div>
+      </section>
     </UiState>
   </div>
 </template>
@@ -61,11 +74,37 @@ const today = computed(() => formatDate(new Date(), locale.value, { weekday: 'lo
 const { data, error, refresh } = useAsyncData('home', async () => {
   // The feed is capped, so this week's count comes from my own completions.
   const since = new Date(Date.now() - 7 * 86_400_000)
-  const [tracks, feed, completedAt] = await Promise.all([repo.listMyTracks(), repo.feed(), repo.myCompletionsSince(since), loadMe()])
-  return { tracks, feed, completedAt }
+  const [tracks, feed, completedAt, shared, invites] = await Promise.all([
+    repo.listMyTracks(), repo.feed(), repo.myCompletionsSince(since),
+    repo.listSharedTracks().catch(() => []), repo.myInvites().catch(() => []), loadMe(),
+  ])
+  return { tracks, feed, completedAt, shared, invites }
 }, { server: false })
 
 const tracks = computed(() => data.value?.tracks ?? [])
+const shared = computed(() => data.value?.shared ?? [])
+const invites = computed(() => data.value?.invites ?? [])
+
+// Invites to collaborate (docs/spec-ai-trails.md, C17): accept opens the trail.
+const collabBadges = useCollabBadges()
+const responding = ref(false)
+const respondError = ref(false)
+async function respond(trackId: string, accept: boolean) {
+  responding.value = true
+  respondError.value = false
+  try {
+    await repo.respondInvite(trackId, accept)
+    collabBadges.refresh()
+    if (accept) await navigateTo(localePath(`/tracks/${trackId}`))
+    else await refresh()
+  }
+  catch {
+    respondError.value = true
+  }
+  finally {
+    responding.value = false
+  }
+}
 const weekCount = computed(() => {
   return completedThisWeek(data.value?.completedAt ?? [], new Date())
 })
