@@ -156,3 +156,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .bell-ring { animation: bell-ring .8s ease-in-out; transform-origin: 50% 12%; }
 }
+
+/* A row that may scroll sideways on the narrowest phones without showing a bar (header tabs). */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

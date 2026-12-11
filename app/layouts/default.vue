@@ -7,12 +7,14 @@
         </NuxtLink>
         <span v-if="mode === 'demo' && loggedIn" class="rounded-full bg-sun-soft px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-sun" data-testid="demo-badge">{{ $t('nav.demoBadge') }}</span>
       </div>
-      <nav v-if="loggedIn" class="order-3 flex w-full flex-wrap justify-center gap-1 rounded-full bg-surface-2 p-1 sm:order-none sm:w-auto" data-testid="nav-main">
+      <!-- The tabs get their own row below lg (inline they pushed the right group onto a second line
+           between ~640 and 800px) and never wrap: on the narrowest phones they tighten, then scroll. -->
+      <nav v-if="loggedIn" class="no-scrollbar order-3 flex w-full justify-between gap-0 overflow-x-auto min-[360px]:gap-0.5 rounded-full bg-surface-2 p-1 min-[400px]:justify-center min-[400px]:gap-1 lg:order-none lg:w-auto" data-testid="nav-main">
         <NuxtLink
           v-for="item in items"
           :key="item.to"
           :to="localePath(item.to)"
-          class="rounded-full px-3.5 py-1.5 text-[13px] font-semibold text-muted hover:text-ink"
+          class="shrink-0 whitespace-nowrap rounded-full px-1.5 py-1.5 text-[12px] min-[360px]:px-2 font-semibold text-muted hover:text-ink min-[400px]:px-3.5 min-[400px]:text-[13px]"
           active-class="bg-surface text-ink! shadow-sm"
           :data-testid="`nav-${item.id}`"
         >
