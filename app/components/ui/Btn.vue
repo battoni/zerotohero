@@ -4,7 +4,7 @@
     :to="to"
     :type="to ? undefined : type"
     :disabled="to ? undefined : disabled"
-    class="inline-flex items-center justify-center gap-2 rounded-full font-bold transition-[filter,transform] hover:brightness-105 active:scale-[.98] disabled:cursor-default disabled:opacity-50"
+    class="inline-flex items-center justify-center gap-2 rounded-full font-bold transition-[filter,transform] hover:brightness-105 active:scale-[.98] disabled:opacity-50"
     :class="[variants[variant], sizes[size]]"
   >
     <slot />

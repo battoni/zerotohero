@@ -2,7 +2,7 @@
   <dl class="flex flex-col gap-2" data-testid="suggestion-diff">
     <div v-for="row in rows" :key="row.field" class="flex flex-col gap-1" :data-testid="`diff-${row.field}`">
       <dt class="text-[11px] font-extrabold uppercase tracking-[.06em] text-muted">{{ $t(`collab.fields.${row.field}`) }}</dt>
-      <dd class="grid gap-1.5" :class="kind === 'edit_milestone' ? 'sm:grid-cols-2' : ''">
+      <dd class="grid gap-1.5" :class="kind === 'edit_milestone' ? 'sm:grid-cols-[repeat(2,minmax(0,550px))]' : ''">
         <p
           v-if="kind === 'edit_milestone'"
           class="diff-cell bg-coral-soft/70"
@@ -31,7 +31,8 @@ defineProps<{ kind: SuggestionKind, rows: DiffRow[] }>()
   white-space: pre-line;
   overflow-wrap: anywhere;
   border-radius: 12px;
-  padding: 6px 10px;
+  padding: 13px 12px;
+  max-width: 550px;
   font-size: 14px;
   line-height: 1.45;
 }

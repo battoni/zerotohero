@@ -85,6 +85,12 @@
   body { font-family: var(--font-sans); font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
   h1, h2, h3, h4 { text-wrap: balance; letter-spacing: -.01em; }
   :focus-visible { outline: 3px solid var(--violet); outline-offset: 2px; }
+  /* Tailwind 4 resets buttons to the default arrow; everything clickable shows the hand. */
+  button, [role="button"], [type="button"], [type="submit"], [type="reset"], select, summary,
+  label:has(> input[type="checkbox"]), label:has(> input[type="radio"]), input[type="checkbox"], input[type="radio"],
+  input[type="file"], input[type="color"] { cursor: pointer; }
+  :is(button, [role="button"], [type="button"], [type="submit"], select, input):disabled,
+  [aria-disabled="true"] { cursor: not-allowed; }
 }
 
 @layer components {
@@ -99,11 +105,12 @@
   .field {
     border-radius: 12px;
     background: var(--surface-2);
-    padding: 10px 12px;
+    padding: 13px 12px;
     font-size: 14px;
     font-weight: 500;
     color: var(--ink);
     width: 100%;
+    max-width: 550px;
   }
   .field::placeholder { color: var(--muted); opacity: 1; }
   .label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
