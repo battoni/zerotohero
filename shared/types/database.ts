@@ -256,8 +256,13 @@ export interface Database {
       my_collab_invites: { Args: Record<string, never>, Returns: { track_id: string, title: string, emoji: string, color: TrackColor, owner_id: string, owner_handle: string, owner_name: string | null, owner_avatar: string | null, invited_at: string }[] }
       track_members_progress: { Args: { p_track: string }, Returns: { user_id: string, role: 'owner' | 'collaborator', done: number, total: number }[] }
       collab_badges: { Args: Record<string, never>, Returns: { invites: number, suggestions: number }[] }
-      link_ai_build: { Args: { p_build: string, p_track: string }, Returns: undefined }
-      take_transcribe_slot: { Args: Record<string, never>, Returns: boolean }
+      /** p_track null unlinks (the person's app session only). */
+      link_ai_build: { Args: { p_build: string, p_track: string | null }, Returns: undefined }
+      /** service_role only (the dictation route, with the secret key). */
+      take_transcribe_slot: { Args: { p_user: string }, Returns: boolean }
+      refund_transcribe_slot: { Args: { p_user: string }, Returns: undefined }
+      /** service_role only (the keep-alive tick's sweep). */
+      ai_build_files_to_sweep: { Args: { p_limit?: number }, Returns: { name: string, file_id: string | null, reason: 'orphan' | 'size' }[] }
     }
     Enums: {
       track_color: TrackColor

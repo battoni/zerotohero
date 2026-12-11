@@ -6,7 +6,9 @@
 --     to the trail the AI or "Paste a list" created from it.
 --   * ai_build_files: the files attached to a build (B2), registered here first; Storage
 --     only accepts an upload whose path has a row (B8).
---   * transcribe_usage + take_transcribe_slot(): the dictation quota (B15).
+--   * transcribe_usage + take_transcribe_slot() / refund_transcribe_slot(): the dictation
+--     quota (B15, B27, B31), called only by the server route with the secret key.
+--   * ai_build_files_to_sweep(): what the keep-alive tick removes from the bucket (B25, B26).
 --
 -- AI tokens (client_id claim) read the person's own builds, files and "About me", and
 -- link a build to a trail of theirs through link_ai_build (security definer). They never
@@ -164,6 +166,32 @@ create policy "ai_build_files: owner registers into own build" on public.ai_buil
 create policy "ai_build_files: owner deletes" on public.ai_build_files
   for delete to authenticated using (user_id = (select auth.uid()));
 
+-- No orphaned objects (B25): a row whose object is still in the bucket cannot be deleted on
+-- its own; the client removes the object first (as removeBuildFile does). A cascade from the
+-- build or the account is let through, and the tick's sweep removes the objects it leaves.
+-- Security definer so it sees the object whatever the caller's storage policies say.
+create function public.guard_ai_build_file_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not exists (select 1 from public.ai_builds where id = old.build_id)
+     or not exists (select 1 from public.profiles where id = old.user_id) then
+    return old;
+  end if;
+  if exists (select 1 from storage.objects where bucket_id = 'ai-build-files' and name = old.storage_path) then
+    raise exception 'remove the stored file before its row' using errcode = '55000';
+  end if;
+  return old;
+end;
+$$;
+revoke execute on function public.guard_ai_build_file_delete() from public, anon, authenticated;
+
+create trigger ai_build_files_guard_delete before delete on public.ai_build_files
+  for each row execute function public.guard_ai_build_file_delete();
+
 create policy "ai_build_files: no direct AI insert" on public.ai_build_files
   as restrictive for insert to authenticated with check (public.ai_write_allowed());
 create policy "ai_build_files: no direct AI update" on public.ai_build_files
@@ -211,6 +239,35 @@ create policy "ai build files: no AI token deletes" on storage.objects
   as restrictive for delete to authenticated
   using (bucket_id <> 'ai-build-files' or (select auth.jwt() ->> 'client_id') is null);
 
+-- What the keep-alive tick sweeps (B25, B26), at most p_limit per run, objects older than an
+-- hour (an upload in flight is never touched):
+--   * 'orphan': an object with no ai_build_files row (a row deleted by a cascade from the
+--     build or the account, or a registration rolled back after the bytes landed);
+--   * 'size': an object bigger than the size its row declared (a client that lied; the app
+--     always sends the real size). The tick removes the object, then the row.
+-- Only the server's secret key (service_role) runs it.
+create function public.ai_build_files_to_sweep(p_limit integer default 100)
+returns table (name text, file_id uuid, reason text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select o.name, f.id, case when f.id is null then 'orphan' else 'size' end
+  from storage.objects o
+  left join public.ai_build_files f on f.storage_path = o.name
+  where o.bucket_id = 'ai-build-files'
+    and o.created_at < now() - interval '1 hour'
+    and (
+      f.id is null
+      or (o.metadata ->> 'size' ~ '^[0-9]{1,18}$' and (o.metadata ->> 'size')::bigint > f.size_bytes)
+    )
+  order by o.created_at
+  limit least(greatest(coalesce(p_limit, 100), 1), 1000)
+$$;
+revoke execute on function public.ai_build_files_to_sweep(integer) from public, anon, authenticated;
+grant execute on function public.ai_build_files_to_sweep(integer) to service_role;
+
 -- ---------------------------------------------------------------------------
 -- (4) Linking a build to the trail made from it (B10, B13)
 -- ---------------------------------------------------------------------------
@@ -218,6 +275,7 @@ create policy "ai build files: no AI token deletes" on storage.objects
 -- this. Security definer, so it writes past the restrictive AI policies without the
 -- via_rpc flag; it checks both rows belong to the caller. A build already linked to
 -- another trail that still exists is not moved.
+-- p_track null unlinks (B29): only the person in the app, never an AI token.
 create function public.link_ai_build(p_build uuid, p_track uuid)
 returns void
 language plpgsql
@@ -230,6 +288,16 @@ declare
 begin
   if v_uid is null then
     raise exception 'not signed in' using errcode = '42501';
+  end if;
+  if p_track is null then
+    if (select auth.jwt() ->> 'client_id') is not null then
+      raise exception 'only the person unlinks a build, in the app' using errcode = '42501';
+    end if;
+    update public.ai_builds set track_id = null, linked_at = null where id = p_build and user_id = v_uid;
+    if not found then
+      raise exception 'build not found' using errcode = 'P0002';
+    end if;
+    return;
   end if;
   if not exists (select 1 from public.tracks where id = p_track and owner_id = v_uid) then
     raise exception 'trail not found' using errcode = 'P0002';
@@ -266,25 +334,23 @@ create index transcribe_usage_window_idx on public.transcribe_usage (window_star
 alter table public.transcribe_usage enable row level security;
 revoke all on public.transcribe_usage from anon, authenticated;
 
--- Takes one transcription from the caller's hourly quota (20) and from the app-wide one
+-- Takes one transcription from the person's hourly quota (20) and from the app-wide one
 -- (200, under the free Groq tier). true = go ahead. Atomic: the per-person row is
 -- upserted with a guard, the app-wide count is serialized by an advisory lock.
-create function public.take_transcribe_slot()
+-- Only the server route calls it (B27), with the secret key and the id of the session it
+-- verified: an API role holding a throwaway account cannot drain the app-wide quota.
+create function public.take_transcribe_slot(p_user uuid)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := auth.uid();
   v_window timestamptz := date_trunc('hour', now());
   v_n integer;
 begin
-  if v_uid is null then
-    raise exception 'not signed in' using errcode = '42501';
-  end if;
-  if (select auth.jwt() ->> 'client_id') is not null then
-    raise exception 'dictation is not available to AI apps' using errcode = '42501';
+  if p_user is null then
+    raise exception 'a person is required' using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtext('transcribe_usage'));
   delete from public.transcribe_usage where window_start < v_window - interval '1 day';
@@ -292,7 +358,7 @@ begin
     return false;
   end if;
   insert into public.transcribe_usage (user_id, window_start, requests)
-  values (v_uid, v_window, 1)
+  values (p_user, v_window, 1)
   on conflict (user_id, window_start) do update
     set requests = public.transcribe_usage.requests + 1
     where public.transcribe_usage.requests < 20
@@ -301,5 +367,20 @@ begin
 end;
 $$;
 
-revoke execute on function public.take_transcribe_slot() from public, anon;
-grant execute on function public.take_transcribe_slot() to authenticated;
+revoke execute on function public.take_transcribe_slot(uuid) from public, anon, authenticated;
+grant execute on function public.take_transcribe_slot(uuid) to service_role;
+
+-- Gives the slot back when Groq failed (429, 5xx, network): the failure is not the person's,
+-- so it does not burn their hour (B31). The current hour's row; never below zero.
+create function public.refund_transcribe_slot(p_user uuid)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.transcribe_usage set requests = requests - 1
+  where user_id = p_user and window_start = date_trunc('hour', now()) and requests > 0
+$$;
+
+revoke execute on function public.refund_transcribe_slot(uuid) from public, anon, authenticated;
+grant execute on function public.refund_transcribe_slot(uuid) to service_role;

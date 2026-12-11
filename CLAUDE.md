@@ -13,7 +13,7 @@ App genérico de **trilhas de estudo com marcos**. Qualquer pessoa cria uma tril
   - Chaves em `i18n/locales/{en,pt-BR}.json`, agrupadas por tela. As duas línguas sempre na mesma mudança; `npm run i18n:check` garante a paridade.
   - Conteúdo criado pelo usuário não é traduzido.
 - **Segurança fica no banco.** Toda tabela nova nasce com RLS e policies, conforme a spec §3.
-  - A secret key do Supabase só aparece em `scripts/seed.ts` e em server routes que realmente precisem dela (hoje, a URL assinada de evidência e o keep-alive `/api/tick`), sempre como variável de runtime e nunca no bundle do cliente.
+  - A secret key do Supabase só aparece em `scripts/seed.ts` e em server routes que realmente precisem dela (hoje, a URL assinada de evidência, o keep-alive `/api/tick`, que também varre o bucket `ai-build-files`, e a cota do ditado em `/api/transcribe`), sempre como variável de runtime e nunca no bundle do cliente.
   - A `GROQ_API_KEY` (ditado) segue a mesma regra: só em `server/api/transcribe.post.ts`, como variável de runtime, nunca no bundle do cliente.
 - **Testes verificam `data-testid`**, nunca texto traduzido.
 - **Gates antes de todo commit:** `npm run gates` (sfc:check + lint + typecheck + i18n + testes unitários e de banco). Commit em fatias coerentes, com mensagem no formato `feat: …`, `fix: …`, `chore: …`.
@@ -28,7 +28,7 @@ App genérico de **trilhas de estudo com marcos**. Qualquer pessoa cria uma tril
 | `shared/utils/` | Código puro compartilhado entre cliente, servidor e seed: parser do formato de lista, Markdown das notas, slugs, progresso, datas, vitrine da landing e o preenchimento do prompt de "Montar com IA" |
 | `prompts/` | Prompts versionados, um arquivo por língua (`build-trail.<lang>.md`, de "Montar com IA") |
 | `shared/types/database.ts` | Espelho escrito à mão das migrations até `npm run db:types` rodar |
-| `server/api/` | `evidence/[id]/file.get.ts`: URL assinada de evidência; `tick.get.ts`: keep-alive do Supabase via Vercel Cron; `transcribe.post.ts`: ditado pela Groq, com sessão e cota por pessoa (escritas compostas são RPCs SQL) |
+| `server/api/` | `evidence/[id]/file.get.ts`: URL assinada de evidência; `tick.get.ts`: keep-alive do Supabase via Vercel Cron, mais a varredura do bucket `ai-build-files` (`server/sweep/`); `transcribe.post.ts`: ditado pela Groq, com sessão e cota por pessoa (lógica em `server/transcribe/`; escritas compostas são RPCs SQL) |
 | `server/api/public/` | Leitura anônima de trilhas e perfis públicos (spec-previews) |
 | `server/mcp/` | Servidor MCP: validação do token OAuth, ferramentas e handler de `/mcp` (spec-mcp) |
 | `server/og/` | Cartões de preview (satori), fontes e avatar, sem Nuxt/Nitro |

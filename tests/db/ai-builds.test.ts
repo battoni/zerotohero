@@ -2,7 +2,7 @@
 // Saved builds, their files, the private "About me" and the dictation quota
 // (migration 20261211000100_ai_builds.sql, docs/spec-ai-builds.md).
 import { beforeAll, describe, expect, it } from 'vitest'
-import { asAiClient, asUser, createDb, createUser, rows, type Db } from './harness'
+import { asAiClient, asService, asUser, createDb, createUser, rows, type Db } from './harness'
 
 let db: Db
 let ana: string, rafa: string
@@ -166,6 +166,20 @@ describe('link_ai_build', () => {
     expect(await rows(db, 'select track_id from public.ai_builds where id = $1', [id])).toEqual([{ track_id: null }])
   })
 
+  it('p_track null unlinks the owner\'s build from the app, never from an AI token or for someone else (B29)', async () => {
+    const id = await newBuild(ana, 'Unlink me')
+    await asUser(db, ana, tx => tx.query('select public.link_ai_build($1, $2)', [id, anaTrack]))
+    await expect(asAi(ana, tx => tx.query('select public.link_ai_build($1, null)', [id]))).rejects.toThrow(/only the person unlinks/)
+    await expect(asUser(db, rafa, tx => tx.query('select public.link_ai_build($1, null)', [id]))).rejects.toThrow(/build not found/)
+    await expect(asUser(db, null, tx => tx.query('select public.link_ai_build($1, null)', [id]))).rejects.toThrow(/permission denied/)
+    expect(await rows(db, 'select track_id from public.ai_builds where id = $1', [id])).toEqual([{ track_id: anaTrack }])
+    await asUser(db, ana, tx => tx.query('select public.link_ai_build($1, null)', [id]))
+    expect(await rows(db, 'select track_id, linked_at from public.ai_builds where id = $1', [id])).toEqual([{ track_id: null, linked_at: null }])
+    // Open again: it can be linked to another trail now.
+    await asUser(db, ana, tx => tx.query('select public.link_ai_build($1, $2)', [id, anaTrack2]))
+    expect(await rows(db, 'select track_id from public.ai_builds where id = $1', [id])).toEqual([{ track_id: anaTrack2 }])
+  })
+
   it('does not turn the RPC flag on: still only the four write RPCs call set_config', async () => {
     const r = await rows<{ proname: string }>(db, `select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc ilike '%set_config%' order by 1`)
     expect(r.map(x => x.proname)).toEqual(['complete_milestone', 'create_track', 'reopen_milestone', 'update_track'])
@@ -244,6 +258,96 @@ describe('ai_build_files and the ai-build-files bucket', () => {
     await expect(asAi(ana, tx => tx.query(`insert into storage.objects (bucket_id, name) values ('ai-build-files', $1)`, [path]))).rejects.toThrow(/row-level security/)
   })
 
+  it('an AI token cannot replace a file even with a permissive update policy in place: the restrictive one decides', async () => {
+    const build = await newBuild(ana, 'Replace guard')
+    const file = await asUser(db, ana, tx => registerFile(tx, ana, build))
+    const path = `${ana}/${build}/${file}`
+    await asUser(db, ana, tx => tx.query(`insert into storage.objects (bucket_id, name) values ('ai-build-files', $1)`, [path]))
+    const policy = await rows<{ permissive: string, cmd: string, qual: string }>(db,
+      `select permissive, cmd, qual from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'ai build files: no AI token updates'`)
+    expect(policy).toHaveLength(1)
+    expect(policy[0]).toMatchObject({ permissive: 'RESTRICTIVE', cmd: 'UPDATE' })
+    expect(policy[0]!.qual).toMatch(/client_id/)
+    // A permissive update policy that lets anyone in, inside a transaction that is rolled back.
+    await db.exec('begin')
+    try {
+      await db.exec(`create policy "tmp: anyone updates" on storage.objects for update to authenticated using (true) with check (true)`)
+      await db.query(`select set_config('request.jwt.claim.sub', $1, true)`, [ana])
+      await db.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: ana, role: 'authenticated', client_id: CLIENT })])
+      await db.exec('set local role authenticated')
+      expect(await changed(db, `update storage.objects set name = name || '.x' where bucket_id = 'ai-build-files' and name = $1`, [path])).toBe(0)
+      // The same session without the client_id claim (the person in the app) gets through,
+      // so the 0 above comes from the restrictive policy, not from a missing permissive one.
+      await db.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: ana, role: 'authenticated' })])
+      expect(await changed(db, `update storage.objects set name = name where bucket_id = 'ai-build-files' and name = $1`, [path])).toBe(1)
+    }
+    finally {
+      await db.exec('rollback')
+    }
+    expect(await rows(db, `select policyname from pg_policies where policyname = 'tmp: anyone updates'`)).toEqual([])
+  })
+
+  it('a row whose object is still stored cannot be deleted alone: the object first, or a cascade (B25)', async () => {
+    const build = await newBuild(ana, 'Guarded delete')
+    const file = await asUser(db, ana, tx => registerFile(tx, ana, build))
+    const path = `${ana}/${build}/${file}`
+    await asUser(db, ana, tx => tx.query(`insert into storage.objects (bucket_id, name) values ('ai-build-files', $1)`, [path]))
+    await expect(asUser(db, ana, tx => tx.query('delete from public.ai_build_files where id = $1', [file]))).rejects.toThrow(/remove the stored file/)
+    await expect(asService(db, tx => tx.query('delete from public.ai_build_files where id = $1', [file]))).rejects.toThrow(/remove the stored file/)
+    // Object first, then the row: fine (removeBuildFile's order).
+    await asUser(db, ana, async (tx) => {
+      expect(await changed(tx, `delete from storage.objects where bucket_id = 'ai-build-files' and name = $1`, [path])).toBe(1)
+      expect(await changed(tx, 'delete from public.ai_build_files where id = $1', [file])).toBe(1)
+    })
+    // A row with no object (an upload that never landed) goes on its own.
+    const ghost = await asUser(db, ana, tx => registerFile(tx, ana, build))
+    await asUser(db, ana, async (tx) => {
+      expect(await changed(tx, 'delete from public.ai_build_files where id = $1', [ghost])).toBe(1)
+    })
+    // Deleting the build cascades past the guard; the object stays for the sweep.
+    const kept = await asUser(db, ana, tx => registerFile(tx, ana, build))
+    const keptPath = `${ana}/${build}/${kept}`
+    await asUser(db, ana, tx => tx.query(`insert into storage.objects (bucket_id, name) values ('ai-build-files', $1)`, [keptPath]))
+    await asUser(db, ana, async (tx) => {
+      expect(await changed(tx, 'delete from public.ai_builds where id = $1', [build])).toBe(1)
+    })
+    expect(await rows(db, 'select id from public.ai_build_files where id = $1', [kept])).toEqual([])
+    expect(await rows(db, 'select name from storage.objects where name = $1', [keptPath])).toEqual([{ name: keptPath }])
+  })
+
+  it('deleting the account cascades past the guard too', async () => {
+    const gone = await createUser(db, 'leaver')
+    const build = await newBuild(gone, 'Leaving')
+    const file = await asUser(db, gone, tx => registerFile(tx, gone, build))
+    await asUser(db, gone, tx => tx.query(`insert into storage.objects (bucket_id, name) values ('ai-build-files', $1)`, [`${gone}/${build}/${file}`]))
+    await db.query('delete from auth.users where id = $1', [gone])
+    expect(await rows(db, 'select id from public.ai_build_files where id = $1', [file])).toEqual([])
+  })
+
+  it('the sweep lists objects older than an hour with no row or bigger than their row says, only for the secret key (B25, B26)', async () => {
+    const build = await newBuild(ana, 'Sweep')
+    const fresh = await asUser(db, ana, tx => registerFile(tx, ana, build, { size: 100 }))
+    const liar = await asUser(db, ana, tx => registerFile(tx, ana, build, { size: 100 }))
+    const honest = await asUser(db, ana, tx => registerFile(tx, ana, build, { size: 100 }))
+    const at = (name: string) => `${ana}/${build}/${name}`
+    await db.query(`insert into storage.objects (bucket_id, name, created_at, metadata) values
+      ('ai-build-files', $1, now() - interval '2 hours', '{"size": 100}'),
+      ('ai-build-files', $2, now() - interval '2 hours', '{"size": 5000000}'),
+      ('ai-build-files', $3, now(), '{"size": 9000000}'),
+      ('ai-build-files', $4, now() - interval '2 hours', '{"size": 10}'),
+      ('ai-build-files', $5, now(), '{"size": 10}'),
+      ('ai-build-files', $6, now() - interval '2 hours', null)`,
+    [at(honest), at(liar), at(fresh), at('orphan-old'), at('orphan-new'), at('orphan-nometa')])
+    const list = await asService(db, tx => rows<{ name: string, file_id: string | null, reason: string }>(tx, 'select * from public.ai_build_files_to_sweep(100)'))
+    const mine = list.filter(r => r.name.startsWith(at(''))).map(r => `${r.name.slice(at('').length)}:${r.reason}`).sort()
+    expect(mine).toEqual([`${liar}:size`, 'orphan-nometa:orphan', 'orphan-old:orphan'].sort())
+    expect(list.find(r => r.reason === 'size')!.file_id).toBe(liar)
+    expect(await asService(db, tx => rows(tx, 'select * from public.ai_build_files_to_sweep(1)'))).toHaveLength(1)
+    await expect(asUser(db, ana, tx => tx.query('select * from public.ai_build_files_to_sweep(10)'))).rejects.toThrow(/permission denied/)
+    await expect(asAi(ana, tx => tx.query('select * from public.ai_build_files_to_sweep(10)'))).rejects.toThrow(/permission denied/)
+    await expect(asUser(db, null, tx => tx.query('select * from public.ai_build_files_to_sweep(10)'))).rejects.toThrow(/permission denied/)
+  })
+
   it('the bucket is private, with the table\'s size and type limits', async () => {
     expect(await rows(db, `select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'ai-build-files'`)).toEqual([{
       public: false,
@@ -253,16 +357,40 @@ describe('ai_build_files and the ai-build-files bucket', () => {
   })
 })
 
-describe('take_transcribe_slot', () => {
-  it('gives each person 20 per hour, and refuses AI tokens and anonymous callers', async () => {
+describe('take_transcribe_slot and refund_transcribe_slot', () => {
+  const take = (who: string) => asService(db, tx => rows<{ ok: boolean }>(tx, 'select public.take_transcribe_slot($1) as ok', [who]))
+  const refund = (who: string) => asService(db, tx => tx.query('select public.refund_transcribe_slot($1)', [who]))
+
+  it('only the server\'s secret key calls them: no app session, AI token or anonymous caller (B27)', async () => {
+    for (const fn of ['take_transcribe_slot($1)', 'refund_transcribe_slot($1)']) {
+      await expect(asUser(db, ana, tx => tx.query(`select public.${fn}`, [ana]))).rejects.toThrow(/permission denied/)
+      await expect(asAi(ana, tx => tx.query(`select public.${fn}`, [ana]))).rejects.toThrow(/permission denied/)
+      await expect(asUser(db, null, tx => tx.query(`select public.${fn}`, [ana]))).rejects.toThrow(/permission denied/)
+    }
+    expect(await take(ana)).toEqual([{ ok: true }])
+    await expect(asService(db, tx => tx.query('select public.take_transcribe_slot(null)'))).rejects.toThrow(/a person is required/)
+  })
+
+  it('gives each person 20 per hour', async () => {
     const who = await createUser(db, 'talker')
-    const take = () => asUser(db, who, tx => rows<{ ok: boolean }>(tx, 'select public.take_transcribe_slot() as ok'))
-    for (let i = 0; i < 20; i++) expect(await take()).toEqual([{ ok: true }])
-    expect(await take()).toEqual([{ ok: false }])
+    for (let i = 0; i < 20; i++) expect(await take(who)).toEqual([{ ok: true }])
+    expect(await take(who)).toEqual([{ ok: false }])
     // Someone else still has their own quota.
-    expect(await asUser(db, rafa, tx => rows(tx, 'select public.take_transcribe_slot() as ok'))).toEqual([{ ok: true }])
-    await expect(asAi(rafa, tx => tx.query('select public.take_transcribe_slot()'))).rejects.toThrow(/not available to AI apps/)
-    await expect(asUser(db, null, tx => tx.query('select public.take_transcribe_slot()'))).rejects.toThrow(/permission denied/)
+    expect(await take(rafa)).toEqual([{ ok: true }])
+  })
+
+  it('a refund gives one slot back, never below zero (B31)', async () => {
+    const who = await createUser(db, 'refunded')
+    for (let i = 0; i < 20; i++) await take(who)
+    expect(await take(who)).toEqual([{ ok: false }])
+    await refund(who)
+    expect(await take(who)).toEqual([{ ok: true }])
+    const quiet = await createUser(db, 'quiet')
+    await refund(quiet)
+    await take(quiet)
+    await refund(quiet)
+    await refund(quiet)
+    expect(await rows(db, 'select requests from public.transcribe_usage where user_id = $1', [quiet])).toEqual([{ requests: 0 }])
   })
 
   it('stops the whole app at 200 per hour', async () => {
@@ -271,7 +399,7 @@ describe('take_transcribe_slot', () => {
     const used = await rows<{ n: number }>(db, `select coalesce(sum(requests), 0)::int as n from public.transcribe_usage where window_start = date_trunc('hour', now())`)
     await db.query(`update public.transcribe_usage set requests = requests + $1 where user_id = $2 and window_start = date_trunc('hour', now())`, [200 - used[0]!.n, ana])
     const fresh = await createUser(db, 'fresh')
-    expect(await asUser(db, fresh, tx => rows(tx, 'select public.take_transcribe_slot() as ok'))).toEqual([{ ok: false }])
+    expect(await take(fresh)).toEqual([{ ok: false }])
   })
 
   it('is not readable or writable through the API', async () => {

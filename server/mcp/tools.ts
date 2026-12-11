@@ -636,28 +636,37 @@ async function buildFiles(ctx: ToolContext, buildId: string, list: AiBuildFile[]
     const isImage = f.mimeType.startsWith('image/')
     const isText = f.mimeType.startsWith('text/')
     const cap = isImage ? INLINE_LIMITS.image : f.mimeType === 'application/pdf' ? INLINE_LIMITS.pdf : budget
-    if (f.size <= Math.min(cap, budget)) {
+    const room = Math.min(cap, budget)
+    // size_bytes is what the client declared (B26): it only decides whether to try. The real
+    // size decides whether the file goes inline, so a lying row never pushes the answer past the budget.
+    if (f.size <= room) {
       const { data, error } = await bucket.download(path)
       if (error || !data) {
         meta.note = 'The file could not be read right now.'
         continue
       }
-      const bytes = Buffer.from(await data.arrayBuffer())
-      budget -= bytes.length
-      meta.delivery = 'inline'
-      if (isText) {
-        const chars = [...bytes.toString('utf8')]
-        const cut = chars.length > INLINE_LIMITS.textChars
-        if (cut) meta.note = `Only the first ${INLINE_LIMITS.textChars} characters are included.`
-        content.push({ type: 'text', text: `--- File: ${f.name} ---\n${chars.slice(0, INLINE_LIMITS.textChars).join('')}` })
+      // Blob.size first, so an oversized object is never read into memory; the bytes again after.
+      const bytes = data.size <= room ? Buffer.from(await data.arrayBuffer()) : null
+      if (bytes && bytes.length <= room) {
+        budget -= bytes.length
+        meta.size = bytes.length
+        meta.delivery = 'inline'
+        if (isText) {
+          const chars = [...bytes.toString('utf8')]
+          const cut = chars.length > INLINE_LIMITS.textChars
+          if (cut) meta.note = `Only the first ${INLINE_LIMITS.textChars} characters are included.`
+          content.push({ type: 'text', text: `--- File: ${f.name} ---\n${chars.slice(0, INLINE_LIMITS.textChars).join('')}` })
+        }
+        else if (isImage) {
+          content.push({ type: 'image', data: bytes.toString('base64'), mimeType: f.mimeType })
+        }
+        else {
+          content.push({ type: 'resource', resource: { uri: `zerotohero://builds/${buildId}/files/${f.id}`, mimeType: f.mimeType, blob: bytes.toString('base64') } })
+        }
+        continue
       }
-      else if (isImage) {
-        content.push({ type: 'image', data: bytes.toString('base64'), mimeType: f.mimeType })
-      }
-      else {
-        content.push({ type: 'resource', resource: { uri: `zerotohero://builds/${buildId}/files/${f.id}`, mimeType: f.mimeType, blob: bytes.toString('base64') } })
-      }
-      continue
+      // Bigger than its row says: report the real size and send a link instead.
+      meta.size = bytes?.length ?? data.size
     }
     const { data: signed, error } = await bucket.createSignedUrl(path, FILE_LINK_SECONDS, { download: f.name })
     if (error || !signed) {

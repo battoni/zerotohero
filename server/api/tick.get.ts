@@ -1,8 +1,10 @@
 // Keep-alive for the Supabase project (see migration 20261210000100_heartbeat.sql).
 // Vercel Cron calls this once a day (vercel.json) with `Authorization: Bearer $CRON_SECRET`;
-// the upsert below is the activity that stops the free project from pausing.
+// the upsert below is the activity that stops the free project from pausing. It also sweeps
+// the ai-build-files bucket (server/sweep/build-files.ts).
 import { timingSafeEqual } from 'node:crypto'
 import { serverSupabaseServiceRole } from '#supabase/server'
+import { sweepBuildFiles } from '../sweep/build-files'
 
 function sameSecret(given: string, expected: string): boolean {
   const a = Buffer.from(given)
@@ -21,8 +23,14 @@ export default defineEventHandler(async (event) => {
   }
 
   const at = new Date().toISOString()
-  const { error } = await serverSupabaseServiceRole(event)
-    .from('heartbeat').upsert({ id: 1, beat_at: at }, { onConflict: 'id' })
+  const client = serverSupabaseServiceRole(event)
+  const { error } = await client.from('heartbeat').upsert({ id: 1, beat_at: at }, { onConflict: 'id' })
   if (error) throw createError({ statusCode: 502, statusMessage: `Heartbeat failed: ${error.message}` })
-  return { ok: true, at }
+  // Orphaned and oversized build files (docs/spec-ai-builds.md, B25, B26). The heartbeat is
+  // what keeps the project awake, so a failed sweep is logged and reported, never fatal.
+  const swept = await sweepBuildFiles(client).catch((e: unknown) => {
+    console.error('[tick] build files sweep failed', e instanceof Error ? e.message : e)
+    return null
+  })
+  return { ok: true, at, swept }
 })

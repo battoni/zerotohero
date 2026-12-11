@@ -17,7 +17,7 @@ export const MAX_AUDIO_BYTES = 4 * 1024 * 1024
 
 export type TranscribeLang = 'en' | 'pt'
 export type TranscribeError =
-  | 'unavailable' | 'unauthorized' | 'forbidden' | 'too_large' | 'invalid' | 'no_audio' | 'rate_limited' | 'busy' | 'empty' | 'failed'
+  | 'unavailable' | 'unauthorized' | 'forbidden' | 'length_required' | 'too_large' | 'invalid' | 'no_audio' | 'rate_limited' | 'busy' | 'empty' | 'failed'
 
 export interface TranscribeResult {
   status: number
@@ -34,9 +34,14 @@ export interface TranscribeDeps {
   apiKey: string | undefined
   /** Claims of the verified session (signature checked), or null when signed out. */
   claims: () => Promise<{ sub?: unknown, client_id?: unknown } | null>
-  /** Takes one transcription from the quotas (take_transcribe_slot); false = none left. */
-  takeSlot: () => Promise<boolean>
-  /** Declared request size, checked before reading the body. */
+  /**
+   * Takes one transcription from the quotas (take_transcribe_slot, called with the secret key
+   * for the verified person, B27); false = none left.
+   */
+  takeSlot: (userId: string) => Promise<boolean>
+  /** Gives the slot back when Groq failed (refund_transcribe_slot, B31). Best effort. */
+  refundSlot: (userId: string) => Promise<void>
+  /** Declared request size (Content-Length), checked before reading the body; NaN when missing or not a number. */
   contentLength: number
   /** Reads the multipart body: the `audio` part and the `lang` field. */
   read: () => Promise<{ audio: AudioPart | null, lang: string }>
@@ -45,6 +50,11 @@ export interface TranscribeDeps {
 }
 
 const fail = (status: number, error: TranscribeError): TranscribeResult => ({ status, body: { error } })
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The Content-Length header as a byte count; NaN when it is missing or not a plain number (B30). */
+export const declaredLength = (header: string | undefined): number => (header !== undefined && /^\s*\d+\s*$/.test(header) ? Number(header) : Number.NaN)
 
 /** Groq picks the decoder from the file name: Safari records AAC in mp4, Chrome and Firefox opus in webm or ogg. */
 export function audioFileName(type: string): string {
@@ -65,10 +75,14 @@ export async function transcribe(deps: TranscribeDeps): Promise<TranscribeResult
   if (!deps.apiKey) return fail(503, 'unavailable')
 
   const claims = await deps.claims().catch(() => null)
-  if (!claims || typeof claims.sub !== 'string' || !claims.sub) return fail(401, 'unauthorized')
+  // The quota runs with the secret key for this id, so it must be a real one (B27).
+  if (!claims || typeof claims.sub !== 'string' || !UUID.test(claims.sub)) return fail(401, 'unauthorized')
+  const userId = claims.sub
   // Dictation is for people in the app, not for AI apps holding an OAuth token.
   if (claims.client_id) return fail(403, 'forbidden')
 
+  // Without a declared size the body cannot be bounded before it is read (B30).
+  if (!Number.isFinite(deps.contentLength) || deps.contentLength < 0) return fail(411, 'length_required')
   if (deps.contentLength > MAX_AUDIO_BYTES + 64 * 1024) return fail(413, 'too_large')
   let input: Awaited<ReturnType<TranscribeDeps['read']>>
   try {
@@ -82,13 +96,15 @@ export async function transcribe(deps: TranscribeDeps): Promise<TranscribeResult
 
   let slot: boolean
   try {
-    slot = await deps.takeSlot()
+    slot = await deps.takeSlot(userId)
   }
   catch (e) {
     log('quota check failed', e)
     return fail(503, 'unavailable')
   }
   if (!slot) return fail(429, 'rate_limited')
+  // Groq's failures are not the person's: give the slot back so they do not burn the hour (B31).
+  const refund = () => deps.refundSlot(userId).catch(e => log('refund failed', e))
 
   const type = input.audio.type || 'audio/webm'
   const upstream = new FormData()
@@ -103,9 +119,13 @@ export async function transcribe(deps: TranscribeDeps): Promise<TranscribeResult
       headers: { Authorization: `Bearer ${deps.apiKey}` },
       body: upstream,
     })
-    if (response.status === 429) return fail(429, 'busy')
+    if (response.status === 429) {
+      await refund()
+      return fail(429, 'busy')
+    }
     if (!response.ok) {
       log(`upstream error ${response.status}`, await response.text().catch(() => ''))
+      if (response.status >= 500) await refund()
       return fail(502, 'failed')
     }
     const data = await response.json() as { text?: string }
@@ -115,6 +135,7 @@ export async function transcribe(deps: TranscribeDeps): Promise<TranscribeResult
   }
   catch (e) {
     log('request failed', e)
+    await refund()
     return fail(502, 'failed')
   }
 }

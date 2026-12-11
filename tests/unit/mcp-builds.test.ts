@@ -104,6 +104,26 @@ describe('get_build', () => {
     expect(head.files.map((f: { delivery: string }) => f.delivery)).toEqual(['inline', 'link'])
   })
 
+  it('trusts the real size, not the declared one: a file that lied goes as a link and the budget holds (B26)', async () => {
+    const real = INLINE_LIMITS.total - 100
+    db.tables.ai_build_files = [
+      file('f1', B2, 'liar.png', 'image/png', 10),
+      file('f2', B2, 'liar.txt', 'text/plain', 10),
+      file('f3', B2, 'small.png', 'image/png', 200),
+    ]
+    db.objects.set(`${BUCKET}/${ME}/${B2}/f1`, new Blob([new Uint8Array(INLINE_LIMITS.image + 1)]))
+    db.objects.set(`${BUCKET}/${ME}/${B2}/f2`, new Blob([new Uint8Array(real)]))
+    db.objects.set(`${BUCKET}/${ME}/${B2}/f3`, new Blob([new Uint8Array(200)]))
+    const r = await runTool('get_build', ctx, { build_id: B2 })
+    const head = json(r)
+    // The lying image is not inlined (link, with its real size). The lying text still fits the
+    // whole budget, so it goes inline and counts by its real bytes: the next image no longer fits.
+    expect(head.files.map((f: { name: string, delivery: string, size: number }) => [f.name, f.delivery, f.size])).toEqual([
+      ['liar.png', 'link', INLINE_LIMITS.image + 1], ['liar.txt', 'inline', real], ['small.png', 'link', 200],
+    ])
+    expect(r.content.filter(c => c.type === 'image')).toEqual([])
+  })
+
   it('cuts a very long text file and says so; an unreadable file is reported, not fatal', async () => {
     const long = 'x'.repeat(INLINE_LIMITS.textChars + 5)
     db.tables.ai_build_files = [file('f1', B2, 'long.txt', 'text/plain', long.length), file('f2', B2, 'gone.md', 'text/markdown', 3)]
