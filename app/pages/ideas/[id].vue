@@ -107,7 +107,7 @@
             <form v-else class="flex flex-col gap-2 border-t border-line pt-3" data-testid="idea-comment-form" @submit.prevent="sendComment">
               <label class="sr-only" for="idea-comment">{{ $t('ideas.page.commentLabel') }}</label>
               <textarea
-                id="idea-comment" v-model="body" rows="3" class="field" :maxlength="IDEA_LIMITS.comment"
+                id="idea-comment" v-model="body" rows="3" class="field max-w-none!" :maxlength="IDEA_LIMITS.comment"
                 :placeholder="$t('ideas.page.commentPlaceholder')" data-testid="idea-comment-body"
               />
               <div class="flex flex-wrap items-center justify-between gap-2">
