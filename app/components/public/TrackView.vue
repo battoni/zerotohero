@@ -51,7 +51,7 @@
 <script setup lang="ts">
 import type { JoinChoice, Milestone, PublicTrackData } from '~~/shared/types/domain'
 import { percent } from '~~/shared/utils/progress'
-import { joinReturnPath, visitorChoiceKey } from '~~/shared/utils/join'
+import { joinReturnPath, markPendingJoin, visitorChoiceKey } from '~~/shared/utils/join'
 
 const props = defineProps<{ track: PublicTrackData }>()
 const localePath = useLocalePath()
@@ -82,6 +82,8 @@ onMounted(() => {
 
 function choose(card: Exclude<JoinChoice, 'look'>) {
   store(card)
+  // The proof the trail page asks for before doing `?join=` by itself (J19).
+  markPendingJoin(props.track.id, card)
   return navigateTo(loginPath(joinReturnPath(`/u/${props.track.owner.handle}/${props.track.slug}`, card)))
 }
 

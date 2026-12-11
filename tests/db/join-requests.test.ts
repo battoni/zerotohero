@@ -259,6 +259,138 @@ describe('limits', () => {
     await db.query(`update public.join_requests set asked_at = now() - interval '25 hours' where user_id = $1`, [spam])
     await ask(spam, trails[20]!)
   })
+
+  // Rows written straight in: a declined-and-withdrawn row (A), a pending-and-withdrawn row (B),
+  // and `others` rows on other trails, so both paths meet the same limit.
+  async function declineSetup(handle: string, others: { declined?: boolean, withdrawn?: boolean }[]) {
+    const u = await createUser(db, handle)
+    const a = await create(rafa, `${handle} A`, 'public')
+    const b = await create(rafa, `${handle} B`, 'public')
+    await db.query(`insert into public.join_requests (track_id, user_id, status, decided_at, withdrawn_at) values ($1, $2, 'declined', now() - interval '1 day', now())`, [a, u])
+    await db.query(`insert into public.join_requests (track_id, user_id, withdrawn_at) values ($1, $2, now())`, [b, u])
+    const rest: string[] = []
+    for (const [i, o] of others.entries()) {
+      const t = await create(rafa, `${handle} ${i}`, 'public')
+      rest.push(t)
+      await db.query(
+        `insert into public.join_requests (track_id, user_id, status, decided_at, withdrawn_at) values ($1, $2, $3, $4, $5)`,
+        [t, u, o.declined ? 'declined' : 'pending', o.declined ? new Date(Date.now() - 86_400_000).toISOString() : null, o.withdrawn ? new Date().toISOString() : null],
+      )
+    }
+    return { u, a, b, rest }
+  }
+
+  it('the open cap counts a declined request as open (what join_options shows), and declined or pending answer alike', async () => {
+    // 9 pending and 1 declined in the last 30 days: 10 open, as join_options shows them.
+    const { u, a, b, rest } = await declineSetup('capper', [...Array.from({ length: 9 }, () => ({})), { declined: true }])
+    expect((await options(u, rest[9]!))[0]).toMatchObject({ requested: true })
+    const fresh = await create(rafa, 'capper fresh', 'public')
+    await expect(ask(u, fresh)).rejects.toThrow(/at most 10 open requests/)
+    // Re-asking after withdrawing: the declined one and the pending one get the same answer.
+    await expect(ask(u, a)).rejects.toThrow(/at most 10 open requests/)
+    await expect(ask(u, b)).rejects.toThrow(/at most 10 open requests/)
+    // One slot frees: both paths go through, and they still look the same to the person.
+    await withdraw(u, rest[0]!)
+    await ask(u, a)
+    await withdraw(u, a)
+    await ask(u, b)
+    await withdraw(u, b)
+    await ask(u, a)
+    expect((await options(u, a))[0]).toMatchObject({ requested: true })
+    expect(await requestRow(a, u)).toMatchObject({ status: 'declined', withdrawn_at: null })
+    // A declined row that withdrew frees its slot like a pending one.
+    await withdraw(u, rest[9]!)
+    await ask(u, b)
+    expect((await options(u, b))[0]).toMatchObject({ requested: true })
+  })
+
+  it('the daily cap answers a declined request like a pending one, and both renew asked_at', async () => {
+    // 20 asks on other trails today (withdrawn, so the open cap stays out of the way).
+    const { u, a, b, rest } = await declineSetup('daily', Array.from({ length: 20 }, () => ({ withdrawn: true })))
+    await expect(ask(u, a)).rejects.toThrow(/too many requests to join today/)
+    await expect(ask(u, b)).rejects.toThrow(/too many requests to join today/)
+    await db.query(`update public.join_requests set asked_at = now() - interval '25 hours' where user_id = $1 and track_id = any($2)`, [u, rest])
+    await db.query(`update public.join_requests set asked_at = now() - interval '25 hours' where user_id = $1 and track_id = any($2)`, [u, [a, b]])
+    await ask(u, a)
+    await ask(u, b)
+    const fresh = await rows<{ n: number }>(db, `select count(*)::int as n from public.join_requests where user_id = $1 and asked_at > now() - interval '1 minute'`, [u])
+    expect(fresh).toEqual([{ n: 2 }])
+    expect(await requestRow(a, u)).toMatchObject({ status: 'declined', withdrawn_at: null })
+    expect(await requestRow(b, u)).toMatchObject({ status: 'pending', withdrawn_at: null })
+    // Still silent: the owner sees only the pending one.
+    expect(await q(rafa, 'select user_id from public.join_requests where user_id = $1', [u])).toEqual([{ user_id: u }])
+  })
+
+  it('one person\'s asks are serialized across trails before counting (advisory lock after the tracks row lock)', async () => {
+    const [f] = await rows<{ prosrc: string }>(db, `select prosrc from pg_proc where proname = 'ask_to_join'`)
+    const src = f!.prosrc
+    const lock = src.indexOf(`pg_advisory_xact_lock(hashtext('join:' || v_me::text))`)
+    expect(lock).toBeGreaterThan(src.indexOf('for update'))
+    expect(lock).toBeLessThan(src.indexOf('count(*)'))
+    expect(lock).toBeLessThan(src.indexOf('from public.join_requests'))
+  })
+})
+
+describe('archived trails', () => {
+  it('show as full, take no choice and no decision; the owner\'s queue and counter skip them until unarchived', async () => {
+    const owner = await createUser(db, 'archiver')
+    const asker = await createUser(db, 'asker')
+    const t = await create(owner, 'To archive', 'public')
+    await ask(asker, t)
+    expect(await badges(owner)).toEqual([{ invites: 0, suggestions: 0, requests: 1 }])
+    await db.query('update public.tracks set archived_at = now() where id = $1', [t])
+    expect((await options(asker, t))[0]).toMatchObject({ full: true, requested: true })
+    await expect(choose(asker, t, 'follow')).rejects.toThrow(/trail not found/)
+    await expect(decide(owner, t, asker, true)).rejects.toThrow(/archived/)
+    await expect(decide(owner, t, asker, false)).rejects.toThrow(/archived/)
+    expect(await requestRow(t, asker)).toMatchObject({ status: 'pending' })
+    expect(await badges(owner)).toEqual([{ invites: 0, suggestions: 0, requests: 0 }])
+    expect(await q(owner, 'select user_id from public.join_requests where track_id = $1', [t])).toEqual([])
+    await db.query('update public.tracks set archived_at = null where id = $1', [t])
+    expect(await badges(owner)).toEqual([{ invites: 0, suggestions: 0, requests: 1 }])
+    await decide(owner, t, asker, true)
+    expect(await membership(t, asker)).toEqual([{ status: 'accepted', invited_by: owner }])
+  })
+})
+
+describe('friendship and profiles on accept', () => {
+  it('the owner\'s own pending friend request to the person (never answered) becomes the friendship', async () => {
+    const t = await create(ana, 'Owner asked first', 'public')
+    const u = await createUser(db, 'shy')
+    await befriend(ana, u, 'pending')
+    await ask(u, t)
+    await decide(ana, t, u, true)
+    expect(await rows(db, 'select requester_id, addressee_id, status from public.friendships where (requester_id = $1 and addressee_id = $2) or (requester_id = $2 and addressee_id = $1)', [ana, u]))
+      .toEqual([{ requester_id: ana, addressee_id: u, status: 'accepted' }])
+  })
+
+  it('friend_status has only pending and accepted, so accepting always ends in an accepted friendship', async () => {
+    expect(await rows(db, `select unnest(enum_range(null::public.friend_status))::text as s`)).toEqual([{ s: 'pending' }, { s: 'accepted' }])
+  })
+
+  it('the owner reads the profile of a non-friend asking (the queue and the counter agree)', async () => {
+    const t = await create(ana, 'Who asks', 'public')
+    const u = await createUser(db, 'stranger')
+    await ask(u, t)
+    expect(await areFriends(ana, u)).toBe(false)
+    expect(await q(ana, 'select handle from public.profiles where id = $1', [u])).toEqual([{ handle: 'stranger' }])
+    const open = await q(ana, `select r.user_id, p.handle from public.join_requests r join public.profiles p on p.id = r.user_id`)
+    expect(open.length).toBe((await badges(ana))[0]!.requests)
+    await decide(ana, t, u, false)
+  })
+
+  it('decide_join_request locks the tracks row, then the membership, then the request (respond_collab_invite\'s order)', async () => {
+    const [f] = await rows<{ prosrc: string }>(db, `select prosrc from pg_proc where proname = 'decide_join_request'`)
+    const src = f!.prosrc
+    const tracks = src.indexOf('from public.tracks')
+    const member = src.indexOf('from public.track_collaborators where track_id = p_track and user_id = p_user for update')
+    const request = src.indexOf('from public.join_requests')
+    const friends = src.indexOf('public.friendships')
+    expect(tracks).toBeGreaterThan(-1)
+    expect(member).toBeGreaterThan(tracks)
+    expect(request).toBeGreaterThan(member)
+    expect(friends).toBeGreaterThan(request)
+  })
 })
 
 describe('the remembered choice and join_options', () => {

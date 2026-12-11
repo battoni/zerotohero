@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Screen from '../../app/components/track/Screen.vue'
 import { createDemoRepository, DEMO_ME } from '../../app/repositories/demo'
 import type { DataRepository } from '../../app/repositories/types'
+import { markPendingJoin, pendingJoinKey, PENDING_JOIN_TTL_MS } from '../../shared/utils/join'
 
 const ENGLISH = 't-ana.technical-english'
 const PORTFOLIO = 't-alex.first-portfolio'
@@ -93,19 +94,99 @@ describe('the choice screen', () => {
     expect((await demo.joinOptions(ENGLISH))!.requested).toBe(false)
   })
 
-  it('a choice carried through sign-in (?join=) is done without asking again', async () => {
-    const w = await mount(ENGLISH, `/tracks/${ENGLISH}?join=follow`)
-    for (let i = 0; i < 3; i++) await flushPromises()
-    expect(await demo.joinOptions(ENGLISH)).toMatchObject({ choice: 'follow', following: true })
-    expect(isOpen(w)).toBe(false)
-  })
-
   it('is not there for the owner or a collaborator', async () => {
     for (const id of [PORTFOLIO, VUE]) {
       const w = await mount(id)
       expect(w.find('[data-testid="join-choice"]').exists()).toBe(false)
       expect(w.find('[data-testid="track-join-open"]').exists()).toBe(false)
     }
+  })
+})
+
+describe('a choice carried through sign-in (?join=, J19)', () => {
+  beforeEach(() => sessionStorage.clear())
+  const spyWays = () => ({
+    follow: vi.spyOn(h.repo, 'setFollowing'),
+    copy: vi.spyOn(h.repo, 'copyTrack'),
+    ask: vi.spyOn(h.repo, 'askToJoin'),
+    invite: vi.spyOn(h.repo, 'respondInvite'),
+  })
+  const noneCalled = (s: ReturnType<typeof spyWays>) => {
+    for (const fn of Object.values(s)) expect(fn).not.toHaveBeenCalled()
+  }
+  const stripped = () => expect(h.navigate).toHaveBeenCalledWith(
+    expect.objectContaining({ query: expect.not.objectContaining({ join: expect.anything() }) }),
+    { replace: true },
+  )
+  const picked = (w: Awaited<ReturnType<typeof mount>>, card: string) =>
+    expect(w.find(`[data-testid="join-card-${card}"]`).attributes('data-picked')).toBe('true')
+
+  it('without the marker of this tab\'s dialog, a crafted link only opens the screen with that card picked', async () => {
+    for (const card of ['follow', 'template', 'collaborate'] as const) {
+      h.navigate.mockReset()
+      const s = spyWays()
+      const w = await mount(ENGLISH, `/tracks/${ENGLISH}?join=${card}`)
+      expect(isOpen(w)).toBe(true)
+      picked(w, card)
+      noneCalled(s)
+      stripped()
+      expect(await demo.joinOptions(ENGLISH)).toMatchObject({ choice: null, following: false, copyId: null, requested: false })
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('with the matching marker it is done once, and the marker is gone', async () => {
+    markPendingJoin(ENGLISH, 'follow')
+    const s = spyWays()
+    const w = await mount(ENGLISH, `/tracks/${ENGLISH}?join=follow`)
+    for (let i = 0; i < 3; i++) await flushPromises()
+    expect(s.follow).toHaveBeenCalledTimes(1)
+    expect(await demo.joinOptions(ENGLISH)).toMatchObject({ choice: 'follow', following: true })
+    expect(isOpen(w)).toBe(false)
+    expect(sessionStorage.getItem(pendingJoinKey(ENGLISH))).toBeNull()
+    stripped()
+  })
+
+  it('a marker for another card, or a stale one, opens the screen instead', async () => {
+    markPendingJoin(ENGLISH, 'template')
+    const s = spyWays()
+    const w = await mount(ENGLISH, `/tracks/${ENGLISH}?join=follow`)
+    expect(isOpen(w)).toBe(true)
+    picked(w, 'follow')
+    noneCalled(s)
+    expect(sessionStorage.getItem(pendingJoinKey(ENGLISH))).toBeNull()
+
+    markPendingJoin(ENGLISH, 'follow', Date.now() - PENDING_JOIN_TTL_MS - 1000)
+    const stale = await mount(ENGLISH, `/tracks/${ENGLISH}?join=follow`)
+    expect(isOpen(stale)).toBe(true)
+    noneCalled(s)
+  })
+
+  it('never accepts an invite from a URL, even with the marker', async () => {
+    demo.switchUser('u-ana')
+    await demo.inviteCollaborator(ENGLISH, DEMO_ME)
+    demo.switchUser(DEMO_ME)
+    markPendingJoin(ENGLISH, 'collaborate')
+    const s = spyWays()
+    const w = await mount(ENGLISH, `/tracks/${ENGLISH}?join=collaborate`)
+    expect(isOpen(w)).toBe(true)
+    picked(w, 'collaborate')
+    expect(w.find('[data-testid="join-card-collaborate"]').attributes('data-state')).toBe('invited')
+    noneCalled(s)
+    expect((await demo.joinOptions(ENGLISH))!.invited).toBe(true)
+  })
+
+  it('a request already out opens the screen, without "sent" again nor a new remembered choice', async () => {
+    await demo.askToJoin(ENGLISH)
+    markPendingJoin(ENGLISH, 'collaborate')
+    const s = spyWays()
+    const remember = vi.spyOn(h.repo, 'setJoinChoice')
+    const w = await mount(ENGLISH, `/tracks/${ENGLISH}?join=collaborate`)
+    expect(isOpen(w)).toBe(true)
+    expect(w.find('[data-testid="join-card-collaborate"]').attributes('data-state')).toBe('requested')
+    expect(w.find('[data-testid="track-notice"]').exists()).toBe(false)
+    noneCalled(s)
+    expect(remember).not.toHaveBeenCalled()
   })
 })
 

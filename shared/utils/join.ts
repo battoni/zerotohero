@@ -54,3 +54,46 @@ export function initialCard(o: JoinOptions | null): Exclude<JoinChoice, 'look'> 
 
 /** Where a signed-out visitor's choice for a trail is kept in this browser (J2). */
 export const visitorChoiceKey = (trackId: string) => `zth_join:${trackId}`
+
+/**
+ * The proof that this tab's visitor picked a card before signing in (J19): `?join=` alone is
+ * only a suggestion anyone can put in a link. Kept in sessionStorage (this tab only; it
+ * survives the OAuth round trip, a same-tab navigation) for a short while, and used once.
+ */
+export const pendingJoinKey = (trackId: string) => `zth_join_pending:${trackId}`
+export const PENDING_JOIN_TTL_MS = 30 * 60 * 1000
+
+type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>
+const tabStorage = (): Storage | null => {
+  try {
+    return globalThis.sessionStorage ?? null
+  }
+  catch {
+    return null
+  }
+}
+
+/** The visitor's dialog writes the marker right before sending them to sign in. */
+export function markPendingJoin(trackId: string, card: Exclude<JoinChoice, 'look'>, at = Date.now(), store = tabStorage()): void {
+  try {
+    store?.setItem(pendingJoinKey(trackId), JSON.stringify({ card, at }))
+  }
+  catch {
+    // Private mode: the trail page will just ask again.
+  }
+}
+
+/** Reads and removes the marker: the card it carries while fresh, else null. */
+export function takePendingJoin(trackId: string, now = Date.now(), store = tabStorage()): Exclude<JoinChoice, 'look'> | null {
+  try {
+    const raw = store?.getItem(pendingJoinKey(trackId)) ?? null
+    store?.removeItem(pendingJoinKey(trackId))
+    if (!raw) return null
+    const { card, at } = JSON.parse(raw) as { card?: unknown, at?: unknown }
+    const fresh = typeof at === 'number' && at <= now && now - at <= PENDING_JOIN_TTL_MS
+    return fresh ? joinFromQuery(card) : null
+  }
+  catch {
+    return null
+  }
+}

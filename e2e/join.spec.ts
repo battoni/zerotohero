@@ -140,3 +140,24 @@ test('the owner declines quietly, and a full load with the screen open hydrates 
   await expect(choice(page)).toBeVisible()
   expect(mismatches).toEqual([])
 })
+
+test('a ?join= link does nothing by itself: without this tab\'s marker the screen opens picked; with it the choice is done once', async ({ page }) => {
+  await enterDemo(page)
+  // A crafted link: the screen opens with "Follow" picked, nothing is done, the URL is clean.
+  await go(page, `${ENGLISH}?join=follow`)
+  await expect(choice(page)).toBeVisible()
+  await expect(page.getByTestId('join-card-follow')).toHaveAttribute('data-picked', 'true')
+  await expect(page).not.toHaveURL(/join=/)
+  await expect(page.getByTestId('track-follow')).toHaveAttribute('data-on', 'false')
+  await page.locator('dialog[open]').getByTestId('sheet-close').click()
+  await expect(choice(page)).toHaveCount(0)
+
+  // Back from sign-in in the tab whose visitor screen picked "Follow": done, once.
+  await page.evaluate(() => sessionStorage.setItem('zth_join_pending:t-ana.technical-english', JSON.stringify({ card: 'follow', at: Date.now() })))
+  await go(page, `${ENGLISH}?join=follow`)
+  await expect(page.getByTestId('track-follow')).toHaveAttribute('data-on', 'true')
+  await expect(page.getByTestId('track-notice')).toBeVisible()
+  await expect(choice(page)).toHaveCount(0)
+  await expect(page).not.toHaveURL(/join=/)
+  expect(await page.evaluate(() => sessionStorage.getItem('zth_join_pending:t-ana.technical-english'))).toBeNull()
+})

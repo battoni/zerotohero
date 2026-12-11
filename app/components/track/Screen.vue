@@ -37,7 +37,7 @@
                 <UiBtn v-if="!track.isCollaborator" size="sm" variant="ghost" class="bg-white/15! text-white!" :disabled="busy" :data-on="track.isFollowing" data-testid="track-follow" @click="toggleFollow">
                   {{ track.isFollowing ? $t('track.following') : $t('track.follow') }}
                 </UiBtn>
-                <UiBtn v-if="canJoin" size="sm" variant="ghost" class="bg-white/15! text-white!" :disabled="joinOpts === undefined" data-testid="track-join-open" @click="openJoin">
+                <UiBtn v-if="canJoin" size="sm" variant="ghost" class="bg-white/15! text-white!" :disabled="!joinOpts" data-testid="track-join-open" @click="openJoin()">
                   <span aria-hidden="true">✦</span> {{ $t('join.open') }}
                 </UiBtn>
               </template>
@@ -172,6 +172,7 @@
           :options="joinOpts ?? null"
           :busy="joinBusy"
           :error="joinError"
+          :preselect="joinPreselect"
           @choose="runJoin"
           @look="runJoin('look')"
           @withdraw="withdrawRequest"
@@ -202,7 +203,7 @@
 <script setup lang="ts">
 import type { CompleteInput, JoinChoice, JoinRequest, Milestone, PublicTrackData, Suggestion, SuggestionInput, SuggestionKind, SuggestionPayload, TrackDetail } from '~~/shared/types/domain'
 import { forecastFinish, percent } from '~~/shared/utils/progress'
-import { joinFromQuery, opensByItself } from '~~/shared/utils/join'
+import { joinFromQuery, opensByItself, takePendingJoin } from '~~/shared/utils/join'
 import { pathOf } from '~~/shared/utils/slug'
 import { RepoError } from '~/repositories/types'
 
@@ -539,6 +540,8 @@ const canJoin = computed(() => !!track.value && !track.value.isOwner && !track.v
 const joinOpen = ref(false)
 const joinBusy = ref(false)
 const joinError = ref<string | null>(null)
+/** A card from `?join=` waiting for the person to confirm it (J19). */
+const joinPreselect = ref<Exclude<JoinChoice, 'look'> | null>(null)
 /** The first load of this trail was handled: opened by itself, or a choice from sign-in done. */
 let joinHandled = false
 watch(id, () => {
@@ -551,22 +554,32 @@ function queryWithoutJoin() {
   return rest
 }
 
-// Opens by itself on the first visit only (J2); a choice made before signing in (?join=)
-// is performed once the trail and the options are in.
+// Opens by itself on the first visit only (J2). A choice carried through sign-in (?join=) is
+// done by itself only when this tab's visitor dialog left the matching one-time marker (J19):
+// anyone can put ?join= in a link, so without the marker it only opens the screen with that
+// card picked, and the person confirms. An invite is never accepted from a URL, and a request
+// already out (or a full trail) opens the screen instead of saying "sent" again.
 watch([track, joinOpts], ([tr, opts]) => {
   if (joinHandled || !tr || opts === undefined) return
   joinHandled = true
+  const marked = takePendingJoin(tr.id)
   const carried = joinFromQuery(route.query.join)
   if (carried) {
     navigateTo({ path: route.path, query: queryWithoutJoin(), hash: route.hash }, { replace: true })
-    if (canJoin.value && opts) runJoin(carried)
+    if (!canJoin.value || !opts) return
+    const waitsForConfirm = carried === 'collaborate' && (opts.invited || opts.requested || opts.full)
+    // After hydration: a refresh while hydrating returns the cached data, so the page would
+    // not show what was just done.
+    if (marked === carried && !waitsForConfirm) onNuxtReady(() => runJoin(carried))
+    else openJoin(carried)
     return
   }
   if (canJoin.value && opensByItself(opts)) openJoin()
-})
+}, { immediate: true })
 
-function openJoin() {
+function openJoin(preselect: Exclude<JoinChoice, 'look'> | null = null) {
   joinError.value = null
+  joinPreselect.value = preselect
   joinOpen.value = true
 }
 
@@ -574,6 +587,7 @@ function openJoin() {
 function onJoinClose() {
   if (!joinOpen.value) return
   joinOpen.value = false
+  joinPreselect.value = null
   const tr = track.value
   if (tr && !joinOpts.value?.choice) repo.setJoinChoice(tr.id, 'look').then(() => refreshJoin()).catch(() => {})
 }
@@ -581,12 +595,22 @@ function onJoinClose() {
 async function runJoin(card: JoinChoice) {
   const tr = track.value
   const o = joinOpts.value
+  if (card === 'look' && !o) {
+    joinOpen.value = false
+    return
+  }
   if (!tr || !o || joinBusy.value) return
   const name = tr.owner.displayName || tr.owner.handle
   // The way in went through; the remembered choice only stops the screen from opening again.
   const remember = (c: JoinChoice) => repo.setJoinChoice(tr.id, c).catch(() => {})
+  if (card === 'collaborate' && !o.invited && (o.requested || o.full)) {
+    // Nothing to send: the screen shows "request sent" or "full" (J24).
+    openJoin()
+    return
+  }
   joinBusy.value = true
   joinError.value = null
+  joinPreselect.value = null
   try {
     if (card === 'look') {
       if (!o.choice) await remember('look')
@@ -616,7 +640,7 @@ async function runJoin(card: JoinChoice) {
       say(t('join.done.joined', { name }))
     }
     else {
-      if (!o.requested && !o.full) await repo.askToJoin(tr.id)
+      await repo.askToJoin(tr.id)
       await remember('collaborate')
       joinOpen.value = false
       await refreshJoin()

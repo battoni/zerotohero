@@ -530,7 +530,9 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
 
   // Requests to join (docs/spec-join.md): the owner sees open ones; the person asking sees
   // "sent" while open and for 30 days after a silent decline (J5).
-  const openRequests = (trackId: string) => state.joinRequests.filter(r => r.trackId === trackId && r.status === 'pending' && !r.withdrawnAt)
+  // What the owner sees and decides: pending, not withdrawn, on a trail that is not archived (J21).
+  const ownerSees = (r: DemoJoinRequest) => r.status === 'pending' && !r.withdrawnAt && !trackById(r.trackId)?.archived
+  const openRequests = (trackId: string) => state.joinRequests.filter(r => r.trackId === trackId && ownerSees(r))
   const recentlyDeclined = (r: DemoJoinRequest) => r.status === 'declined' && !!r.decidedAt && Date.parse(r.decidedAt) > now().getTime() - JOIN_LIMITS.declineDays * DAY
   const looksRequested = (r: DemoJoinRequest | undefined) => !!r && !r.withdrawnAt && (r.status === 'pending' || recentlyDeclined(r))
 
@@ -1268,7 +1270,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       return {
         invites: state.collaborators.filter(c => c.userId === state.meId && c.status === 'pending').length,
         suggestions: state.suggestions.filter(x => x.status === 'pending' && trackById(x.trackId)?.ownerId === state.meId).length,
-        requests: state.joinRequests.filter(r => r.status === 'pending' && !r.withdrawnAt && trackById(r.trackId)?.ownerId === state.meId).length,
+        requests: state.joinRequests.filter(r => ownerSees(r) && trackById(r.trackId)?.ownerId === state.meId).length,
       }
     },
 
@@ -1287,14 +1289,14 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         invited: mine?.status === 'pending',
         collaborator: mine?.status === 'accepted',
         friends: areFriends(t.ownerId, state.meId),
-        full: state.collaborators.filter(c => c.trackId === t.id).length >= COLLAB_LIMITS.members,
+        full: t.archived || state.collaborators.filter(c => c.trackId === t.id).length >= COLLAB_LIMITS.members,
       }
     },
 
     async setJoinChoice(trackId, choice) {
       if (!isJoinChoice(choice)) throw new RepoError('invalid', 'unknown choice')
       const t = trackById(trackId)
-      if (!t || t.ownerId === state.meId || !canView(t)) throw new RepoError('not_found')
+      if (!t || t.ownerId === state.meId || t.archived || !canView(t)) throw new RepoError('not_found')
       const at = now().toISOString()
       const row = state.joinChoices.find(c => c.userId === state.meId && c.trackId === trackId)
       if (row) Object.assign(row, { choice, chosenAt: at })
@@ -1309,23 +1311,22 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       const mine = state.collaborators.find(c => c.trackId === t.id && c.userId === state.meId)
       if (mine?.status === 'accepted') return
       if (mine) throw new RepoError('invalid', 'already invited')
+      // Every limit first, counting the other trails only, so a declined request answers
+      // like a pending one on every path (J20); "open" is what joinOptions shows as requested.
+      if (state.collaborators.filter(c => c.trackId === t.id).length >= COLLAB_LIMITS.members) throw new RepoError('invalid', 'members')
+      const others = state.joinRequests.filter(r => r.userId === state.meId && r.trackId !== t.id)
+      if (others.filter(looksRequested).length >= JOIN_LIMITS.openPerPerson) throw new RepoError('invalid', 'open requests')
+      const dayAgo = now().getTime() - DAY
+      if (others.filter(r => Date.parse(r.askedAt) > dayAgo).length >= JOIN_LIMITS.perDay) throw new RepoError('invalid', 'today')
       const row = state.joinRequests.find(r => r.trackId === t.id && r.userId === state.meId)
       if (looksRequested(row)) return
+      const at = now().toISOString()
       if (row && recentlyDeclined(row)) {
         // Withdrawn after a silent decline: back to "sent", still declined (J5).
-        row.withdrawnAt = null
+        Object.assign(row, { withdrawnAt: null, askedAt: at })
         persist()
         return
       }
-      if (state.collaborators.filter(c => c.trackId === t.id).length >= COLLAB_LIMITS.members) throw new RepoError('invalid', 'members')
-      if (state.joinRequests.filter(r => r.userId === state.meId && r.status === 'pending' && !r.withdrawnAt).length >= JOIN_LIMITS.openPerPerson) {
-        throw new RepoError('invalid', 'open requests')
-      }
-      const dayAgo = now().getTime() - DAY
-      if (state.joinRequests.filter(r => r.userId === state.meId && Date.parse(r.askedAt) > dayAgo).length >= JOIN_LIMITS.perDay) {
-        throw new RepoError('invalid', 'today')
-      }
-      const at = now().toISOString()
       if (row) Object.assign(row, { status: 'pending', askedAt: at, decidedAt: null, withdrawnAt: null })
       else state.joinRequests.push({ trackId: t.id, userId: state.meId, status: 'pending', askedAt: at, decidedAt: null, withdrawnAt: null })
       persist()
@@ -1340,7 +1341,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
 
     async incomingJoinRequests() {
       return state.joinRequests
-        .filter(r => r.status === 'pending' && !r.withdrawnAt && trackById(r.trackId)?.ownerId === state.meId)
+        .filter(r => ownerSees(r) && trackById(r.trackId)?.ownerId === state.meId)
         .sort((a, b) => a.askedAt.localeCompare(b.askedAt))
         .map((r) => {
           const t = trackById(r.trackId)!
@@ -1351,6 +1352,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     async decideJoinRequest(trackId, userId, accept) {
       const t = trackById(trackId)
       if (!t || t.ownerId !== state.meId) throw new RepoError('not_found')
+      if (t.archived) throw new RepoError('invalid', 'archived')
       const row = state.joinRequests.find(r => r.trackId === trackId && r.userId === userId && r.status === 'pending' && !r.withdrawnAt)
       if (!row) throw new RepoError('not_found')
       if (!accept) {

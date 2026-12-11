@@ -86,6 +86,8 @@ const props = defineProps<{
   visitor?: boolean
   busy?: boolean
   error?: string | null
+  /** The card picked when it opens, over the remembered one (a `?join=` waiting for a confirm, J19). */
+  preselect?: Card | null
 }>()
 const emit = defineEmits<{ choose: [card: Card], look: [], withdraw: [], close: [] }>()
 const { t } = useI18n()
@@ -95,8 +97,8 @@ const ownerName = computed(() => props.trail.owner.displayName || props.trail.ow
 const heading = computed(() => (props.options?.friends ? t('join.titleFriend', { name: ownerName.value }) : t('join.titleOther', { name: ownerName.value })))
 
 const picked = ref<Card | null>(null)
-watch(() => [props.open, props.options] as const, ([open]) => {
-  if (open) picked.value = initialCard(props.options)
+watch(() => [props.open, props.options, props.preselect] as const, ([open]) => {
+  if (open) picked.value = props.preselect ?? initialCard(props.options)
 }, { immediate: true })
 
 const icon = { follow: '👀', template: '📄', collaborate: '🤝' } as const

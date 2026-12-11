@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createDemoRepository, DEMO_ME } from '../../app/repositories/demo'
 import { RepoError } from '../../app/repositories/types'
 import type { JoinOptions } from '../../shared/types/domain'
-import { JOIN_LIMITS, initialCard, isJoinChoice, joinFromQuery, joinReturnPath, opensByItself, visitorChoiceKey } from '../../shared/utils/join'
+import { JOIN_LIMITS, PENDING_JOIN_TTL_MS, initialCard, isJoinChoice, joinFromQuery, joinReturnPath, markPendingJoin, opensByItself, pendingJoinKey, takePendingJoin, visitorChoiceKey } from '../../shared/utils/join'
 
 const dir = join(__dirname, '..', '..', 'seed', 'demo')
 const files = Object.fromEntries(readdirSync(dir).map(f => [f, readFileSync(join(dir, f), 'utf8')]))
@@ -48,6 +48,26 @@ describe('pure rules', () => {
     expect(isJoinChoice('look')).toBe(true)
     expect(isJoinChoice('maybe')).toBe(false)
     expect(visitorChoiceKey('t1')).toBe('zth_join:t1')
+  })
+
+  it('the pending-join marker is read once, only while fresh, and only as one of the three cards (J19)', () => {
+    const m = new Map<string, string>()
+    const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }
+    const at = 1_000_000_000
+    markPendingJoin('t1', 'follow', at, store)
+    expect(m.has(pendingJoinKey('t1'))).toBe(true)
+    expect(takePendingJoin('t2', at, store)).toBeNull()
+    expect(takePendingJoin('t1', at + 1000, store)).toBe('follow')
+    expect(takePendingJoin('t1', at + 1000, store)).toBeNull()
+    markPendingJoin('t1', 'template', at, store)
+    expect(takePendingJoin('t1', at + PENDING_JOIN_TTL_MS + 1, store)).toBeNull()
+    expect(m.size).toBe(0)
+    m.set(pendingJoinKey('t1'), JSON.stringify({ card: 'look', at }))
+    expect(takePendingJoin('t1', at, store)).toBeNull()
+    m.set(pendingJoinKey('t1'), 'junk')
+    expect(takePendingJoin('t1', at, store)).toBeNull()
+    m.set(pendingJoinKey('t1'), JSON.stringify({ card: 'follow', at: at + 60_000 }))
+    expect(takePendingJoin('t1', at, store)).toBeNull()
   })
 })
 
@@ -181,6 +201,28 @@ describe('demo repository', () => {
     await expect(repo.askToJoin(trails[20]!)).rejects.toMatchObject({ code: 'invalid' })
     now = new Date(START.getTime() + 25 * 3_600_000)
     await repo.askToJoin(trails[20]!)
+  })
+
+  it('a declined request counts as open, and declined or pending answer alike at the caps (J20)', async () => {
+    repo.switchUser(DEMO_ME)
+    const trails: string[] = []
+    for (let i = 0; i < 12; i++) {
+      trails.push(await repo.createTrack({ title: `Cap ${i}`, goal: null, shareText: null, emoji: '🎯', color: 'violet', targetDate: null, visibility: 'public', phases: [{ title: 'A', milestones: [{ title: 'One', tag: null, dueDate: null }] }] }))
+    }
+    repo.switchUser('u-carla')
+    for (let i = 0; i < 10; i++) await repo.askToJoin(trails[i]!)
+    repo.switchUser(DEMO_ME)
+    await repo.decideJoinRequest(trails[0]!, 'u-carla', false)
+    repo.switchUser('u-carla')
+    // Still 10 open: the declined one counts, as joinOptions shows it as requested.
+    await expect(repo.askToJoin(trails[10]!)).rejects.toMatchObject({ code: 'invalid' })
+    await repo.withdrawJoinRequest(trails[0]!)
+    await repo.withdrawJoinRequest(trails[1]!)
+    await repo.askToJoin(trails[10]!)
+    await repo.askToJoin(trails[11]!)
+    // At the cap again: the declined (A) and the pending (B) one get the same answer.
+    await expect(repo.askToJoin(trails[0]!)).rejects.toMatchObject({ code: 'invalid' })
+    await expect(repo.askToJoin(trails[1]!)).rejects.toMatchObject({ code: 'invalid' })
   })
 
   it('deleting a trail takes its requests and choices', async () => {
