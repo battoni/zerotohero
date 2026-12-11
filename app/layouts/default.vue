@@ -79,7 +79,7 @@
       <NuxtLink :to="localePath('/termos')" class="hover:text-ink" data-testid="footer-terms">{{ $t('legal.terms.title') }}</NuxtLink>
       <!-- Studio signature, as on the other Battoni Dev sites: the mark goes inside the link. -->
       <a href="https://battoni.dev" target="_blank" rel="noopener" class="inline-flex items-center gap-[7px] hover:text-ink" data-testid="footer-battoni">
-        <UiBattoniMark class="h-[1.05em] w-[0.875em] shrink-0" />
+        <UiBattoniMark class="h-[1.05em] w-[0.875em] shrink-0 text-[#c0e021]" />
         <span>{{ $t('footer.engineered') }}</span>
       </a>
     </footer>

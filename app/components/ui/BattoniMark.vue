@@ -1,6 +1,6 @@
 <template>
   <!-- The Battoni Dev studio mark (the "B" of battoni.dev), copied unchanged from the studio's
-       battoni-mark.svg. Painted with currentColor on purpose; keep the 210×252 ratio. Decorative:
+       battoni-mark.svg. Painted with currentColor; the footer sets the studio lime (#c0e021). Keep the 210×252 ratio. Decorative:
        the words beside it say who built the app. -->
   <svg viewBox="0 0 210 252" aria-hidden="true" focusable="false">
     <g fill="currentColor">
