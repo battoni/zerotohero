@@ -1,5 +1,5 @@
 import type {
-  AiActivity, AiBuild, AppNotification, NotificationCursor, AiBuildFile, AiBuildInput, CollabBadges, CourseDetail, CourseInput, CourseSummary, ResolvedCourse, CollabInvite, Collaboration, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile,
+  AiActivity, AiBuild, AppNotification, NotificationCursor, ShareKind, ShareTarget, AiBuildFile, AiBuildInput, CollabBadges, CourseDetail, CourseInput, CourseSummary, ResolvedCourse, CollabInvite, Collaboration, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile,
   IncomingJoinRequest, JoinChoice, JoinOptions, ProfileDetail, ResolvedTrail, SuggestionInput, SuggestionPayload, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 
@@ -92,6 +92,10 @@ export interface DataRepository {
   unreadNotifications(): Promise<number>
   /** Marks these (or, with none given, all of mine) read. Only the person in the app (N8). */
   markNotificationsRead(ids?: string[]): Promise<void>
+  /** My friends for the Share dialog, with who can see the item; [] for an item I cannot see. */
+  shareTargets(kind: ShareKind, id: string): Promise<ShareTarget[]>
+  /** Tells these friends; returns how many were told now (the others could not see it or got it in the last 24 h). */
+  shareWithFriends(kind: ShareKind, id: string, recipientIds: string[], message: string | null): Promise<number>
 
   // "Build with AI", second round (docs/spec-ai-builds.md).
   /** My private "About me" (B3): only me and my AI apps read it; '' when never written. */

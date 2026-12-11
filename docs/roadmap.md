@@ -89,6 +89,7 @@ Um desenho só para os itens 3.1–3.3: uma migration coerente, o formato de lis
 - Sininho no cabeçalho com contador, painel (popover no computador, folha no celular) e a página `/notifications` com filtro e páginas. Sem e-mail e sem push (a tabela já guarda tipo + payload para eles).
 - **Eventos:** amizade (pedido, aceite), aplauso, seguir, usar como modelo, convite, pedido para colaborar (a recusa nunca é avisada), sugestão recebida/aceita/recusada, marco de colaborador. Nascem no banco, por triggers, na mesma transação do evento; os barulhentos se agrupam.
 - **Lembretes:** marco vencido e trilha parada há 14 dias, gerados pelo `/api/tick` (hoje diário) em lote limitado. Mudou em relação ao previsto aqui: o vencido vira notificação no tick, não cálculo na leitura.
+- **Compartilhar** (N20–N25): botão no cabeçalho da trilha e do curso com "Copiar link", "Compartilhar via…" e "Enviar para amigos" (aviso no sino, só para quem consegue ver, dedupe de 24 h, até 50 por hora).
 - Comentários (5.1) e o quadro de ideias ganham tipos próprios quando chegarem (os do quadro já estão reservados).
 
 ### 5.3 Trilha com vários donos

@@ -72,7 +72,14 @@ export const toNotification = (r: NotificationRow): AppNotification => ({
         ownerHandle: r.track_owner_handle ?? '',
       }
     : null,
+  course: r.course_id && r.course_title !== null
+    ? {
+        id: r.course_id, title: r.course_title, emoji: r.course_emoji ?? '📚', color: (r.course_color ?? 'violet') as TrackColor,
+        slug: r.course_slug ?? '', visibility: (r.course_visibility ?? 'private') as TrackVisibility, ownerHandle: r.course_owner_handle ?? '',
+      }
+    : null,
   hidden: r.hidden,
+  message: r.message,
   subject: r.subject,
   count: r.event_count,
   at: r.at,
@@ -952,6 +959,22 @@ export function createSupabaseRepository(client: Client): DataRepository {
       if (ids && !ids.length) return
       const { error } = await client.rpc('mark_notifications_read', { p_ids: ids ?? null })
       fail(error)
+    },
+
+    async shareTargets(kind, id) {
+      if (!UUID.test(id)) return []
+      const { data, error } = await client.rpc('share_targets', { p_kind: kind, p_id: id })
+      fail(error)
+      return (data ?? []).map(r => ({
+        profile: { id: r.user_id, handle: r.handle, displayName: r.display_name, avatarUrl: r.avatar_url },
+        canSee: r.can_see, shared: r.shared, member: r.member,
+      }))
+    },
+
+    async shareWithFriends(kind, id, recipientIds, message) {
+      const { data, error } = await client.rpc('share_with_friends', { p_kind: kind, p_id: id, p_recipients: recipientIds, p_message: message })
+      fail(error)
+      return typeof data === 'number' ? data : 0
     },
 
     async collabBadges() {

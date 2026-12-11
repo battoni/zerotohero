@@ -217,6 +217,16 @@ export interface Database {
         created_at: string
         updated_at: string
         read_at: string | null
+        course_id: string | null
+      }, never>
+      // Shares (20261211000500): the log for dedupe and the hourly limit; no API access.
+      shares: Table<{
+        id: string
+        sender_id: string
+        recipient_id: string
+        kind: 'track' | 'course'
+        item_id: string
+        created_at: string
       }, never>
       // "Build with AI", second round (20261211000100, docs/spec-ai-builds.md).
       profile_private: Table<{
@@ -330,8 +340,12 @@ export interface Database {
           id: string, kind: string, actor_id: string | null, actor_handle: string | null, actor_name: string | null, actor_avatar: string | null, actor_count: number
           track_id: string | null, track_title: string | null, track_emoji: string | null, track_color: string | null, track_slug: string | null, track_visibility: string | null
           track_archived: boolean | null, track_owner_handle: string | null, hidden: boolean, subject: string | null, event_count: number, at: string, read_at: string | null
+          course_id: string | null, course_title: string | null, course_emoji: string | null, course_color: string | null, course_slug: string | null
+          course_visibility: string | null, course_owner_handle: string | null, message: string | null
         }[]
       }
+      share_targets: { Args: { p_kind: 'track' | 'course', p_id: string }, Returns: { user_id: string, handle: string, display_name: string | null, avatar_url: string | null, can_see: boolean, shared: boolean, member: boolean }[] }
+      share_with_friends: { Args: { p_kind: 'track' | 'course', p_id: string, p_recipients: string[], p_message?: string | null }, Returns: number }
       notifications_unread: { Args: Record<string, never>, Returns: number }
       mark_notifications_read: { Args: { p_ids?: string[] | null }, Returns: number }
       /** service_role only (the keep-alive tick). */

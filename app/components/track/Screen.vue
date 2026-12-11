@@ -41,6 +41,9 @@
                   <span aria-hidden="true">✦</span> {{ $t('join.open') }}
                 </UiBtn>
               </template>
+              <UiBtn size="sm" variant="ghost" class="bg-white/15! text-white!" data-testid="track-share" @click="shareOpen = true">
+                <span aria-hidden="true">↗</span> {{ $t('share.open') }}
+              </UiBtn>
             </div>
           </div>
           <UiProgressRing :value="pct" :size="104" :stroke="3.5" light class="relative" data-testid="track-progress" />
@@ -165,6 +168,18 @@
           @submit="submitSuggestion"
         />
 
+        <ShareDialog
+          :id="track.id"
+          :open="shareOpen"
+          kind="track"
+          :title="track.title"
+          :path="pathOf(track)"
+          :visibility="track.visibility"
+          :is-owner="track.isOwner"
+          :owner-name="track.owner.displayName || track.owner.handle"
+          :edit-path="`/tracks/${track.id}/edit`"
+          @close="shareOpen = false"
+        />
         <JoinChoice
           v-if="canJoin"
           :open="joinOpen"
@@ -314,6 +329,8 @@ function say(text: string) {
 }
 onBeforeUnmount(() => clearTimeout(noticeTimer))
 const confirmDelete = ref(false)
+// Share a trail: copy the link or send it to friends (docs/spec-notifications.md, N20+).
+const shareOpen = ref(false)
 const pendingReopen = ref<Milestone | null>(null)
 const sheetOpen = ref(false)
 const sheetMilestone = ref<Milestone | null>(null)

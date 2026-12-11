@@ -1036,7 +1036,45 @@
       "milestone_overdue": "{subject} em {track} passou da data",
       "milestone_overduePlain": "Um marco de {track} passou da data",
       "trail_stale": "Nenhum progresso em {track} há duas semanas. Que tal um passo hoje?",
-      "generic": "Você tem uma novidade"
-    }
+      "generic": "Você tem uma novidade",
+      "track_shared": "{actor} compartilhou {track} com você",
+      "course_shared": "{actor} compartilhou o curso {track} com você"
+    },
+    "aCourse": "um curso"
+  },
+  "share": {
+    "open": "Compartilhar",
+    "titleTrack": "Compartilhar esta trilha",
+    "titleCourse": "Compartilhar este curso",
+    "linkTitle": "Link",
+    "linkLabel": "Endereço para compartilhar",
+    "copy": "Copiar link",
+    "copied": "Copiado",
+    "copiedLong": "Link copiado. Cole onde quiser.",
+    "copyFailed": "Não deu para copiar. O link está selecionado: copie com Ctrl+C ou ⌘C.",
+    "via": "Compartilhar via…",
+    "friendsTitle": "Enviar para amigos",
+    "privateTrack": "Esta trilha é \"Só eu\": ninguém mais consegue abrir, então não dá para enviar para amigos.",
+    "privateCourse": "Este curso é \"Só eu\": ninguém mais consegue abrir, então não dá para enviar para amigos.",
+    "changeVisibility": "Mudar quem pode ver",
+    "privateNotOwner": "Só quem criou pode mudar isso.",
+    "noFriends": "Você ainda não tem amigos aqui. Adicione alguns para enviar trilhas.",
+    "findFriends": "Encontrar amigos",
+    "noneCanSee": "Só os amigos de {name} veem isto, e nenhum dos seus amigos é. Copie o link ou peça para {name} compartilhar.",
+    "searchLabel": "Buscar entre seus amigos",
+    "searchPlaceholder": "Busque por nome ou {'@'}usuário",
+    "noMatch": "Nenhum amigo com esse nome.",
+    "memberTrack": "Já está na trilha",
+    "memberCourse": "Dono",
+    "alreadyShared": "Enviado hoje",
+    "leftOut": "{count} amigo não consegue ver, por isso não aparece. | {count} amigo não consegue ver, por isso não aparece. | {count} amigos não conseguem ver, por isso não aparecem.",
+    "messageLabel": "Mensagem (opcional)",
+    "messagePlaceholder": "Por que esta?",
+    "send": "Enviar",
+    "sendTo": "Enviar | Enviar para {count} amigo | Enviar para {count} amigos",
+    "sent": "Ninguém novo para avisar. | Enviado para {count} amigo. | Enviado para {count} amigos.",
+    "sentSome": "Enviado para {count} de {total}. Os outros já receberam hoje. | Enviado para {count} de {total}. Os outros já receberam hoje. | Enviado para {count} de {total}. Os outros já receberam hoje.",
+    "tooMany": "Muito compartilhamento em uma hora. Tente mais tarde.",
+    "sendError": "Não deu para enviar. Tente de novo."
   }
 }

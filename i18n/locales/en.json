@@ -1036,7 +1036,45 @@
       "milestone_overdue": "{subject} on {track} is past its due date",
       "milestone_overduePlain": "A milestone on {track} is past its due date",
       "trail_stale": "No progress on {track} in two weeks. One small step today?",
-      "generic": "You have something new"
-    }
+      "generic": "You have something new",
+      "track_shared": "{actor} shared {track} with you",
+      "course_shared": "{actor} shared the course {track} with you"
+    },
+    "aCourse": "a course"
+  },
+  "share": {
+    "open": "Share",
+    "titleTrack": "Share this trail",
+    "titleCourse": "Share this course",
+    "linkTitle": "Link",
+    "linkLabel": "Address to share",
+    "copy": "Copy link",
+    "copied": "Copied",
+    "copiedLong": "Link copied. Paste it anywhere.",
+    "copyFailed": "Couldn't copy. The link is selected: copy it with Ctrl+C or ⌘C.",
+    "via": "Share via…",
+    "friendsTitle": "Send to friends",
+    "privateTrack": "This trail is \"Only me\": nobody else can open it, so it can't be sent to friends.",
+    "privateCourse": "This course is \"Only me\": nobody else can open it, so it can't be sent to friends.",
+    "changeVisibility": "Change who can see it",
+    "privateNotOwner": "Only its owner can change that.",
+    "noFriends": "No friends yet. Add some to send them trails.",
+    "findFriends": "Find friends",
+    "noneCanSee": "Only {name}'s friends can see this, and none of your friends are. Copy the link instead, or ask {name} to share it.",
+    "searchLabel": "Search your friends",
+    "searchPlaceholder": "Search by name or {'@'}handle",
+    "noMatch": "No friend matches that.",
+    "memberTrack": "In this trail",
+    "memberCourse": "Owner",
+    "alreadyShared": "Sent today",
+    "leftOut": "{count} friend can't see it, so they aren't listed. | {count} friend can't see it, so they aren't listed. | {count} friends can't see it, so they aren't listed.",
+    "messageLabel": "Message (optional)",
+    "messagePlaceholder": "Why this one?",
+    "send": "Send",
+    "sendTo": "Send | Send to {count} friend | Send to {count} friends",
+    "sent": "Nobody new to tell. | Sent to {count} friend. | Sent to {count} friends.",
+    "sentSome": "Sent to {count} of {total}. The others already got it today. | Sent to {count} of {total}. The others already got it today. | Sent to {count} of {total}. The others already got it today.",
+    "tooMany": "That's a lot of sharing for one hour. Try again later.",
+    "sendError": "Couldn't send. Try again."
   }
 }

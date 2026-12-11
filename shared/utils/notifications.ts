@@ -2,6 +2,7 @@
 // the /notifications page, the demo repository and the tests.
 import type { AppNotification, NotificationKind } from '../types/domain'
 import { trailPath } from './slug'
+import { coursePath } from './course'
 
 /** Numbers of the feature, as in 20261211000400_notifications.sql. */
 export const NOTIFICATION_LIMITS = {
@@ -24,6 +25,7 @@ export const KNOWN_KINDS: readonly NotificationKind[] = [
   'friend_request', 'friend_accepted', 'kudos', 'track_followed', 'track_copied',
   'collab_invite', 'join_request', 'join_accepted', 'suggestion_received', 'suggestion_accepted',
   'suggestion_declined', 'collab_milestone', 'milestone_overdue', 'trail_stale',
+  'track_shared', 'course_shared',
 ]
 
 /** Kinds whose text names a milestone or suggestion, with a plain variant when it is hidden. */
@@ -45,16 +47,20 @@ export function notificationKey(n: Pick<AppNotification, 'kind' | 'subject' | 'c
  * Where clicking an item goes, without the locale prefix; null when there is nowhere to go
  * (the trail is gone or I lost access to it, N6), and the click only marks it read.
  */
-export function notificationLink(n: Pick<AppNotification, 'kind' | 'actor' | 'track'>): string | null {
+export function notificationLink(n: Pick<AppNotification, 'kind' | 'actor' | 'track' | 'course'>): string | null {
   switch (n.kind) {
     case 'friend_request':
       return '/friends'
     case 'friend_accepted':
       return n.actor ? `/u/${encodeURIComponent(n.actor.handle)}` : '/friends'
+    case 'course_shared':
+      return n.course ? coursePath(n.course) : null
     case 'collab_invite':
       // Invites are answered in "My trails" (C17); a pending invitee may not open the trail.
       return '/tracks'
     default:
+      // A shared trail lands on its plain address: the shared-link choice screen opens as on
+      // any first visit, never with a ?join= action (N22).
       if (!KNOWN_KINDS.includes(n.kind)) return null
       return n.track ? trailPath(n.track) : null
   }

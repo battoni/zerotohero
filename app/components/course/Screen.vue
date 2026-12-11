@@ -41,6 +41,9 @@
             <UiBtn v-if="nextTrail" size="sm" variant="ink" :to="localePath(nextTrail.path)" data-testid="course-continue">
               {{ view.isOwner ? $t('course.continue') : $t('course.open') }} →
             </UiBtn>
+            <UiBtn v-if="course" size="sm" variant="ghost" class="bg-white/15! text-white!" data-testid="course-share" @click="shareOpen = true">
+              <span aria-hidden="true">↗</span> {{ $t('share.open') }}
+            </UiBtn>
             <template v-if="view.isOwner">
               <UiBtn size="sm" variant="ghost" class="bg-white/15! text-white!" :to="localePath(`/courses/${view.id}/edit`)" data-testid="course-edit">{{ $t('track.edit') }}</UiBtn>
               <UiBtn size="sm" variant="ghost" class="text-white! hover:bg-white/15!" data-testid="course-delete" @click="confirmDelete = true">{{ $t('track.delete') }}</UiBtn>
@@ -109,6 +112,19 @@
         </ol>
       </section>
 
+      <ShareDialog
+        v-if="course"
+        :id="course.id"
+        :open="shareOpen"
+        kind="course"
+        :title="course.title"
+        :path="coursePathOf(course)"
+        :visibility="course.visibility"
+        :is-owner="course.isOwner"
+        :owner-name="course.owner.displayName || course.owner.handle"
+        :edit-path="`/courses/${course.id}/edit`"
+        @close="shareOpen = false"
+      />
       <UiConfirm
         :open="confirmDelete"
         :title="$t('course.deleteConfirm')"
@@ -228,6 +244,8 @@ watch([address, mounted], ([to, ready]) => {
 const busy = ref(false)
 const actionError = ref(false)
 const confirmDelete = ref(false)
+// Share a course: copy the link or send it to friends (docs/spec-notifications.md, N20+).
+const shareOpen = ref(false)
 async function remove() {
   const c = course.value
   if (!c) return

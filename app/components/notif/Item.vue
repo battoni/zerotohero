@@ -19,6 +19,7 @@
         <template #subject><span class="font-semibold">“{{ item.subject }}”</span></template>
         <template #count>{{ item.count }}</template>
       </i18n-t>
+      <span v-if="item.message" class="line-clamp-3 text-[13px] italic text-muted" data-testid="notif-message">“{{ item.message }}”</span>
       <span class="text-xs text-muted"><time :datetime="item.at">{{ relativeTime(item.at, locale) }}</time></span>
     </span>
     <span v-if="!item.read" class="mt-1.5 size-2.5 shrink-0 rounded-full bg-coral" data-testid="notif-unread-dot">
@@ -48,7 +49,8 @@ const actorText = computed(() => {
   return others > 0 ? t('notifications.actorOthers', { name, count: others }, others) : name
 })
 const trackText = computed(() => {
-  const tr = props.item.track
-  return tr ? `${tr.emoji} ${tr.title}` : t('notifications.aTrail')
+  const place = props.item.track ?? props.item.course
+  if (place) return `${place.emoji} ${place.title}`
+  return props.item.kind === 'course_shared' ? t('notifications.aCourse') : t('notifications.aTrail')
 })
 </script>

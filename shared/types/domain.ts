@@ -487,9 +487,11 @@ export type NotificationKind =
   | 'friend_request' | 'friend_accepted' | 'kudos' | 'track_followed' | 'track_copied'
   | 'collab_invite' | 'join_request' | 'join_accepted' | 'suggestion_received' | 'suggestion_accepted'
   | 'suggestion_declined' | 'collab_milestone' | 'milestone_overdue' | 'trail_stale'
+  | 'track_shared' | 'course_shared'
   | 'idea_status' | 'idea_reply' | 'idea_comment' | 'bug_report'
 
 export type NotificationTrail = Pick<Track, 'id' | 'title' | 'emoji' | 'color' | 'slug' | 'visibility' | 'archived'> & { ownerHandle: string }
+export type NotificationCourse = Pick<Track, 'id' | 'title' | 'emoji' | 'color' | 'slug' | 'visibility'> & { ownerHandle: string }
 
 export interface AppNotification {
   id: string
@@ -500,8 +502,12 @@ export interface AppNotification {
   actorCount: number
   /** The trail, only while I can see it (N6); null when there is none or I lost access. */
   track: NotificationTrail | null
-  /** There was a trail, but I can no longer see it: say "a trail", no link. */
+  /** The course of a shared course, only while I can see it. */
+  course: NotificationCourse | null
+  /** There was a trail or course, but I can no longer see it: say "a trail", no link. */
   hidden: boolean
+  /** The sender's note on a share, only with the item. */
+  message: string | null
   /** Milestone or suggestion title, only with the trail. */
   subject: string | null
   /** Events folded into a count (a collaborator's completions). */
@@ -513,3 +519,17 @@ export interface AppNotification {
 
 /** Keyset cursor for the next page: the last item's `at` and `id`. */
 export interface NotificationCursor { at: string, id: string }
+
+/** What the Share dialog shares (docs/spec-notifications.md, N20+). */
+export type ShareKind = 'track' | 'course'
+
+/** One of my friends, as the Share dialog lists them. */
+export interface ShareTarget {
+  profile: Pick<Profile, 'id' | 'handle' | 'displayName' | 'avatarUrl'>
+  /** They would see the item now; only these can be picked. */
+  canSee: boolean
+  /** I sent it to them in the last 24 hours (sending again tells nothing new). */
+  shared: boolean
+  /** Already in it: the trail's owner or collaborator, the course's owner. */
+  member: boolean
+}

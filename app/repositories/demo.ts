@@ -8,8 +8,9 @@ import { BUILD_LIMITS } from '~~/shared/utils/ai-build'
 import { COLLAB_LIMITS, normalizeSuggestion, overlayOwnProgress, suggestionIssue } from '~~/shared/utils/collab'
 import { JOIN_LIMITS, isJoinChoice } from '~~/shared/utils/join'
 import { NOTIFICATION_LIMITS } from '~~/shared/utils/notifications'
+import { SHARE_LIMITS } from '~~/shared/utils/share'
 import type {
-  AiBuild, AppNotification, CollabMember, NotificationKind, CollabStatus, CourseDetail, JoinChoice, JoinRequest, CourseInput, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
+  AiBuild, AppNotification, CollabMember, NotificationKind, ShareKind, CollabStatus, CourseDetail, JoinChoice, JoinRequest, CourseInput, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
   ProfileDetail, Suggestion, SuggestionKind, SuggestionPayload, SuggestionStatus, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 import { RepoError, type DataRepository } from './types'
@@ -50,10 +51,14 @@ interface DemoNotification {
   /** Distinct actors, newest first; empty for the nudges. */
   actorIds: string[]
   trackId: string | null
+  /** A shared course (20261211000500); optional so a state saved before it loads as is. */
+  courseId?: string | null
   milestoneId: string | null
   activityId: string | null
   suggestionId: string | null
   groupKey: string
+  /** The sender's note on a share. */
+  message?: string | null
   count: number
   createdAt: string
   updatedAt: string
@@ -102,6 +107,8 @@ export interface DemoState {
   joinChoices: { userId: string, trackId: string, choice: JoinChoice, chosenAt: string }[]
   /** The notification center (docs/spec-notifications.md), as public.notifications. */
   notifications: DemoNotification[]
+  /** Shares (20261211000500): dedupe and the hourly limit. Optional: older state starts empty. */
+  shares?: { senderId: string, recipientId: string, kind: ShareKind, itemId: string, createdAt: string }[]
 }
 
 interface DemoCourse {
@@ -654,6 +661,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
   }
   /** The FK cascades: a row whose trail, milestone, activity, suggestion or actor is gone is gone too. */
   const notificationAlive = (n: DemoNotification) => (!n.trackId || !!trackById(n.trackId))
+    && (!n.courseId || !!courseById(n.courseId))
     && (!n.milestoneId || !!findMilestone(n.milestoneId))
     && (!n.activityId || state.activities.some(a => a.id === n.activityId))
     && (!n.suggestionId || state.suggestions.some(x => x.id === n.suggestionId))
@@ -662,6 +670,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     const t = n.trackId ? trackById(n.trackId) : undefined
     const ok = !!t && (canView(t) || (n.kind === 'collab_invite' && state.collaborators.some(c => c.trackId === t.id && c.userId === n.recipientId && c.status === 'pending')))
     const actor = n.actorIds[0] ? profileOf(n.actorIds[0]) : null
+    const c = n.courseId ? courseById(n.courseId) : undefined
+    const courseOk = !!c && canViewCourse(c)
     const suggestion = n.suggestionId ? state.suggestions.find(x => x.id === n.suggestionId) : undefined
     const milestone = n.milestoneId ? findMilestone(n.milestoneId)?.milestone : undefined
     return {
@@ -670,7 +680,9 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       actor: actor ? { id: actor.id, handle: actor.handle, displayName: actor.displayName, avatarUrl: actor.avatarUrl } : null,
       actorCount: Math.max(n.actorIds.length, 1),
       track: ok && t ? { id: t.id, title: t.title, emoji: t.emoji, color: t.color, slug: t.slug, visibility: t.visibility, archived: t.archived, ownerHandle: profileOf(t.ownerId).handle } : null,
-      hidden: !!n.trackId && !ok,
+      course: courseOk && c ? { id: c.id, title: c.title, emoji: c.emoji, color: c.color, slug: c.slug, visibility: c.visibility, ownerHandle: profileOf(c.ownerId).handle } : null,
+      hidden: (!!n.trackId && !ok) || (!!n.courseId && !courseOk),
+      message: (!n.trackId || ok) && (!n.courseId || courseOk) ? (n.message ?? null) : null,
       subject: ok ? (suggestion?.payload.title ?? milestone?.title ?? null) : null,
       count: n.count,
       at: n.updatedAt,
@@ -712,6 +724,19 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
   const courseTrails = (c: DemoCourse) => c.trackIds.map(trackById)
     .filter((t): t is StoredTrack => !!t && (c.ownerId === state.meId || (canView(t) && !t.archived)))
   const courseById = (id: string) => state.courses.find(c => c.id === id)
+  /** As share_visible_to: whether `userId` would see the trail (not archived) or the course. */
+  const shareVisibleTo = (kind: ShareKind, id: string, userId: string) => {
+    if (kind === 'track') {
+      const t = trackById(id)
+      return !!t && !t.archived && (t.ownerId === userId || t.visibility === 'public'
+        || (t.visibility === 'friends' && areFriends(t.ownerId, userId)) || isCollaborator(t.id, userId))
+    }
+    const c = courseById(id)
+    return !!c && (c.ownerId === userId || c.visibility === 'public' || (c.visibility === 'friends' && areFriends(c.ownerId, userId)))
+  }
+  /** I sent this item to this friend in the last 24 hours. */
+  const recentlyShared = (kind: ShareKind, id: string, userId: string) => (state.shares ?? []).some(s => s.senderId === state.meId
+    && s.recipientId === userId && s.kind === kind && s.itemId === id && Date.parse(s.createdAt) > now().getTime() - SHARE_LIMITS.dedupeHours * 3_600_000)
   const pathOfCourse = (c: DemoCourse) => coursePath({ id: c.id, slug: c.slug, visibility: c.visibility, ownerHandle: profileOf(c.ownerId).handle })
   // Mirrors the courses_slug trigger: only public courses compete; the exposed slug goes to history.
   const setCourseSlug = (c: DemoCourse, previous: { title: string, exposed: boolean } | null) => {
@@ -1465,6 +1490,49 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (ids && ids.length > 100) throw new RepoError('invalid', 'at most 100')
       readNotifications(n => n.recipientId === state.meId && (!ids || ids.includes(n.id)))
       persist()
+    },
+
+    // ---- Share a trail or a course (20261211000500_share.sql) ----
+
+    async shareTargets(kind, id) {
+      if (!shareVisibleTo(kind, id, state.meId)) return []
+      return state.profiles
+        .filter(p => p.id !== state.meId && areFriends(p.id, state.meId))
+        .sort((a, b) => (a.displayName || a.handle).toLowerCase().localeCompare((b.displayName || b.handle).toLowerCase()) || a.handle.localeCompare(b.handle))
+        .map(p => ({
+          profile: { id: p.id, handle: p.handle, displayName: p.displayName, avatarUrl: p.avatarUrl },
+          canSee: shareVisibleTo(kind, id, p.id),
+          shared: recentlyShared(kind, id, p.id),
+          member: kind === 'track'
+            ? trackById(id)?.ownerId === p.id || isCollaborator(id, p.id)
+            : courseById(id)?.ownerId === p.id,
+        }))
+    },
+
+    async shareWithFriends(kind, id, recipientIds, message) {
+      if (kind !== 'track' && kind !== 'course') throw new RepoError('invalid', 'unknown kind')
+      const note = message?.trim() || null
+      if (note && [...note].length > SHARE_LIMITS.message) throw new RepoError('invalid', 'message')
+      const to = [...new Set(recipientIds)].filter(r => r !== state.meId)
+      if (!to.length || to.length > SHARE_LIMITS.perSend) throw new RepoError('invalid', 'recipients')
+      if (!shareVisibleTo(kind, id, state.meId)) throw new RepoError('not_found')
+      if (to.some(r => !areFriends(r, state.meId))) throw new RepoError('forbidden', 'only friends')
+      const fresh = to.filter(r => shareVisibleTo(kind, id, r) && !recentlyShared(kind, id, r))
+      const hourAgo = now().getTime() - 3_600_000
+      const lastHour = (state.shares ?? []).filter(s => s.senderId === state.meId && Date.parse(s.createdAt) > hourAgo).length
+      if (lastHour + fresh.length > SHARE_LIMITS.perHour) throw new RepoError('invalid', 'too many shares this hour')
+      const at = now().toISOString()
+      state.shares ??= []
+      for (const r of fresh) {
+        state.shares.push({ senderId: state.meId, recipientId: r, kind, itemId: id, createdAt: at })
+        state.notifications.push({
+          id: newId('n'), recipientId: r, kind: kind === 'track' ? 'track_shared' : 'course_shared', actorIds: [state.meId],
+          trackId: kind === 'track' ? id : null, courseId: kind === 'course' ? id : null, milestoneId: null, activityId: null, suggestionId: null,
+          groupKey: `share:${kind}:${id}:${state.meId}`, message: note, count: 1, createdAt: at, updatedAt: at, readAt: null,
+        })
+      }
+      persist()
+      return fresh.length
     },
 
     async collabBadges() {
