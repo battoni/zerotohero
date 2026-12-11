@@ -205,6 +205,11 @@ test('privacy and terms open without signing in, from the footer', async ({ page
   await page.getByTestId('footer-terms').click()
   await expect(page).toHaveURL(/\/termos$/)
   await expect(page.getByTestId('legal-terms')).toBeVisible()
+  // The studio signature, as on the other Battoni Dev sites: battoni.dev in a new tab, with the mark.
+  const credit = page.getByTestId('footer-battoni')
+  await expect(credit).toHaveAttribute('href', 'https://battoni.dev')
+  await expect(credit).toHaveAttribute('target', '_blank')
+  await expect(credit.locator('svg')).toHaveCount(1)
   await go(page, '/pt-BR/privacidade')
   await expect(page.getByTestId('legal-privacy')).toBeVisible()
 })

@@ -1331,5 +1331,8 @@
       "unhideComment": "Mostrar",
       "error": "Não deu certo. Tente de novo."
     }
+  },
+  "footer": {
+    "engineered": "Desenvolvido por battoni.dev"
   }
 }

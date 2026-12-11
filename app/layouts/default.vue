@@ -77,6 +77,11 @@
       <NuxtLink v-if="loggedIn" :to="localePath('/ideas')" class="hover:text-ink" data-testid="footer-ideas">💡 {{ $t('ideas.navLink') }}</NuxtLink>
       <NuxtLink :to="localePath('/privacidade')" class="hover:text-ink" data-testid="footer-privacy">{{ $t('legal.privacy.title') }}</NuxtLink>
       <NuxtLink :to="localePath('/termos')" class="hover:text-ink" data-testid="footer-terms">{{ $t('legal.terms.title') }}</NuxtLink>
+      <!-- Studio signature, as on the other Battoni Dev sites: the mark goes inside the link. -->
+      <a href="https://battoni.dev" target="_blank" rel="noopener" class="inline-flex items-center gap-[7px] hover:text-ink" data-testid="footer-battoni">
+        <UiBattoniMark class="h-[1.05em] w-[0.875em] shrink-0" />
+        <span>{{ $t('footer.engineered') }}</span>
+      </a>
     </footer>
   </div>
 </template>

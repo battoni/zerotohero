@@ -27,6 +27,7 @@ Protótipo aprovado (6 telas): artefato "The Way Out", nome antigo do projeto.
 | Perfil | `/u/:handle` | Estatísticas, mapa de 20 semanas e trilhas visíveis para quem está vendo |
 | Ajustes | `/settings` | Em seções (abas): Perfil (handle, nome exibido, "Sobre mim"), Conta (idioma e sair), Apps de IA e, no modo demo, Demo ("recomeçar o demo" e "ver a demo como"). Ver "Ajustes em seções" abaixo |
 | Privacidade e termos | `/privacidade`, `/termos` | Política de privacidade e termos de uso, públicas e nos dois idiomas, com link no rodapé. Exigidas pelo Google para publicar o OAuth. Contato e data da revisão em `app/utils/legal.ts` |
+| Assinatura do estúdio | rodapé, todas as páginas | "Desenvolvido por battoni.dev" / "Engineered by battoni.dev" com a marca "B" da Battoni Dev (`UiBattoniMark`, cópia do `battoni-mark.svg` do estúdio, em `currentColor`, proporção 210×252), link para https://battoni.dev em nova aba, como nos outros sites da Battoni Dev (decisão do dono, 2026-12-11) |
 | Erro | qualquer rota desconhecida | 404 localizada, com volta para as trilhas ou para o início |
 
 ### Ajustes em seções (2026-12-11)
