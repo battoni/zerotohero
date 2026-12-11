@@ -180,9 +180,9 @@ describe('link_ai_build', () => {
     expect(await rows(db, 'select track_id from public.ai_builds where id = $1', [id])).toEqual([{ track_id: anaTrack2 }])
   })
 
-  it('does not turn the RPC flag on: still only the four write RPCs call set_config', async () => {
+  it('does not turn the RPC flag on: still only the five write RPCs call set_config', async () => {
     const r = await rows<{ proname: string }>(db, `select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc ilike '%set_config%' order by 1`)
-    expect(r.map(x => x.proname)).toEqual(['complete_milestone', 'create_track', 'reopen_milestone', 'update_track'])
+    expect(r.map(x => x.proname)).toEqual(['complete_milestone', 'create_track', 'reopen_milestone', 'save_course', 'update_track'])
   })
 })
 

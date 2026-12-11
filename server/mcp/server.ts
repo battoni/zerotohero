@@ -78,10 +78,12 @@ export const INSTRUCTIONS = 'Zero to Hero keeps study trails: phases of mileston
   + 'Trails, completed milestones, the profile, friends and files cannot be deleted or changed from here; the person does that in the app. '
   + 'Reopening a milestone drops its evidence, and update_trail with a list removes open milestones left out of it. '
   + 'A "Build with AI" prompt names a saved build: read it with get_build (goal, research, the private "About me" and attached files) and pass its build_id to create_trail; '
-  + 'list_builds lists them and get_about_me reads the "About me" alone. Builds and their files are read-only here.'
+  + 'list_builds lists them and get_about_me reads the "About me" alone. Builds and their files are read-only here. '
+  + 'A course groups several of the person\'s own trails in order: list_my_courses / get_course read them, create_course and update_course write them '
+  + '(update_course with trail_ids replaces the whole list; a trail left out only leaves the course). Courses are never deleted from here.'
 
 /** Tools that can drop data: reopening removes the evidence; a new list removes open milestones left out of it. */
-export const DESTRUCTIVE: ReadonlySet<string> = new Set(['reopen_milestone', 'update_trail'])
+export const DESTRUCTIVE: ReadonlySet<string> = new Set(['reopen_milestone', 'update_course', 'update_trail'])
 
 export function createMcpServer(ctx: ToolContext): McpServer {
   const server = new McpServer({ name: 'zerotohero', version: '1.0.0' }, { instructions: INSTRUCTIONS })

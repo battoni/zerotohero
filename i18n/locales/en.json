@@ -597,7 +597,9 @@
         "update_trail": "edited",
         "complete_milestone": "completed",
         "reopen_milestone": "reopened",
-        "copy_public_trail": "copied a template into"
+        "copy_public_trail": "copied a template into",
+        "create_course": "created the course",
+        "update_course": "edited the course"
       }
     },
     "demoAs": "See the demo as",

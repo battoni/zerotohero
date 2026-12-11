@@ -43,6 +43,10 @@ describe('ai_activity', () => {
 
   it('only accepts write tools', async () => {
     await expect(asClient(ana, 'client-a', tx => tx.query(`insert into public.ai_activity (client_id, tool) values ('client-a', 'delete_trail')`))).rejects.toThrow(/check/)
+    await expect(asClient(ana, 'client-a', tx => tx.query(`insert into public.ai_activity (client_id, tool) values ('client-a', 'delete_course')`))).rejects.toThrow(/check/)
+    for (const tool of ['create_course', 'update_course']) {
+      await asClient(ana, 'client-a', tx => tx.query(`insert into public.ai_activity (client_id, tool, target_title) values ('client-a', $1, 'C')`, [tool]))
+    }
   })
 
   it('is append-only through the API', async () => {

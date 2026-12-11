@@ -6,9 +6,9 @@
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../shared/types/database'
-import type { AiBuildFile, CourseSummary, MilestoneInput, TrackDetail, TrackInput, TrackSummary } from '../../shared/types/domain'
+import type { AiBuildFile, CourseDetail, CourseInput, CourseSummary, MilestoneInput, TrackDetail, TrackInput, TrackSummary } from '../../shared/types/domain'
 import { storagePathOf } from '../../shared/utils/ai-build'
-import { coursePathOf } from '../../shared/utils/course'
+import { COURSE_LIMITS, coursePathOf } from '../../shared/utils/course'
 import { completionAt, isFutureDate, localIsoDate } from '../../shared/utils/dates'
 import { forecastFinish, percent } from '../../shared/utils/progress'
 import { pathOf } from '../../shared/utils/slug'
@@ -97,6 +97,10 @@ const listText = z.string().max(MAX_LIST).describe(LIST_FORMAT)
 const SHARE_TEXT_HINT = `Text shown under the title when the trail's link is shared (WhatsApp, Slack…), at most ${LIMITS.shareText} characters. `
   + 'Only public trails show it; when empty, the preview uses the goal, then the progress.'
 const shareText = chars(LIMITS.shareText).describe(SHARE_TEXT_HINT)
+const emoji = z.string().trim().refine(s => [...s].length >= 1 && [...s].length <= 8, '1 to 8 characters')
+const trailIds = z.array(uuid).min(1).max(COURSE_LIMITS.trails)
+  .refine(ids => new Set(ids).size === ids.length, 'a trail can be in a course only once')
+  .describe(`My own trails (ids from list_my_trails), in course order: 1 to ${COURSE_LIMITS.trails}, each once.`)
 
 const SHAPES = {
   list_my_trails: {},
@@ -118,7 +122,7 @@ const SHAPES = {
     title: chars(LIMITS.trackTitle).pipe(z.string().min(1)).optional(),
     goal: chars(LIMITS.goal).nullable().optional().describe('null clears it'),
     share_text: shareText.nullable().optional().describe(`${SHARE_TEXT_HINT} null or "" clears it.`),
-    emoji: z.string().trim().refine(s => [...s].length >= 1 && [...s].length <= 8, '1 to 8 characters').optional(),
+    emoji: emoji.optional(),
     color: z.enum(TRACK_COLORS).optional(),
     target_date: isoDate.nullable().optional().describe('YYYY-MM-DD; null clears it'),
     visibility: z.enum(TRACK_VISIBILITIES).optional(),
@@ -144,6 +148,25 @@ const SHAPES = {
   get_about_me: {},
   list_my_courses: {},
   get_course: { course_id: uuid.describe('Course id, from list_my_courses or a course link') },
+  create_course: {
+    title: chars(COURSE_LIMITS.title).pipe(z.string().min(1)),
+    goal: chars(COURSE_LIMITS.goal).optional().describe('What the course is for, shown on its page'),
+    emoji: emoji.optional().describe('Defaults to 📚'),
+    color: z.enum(TRACK_COLORS).optional().describe('Defaults to violet'),
+    visibility: z.enum(TRACK_VISIBILITIES).optional().describe('Defaults to private'),
+    trail_ids: trailIds,
+  },
+  update_course: {
+    course_id: uuid.describe('One of my courses, from list_my_courses'),
+    title: chars(COURSE_LIMITS.title).pipe(z.string().min(1)).optional(),
+    goal: chars(COURSE_LIMITS.goal).nullable().optional().describe('null or "" clears it'),
+    emoji: emoji.optional(),
+    color: z.enum(TRACK_COLORS).optional(),
+    visibility: z.enum(TRACK_VISIBILITIES).optional(),
+    trail_ids: trailIds.optional().describe(
+      `Replaces the course's whole trail list and order (get_course gives the current one). A trail left out only leaves this course; the trail itself stays. My own trails, 1 to ${COURSE_LIMITS.trails}, each once.`,
+    ),
+  },
 } as const
 
 type Shapes = typeof SHAPES
@@ -299,9 +322,41 @@ function courseSummary(ctx: ToolContext, c: CourseSummary) {
   }
 }
 
+/** Trail ids a course may take: my own trails (K1), plus those already in the course (an archived one stays). */
+async function checkCourseTrails(ctx: ToolContext, ids: string[], current: CourseDetail | null) {
+  const mine = new Set([...(await ctx.repo.listMyTracks()).map(t => t.id), ...(current?.trails.map(t => t.id) ?? [])])
+  const unknown = ids.filter(id => !mine.has(id))
+  if (unknown.length) {
+    throw new ToolError('Only my own, unarchived trails can go in a course (list_my_trails gives their ids; an archived one is unarchived in the app); '
+      + `nothing was saved. Not mine, archived or not found: ${unknown.join(', ')}`)
+  }
+}
+
+/** save_course, with the database's refusals explained (caps, K1, a slug race); nothing is saved on any of them. */
+async function saveCourse(ctx: ToolContext, id: string | null, input: CourseInput): Promise<string> {
+  try {
+    return await ctx.repo.saveCourse(id, input)
+  }
+  catch (e) {
+    if (!(e instanceof RepoError)) throw e
+    if (e.code === 'invalid') throw new ToolError(`The course was refused, nothing was saved: ${e.message}`)
+    if (e.code === 'forbidden') throw new ToolError('Only my own trails can go in a course, nothing was saved.')
+    if (e.code === 'handle_taken') throw new ToolError('Another save took this course\'s link at the same time, nothing was saved; try again.')
+    if (e.code === 'not_found') throw new ToolError('Course or trail not found, nothing was saved.')
+    throw e
+  }
+}
+
+/** What a saved course looks like to the AI: the summary plus its trails in order. */
+async function savedCourse(ctx: ToolContext, id: string) {
+  const c = await ctx.repo.getCourse(id)
+  if (!c) throw new ToolError('The course was saved, but could not be read back; try get_course.')
+  return { ...courseSummary(ctx, c), trails: c.trails.map((t, i) => ({ position: i + 1, id: t.id, title: t.title })) }
+}
+
 // ---- tools ----
 
-type WriteTool = 'create_trail' | 'update_trail' | 'complete_milestone' | 'reopen_milestone' | 'copy_public_trail'
+type WriteTool = 'create_trail' | 'update_trail' | 'complete_milestone' | 'reopen_milestone' | 'copy_public_trail' | 'create_course' | 'update_course'
 
 interface ToolDef<N extends keyof Shapes> {
   title: string
@@ -631,11 +686,11 @@ export const TOOLS: ToolDefs = {
     },
   },
 
-  // Courses (docs/spec-courses.md, K9): read-only.
+  // Courses (docs/spec-courses.md): read (K9), create and change (K24–K27), never delete.
   list_my_courses: {
     title: 'List my courses',
     description: 'My courses: each groups several of my trails in order. Id, emoji, title, visibility, how many trails, combined progress over all their milestones, '
-      + 'and the next milestone (in the first unfinished trail). Courses are read-only here: I create and change them in the app.',
+      + 'and the next milestone (in the first unfinished trail). create_course and update_course write them; deleting a course is only done in the app.',
     write: false,
     async run(ctx) {
       return (await ctx.repo.listMyCourses()).map(c => courseSummary(ctx, c))
@@ -663,6 +718,53 @@ export const TOOLS: ToolDefs = {
           url: trailLink(ctx, t),
         })),
       }
+    },
+  },
+
+  create_course: {
+    title: 'Create a course',
+    description: 'Creates one of my courses: several of my own trails grouped in order, with one combined progress. '
+      + 'Private unless `visibility` says otherwise; people who can see the course see only the trails they may already see. '
+      + 'A trail can be in several courses. Trails stay as they are: a course only groups them.',
+    write: true,
+    async run(ctx, { title, goal, emoji, color, visibility, trail_ids }) {
+      await checkCourseTrails(ctx, trail_ids, null)
+      const input: CourseInput = {
+        title,
+        goal: goal || null,
+        emoji: emoji ?? '📚',
+        color: color ?? 'violet',
+        visibility: visibility ?? 'private',
+        trackIds: trail_ids,
+      }
+      const id = await saveCourse(ctx, null, input)
+      await record(ctx, 'create_course', null, input.title)
+      return savedCourse(ctx, id)
+    },
+  },
+
+  update_course: {
+    title: 'Update a course',
+    description: 'Changes one of my courses: title, goal, emoji, color, visibility and/or its whole trail list and order (`trail_ids`). '
+      + 'Fields left out stay as they are. A trail left out of `trail_ids` only leaves the course; the trail itself is never touched. '
+      + 'Deleting a course is only done in the app.',
+    write: true,
+    async run(ctx, { course_id, title, goal, emoji, color, visibility, trail_ids }) {
+      const c = await ctx.repo.getCourse(course_id)
+      if (!c) throw new ToolError('Course not found, or not visible to you.')
+      if (!c.isOwner) throw new ToolError('That course belongs to someone else; you can only change your own courses.')
+      if (trail_ids) await checkCourseTrails(ctx, trail_ids, c)
+      const input: CourseInput = {
+        title: title ?? c.title,
+        goal: goal === undefined ? c.goal : (goal || null),
+        emoji: emoji ?? c.emoji,
+        color: color ?? c.color,
+        visibility: visibility ?? c.visibility,
+        trackIds: trail_ids ?? c.trails.map(t => t.id),
+      }
+      await saveCourse(ctx, course_id, input)
+      await record(ctx, 'update_course', null, input.title)
+      return savedCourse(ctx, course_id)
     },
   },
 }

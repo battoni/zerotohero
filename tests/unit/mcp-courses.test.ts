@@ -1,9 +1,9 @@
-// MCP tools for courses (docs/spec-courses.md, K9): list_my_courses and get_course, read-only,
-// over the fake Supabase client. Visibility itself is the database's (tests/db/courses.test.ts);
+// MCP tools for courses (docs/spec-courses.md, K9, K24–K27): list_my_courses and get_course read,
+// create_course and update_course write through save_course, nothing deletes; over the fake Supabase client. Visibility itself is the database's (tests/db/courses.test.ts);
 // here the fake returns only what RLS would.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { TOOL_NAMES, runTool, type ToolContext, type ToolResult } from '../../server/mcp/tools'
-import { repositoryFor } from '../../server/mcp/server'
+import { DESTRUCTIVE, repositoryFor } from '../../server/mcp/server'
 import { fakeClient, fakeDb, type FakeDb } from './fake-supabase'
 
 const ME = '00000000-0000-4000-8000-000000000001'
@@ -74,9 +74,9 @@ const json = (r: ToolResult) => JSON.parse((r.content[0] as { text: string }).te
 beforeEach(seed)
 
 describe('course tools', () => {
-  it('are read-only: nothing that creates, saves or deletes a course', () => {
+  it('read, create and update; nothing deletes a course', () => {
     const courseTools = TOOL_NAMES.filter(n => /course/.test(n))
-    expect(courseTools.sort()).toEqual(['get_course', 'list_my_courses'])
+    expect(courseTools.sort()).toEqual(['create_course', 'get_course', 'list_my_courses', 'update_course'])
   })
 
   it('list_my_courses lists only my courses with combined progress and the next milestone', async () => {
@@ -116,5 +116,98 @@ describe('course tools', () => {
     expect(db.calls.filter(c => c.kind !== 'rpc')).toEqual([])
     // The only RPC is the read-only course_trails (the order, K19); never save_course.
     expect([...new Set(db.calls.filter(c => c.kind === 'rpc').map(c => c.name))]).toEqual(['course_trails'])
+  })
+})
+
+/** save_course as the database runs it for the owner: fields and the whole ordered list (K1 by the trigger). */
+function fakeSaveCourse() {
+  let n = 0
+  db.rpc.save_course = ({ p_course, payload }) => {
+    const p = payload as { title: string, goal: string | null, emoji: string, color: string, visibility: string, track_ids: string[] }
+    const notMine = p.track_ids.find(id => db.tables.tracks!.find(t => t.id === id)?.owner_id !== ME)
+    if (notMine) return { data: null, error: { code: '42501', message: 'only the course owner\'s own trails can go in a course' } }
+    let id = p_course as string | null
+    const fields = { title: p.title, goal: p.goal, emoji: p.emoji, color: p.color, visibility: p.visibility }
+    if (!id) {
+      id = `50000000-0000-4000-8000-00000000010${n++}`
+      db.tables.courses!.push({ ...course(id, ME, p.title, p.visibility, 'new'), ...fields })
+    }
+    else {
+      const row = db.tables.courses!.find(c => c.id === id && c.owner_id === ME)
+      if (!row) return { data: null, error: { code: 'P0002', message: 'course not found' } }
+      Object.assign(row, fields)
+      db.tables.course_tracks = db.tables.course_tracks!.filter(l => l.course_id !== id)
+    }
+    p.track_ids.forEach((t, i) => db.tables.course_tracks!.push({ course_id: id, track_id: t, position: i, created_at: '' }))
+    return { data: id, error: null }
+  }
+}
+
+describe('create_course and update_course (K24–K27)', () => {
+  beforeEach(fakeSaveCourse)
+
+  const saved = () => db.calls.filter(c => c.kind === 'rpc' && c.name === 'save_course').map(c => c.payload as { p_course: string | null, payload: Record<string, unknown> })
+
+  it('create_course saves my trails in order, private by default, and records the AI activity', async () => {
+    const r = await runTool('create_course', ctx, { title: 'Get hired', trail_ids: [T2, T1] })
+    expect(r.isError).toBeFalsy()
+    const body = json(r)
+    expect(body).toMatchObject({ title: 'Get hired', visibility: 'private', emoji: '📚', trail_count: 2 })
+    expect(body.trails).toEqual([{ position: 1, id: T2, title: 'Portfolio' }, { position: 2, id: T1, title: 'Python' }])
+    expect(saved()).toEqual([{ p_course: null, payload: { title: 'Get hired', goal: null, emoji: '📚', color: 'violet', visibility: 'private', track_ids: [T2, T1] } }])
+    expect(db.tables.ai_activity!.map(a => [a.tool, a.track_id, a.target_title])).toEqual([['create_course', null, 'Get hired']])
+  })
+
+  it('create_course refuses someone else\'s trail, a repeated trail or an empty list, and saves nothing', async () => {
+    const foreign = await runTool('create_course', ctx, { title: 'X', trail_ids: [T1, T3] })
+    expect(foreign.isError).toBe(true)
+    expect((foreign.content[0] as { text: string }).text).toMatch(new RegExp(`own, unarchived trails.*${T3}`))
+    expect((await runTool('create_course', ctx, { title: 'X', trail_ids: [T1, T1] })).isError).toBe(true)
+    expect((await runTool('create_course', ctx, { title: 'X', trail_ids: [] })).isError).toBe(true)
+    expect((await runTool('create_course', ctx, { title: '', trail_ids: [T1] })).isError).toBe(true)
+    expect(saved()).toEqual([])
+    expect(db.tables.ai_activity).toEqual([])
+  })
+
+  it('update_course keeps the fields it is not given and replaces the list only when given', async () => {
+    const r = await runTool('update_course', ctx, { course_id: C1, visibility: 'friends' })
+    expect(r.isError).toBeFalsy()
+    expect(saved()[0]).toEqual({ p_course: C1, payload: { title: 'Become a developer', goal: 'Get hired', emoji: '🧭', color: 'sky', visibility: 'friends', track_ids: [T1, T2] } })
+    const r2 = await runTool('update_course', ctx, { course_id: C1, goal: null, trail_ids: [T2] })
+    expect(json(r2).trails).toEqual([{ position: 1, id: T2, title: 'Portfolio' }])
+    expect(saved()[1]!.payload).toMatchObject({ goal: null, visibility: 'friends', track_ids: [T2] })
+    // The trail that left the course is still there.
+    expect(db.tables.tracks!.some(t => t.id === T1)).toBe(true)
+    expect(db.tables.ai_activity!.map(a => a.tool)).toEqual(['update_course', 'update_course'])
+  })
+
+  it('update_course refuses someone else\'s course and an unknown one', async () => {
+    const foreign = await runTool('update_course', ctx, { course_id: C_OTHER, title: 'Mine now' })
+    expect(foreign.isError).toBe(true)
+    expect((foreign.content[0] as { text: string }).text).toMatch(/someone else/)
+    expect((await runTool('update_course', ctx, { course_id: '50000000-0000-4000-8000-0000000000ff', title: 'X' })).isError).toBe(true)
+    expect(saved()).toEqual([])
+  })
+
+  it('explains the database\'s refusals (the cap of 50 courses) and records nothing', async () => {
+    db.rpc.save_course = () => ({ data: null, error: { code: '23514', message: 'at most 50 courses per account' } })
+    const r = await runTool('create_course', ctx, { title: 'One more', trail_ids: [T1] })
+    expect(r.isError).toBe(true)
+    expect((r.content[0] as { text: string }).text).toMatch(/nothing was saved: at most 50 courses/)
+    expect(db.tables.ai_activity).toEqual([])
+  })
+
+  it('names an archived trail in its refusal; one already in the course stays on update', async () => {
+    db.tables.tracks!.find(t => t.id === T1)!.archived_at = '2026-12-01T00:00:00Z'
+    const r = await runTool('create_course', ctx, { title: 'X', trail_ids: [T1] })
+    expect((r.content[0] as { text: string }).text).toMatch(/archived/)
+    const u = await runTool('update_course', ctx, { course_id: C1, title: 'Renamed' })
+    expect(u.isError).toBeFalsy()
+    expect(saved().at(-1)!.payload).toMatchObject({ title: 'Renamed', track_ids: [T1, T2] })
+  })
+
+  it('is marked destructive (it can take trails out of a course); create_course is not', () => {
+    expect(DESTRUCTIVE.has('update_course')).toBe(true)
+    expect(DESTRUCTIVE.has('create_course')).toBe(false)
   })
 })

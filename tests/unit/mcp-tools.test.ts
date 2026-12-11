@@ -65,8 +65,8 @@ beforeEach(() => seed())
 describe('tool list', () => {
   it('is exactly the closed list of the spec', () => {
     expect([...TOOL_NAMES].sort()).toEqual([
-      'complete_milestone', 'copy_public_trail', 'create_trail', 'explore_public_trails', 'get_about_me', 'get_build', 'get_course', 'get_my_week',
-      'get_trail', 'get_trail_as_list', 'list_builds', 'list_my_courses', 'list_my_trails', 'reopen_milestone', 'update_trail',
+      'complete_milestone', 'copy_public_trail', 'create_course', 'create_trail', 'explore_public_trails', 'get_about_me', 'get_build', 'get_course', 'get_my_week',
+      'get_trail', 'get_trail_as_list', 'list_builds', 'list_my_courses', 'list_my_trails', 'reopen_milestone', 'update_course', 'update_trail',
     ])
   })
 
@@ -82,7 +82,7 @@ describe('tool list', () => {
     const { tools } = await client.listTools()
     expect(tools.map(t => t.name).sort()).toEqual([...TOOL_NAMES].sort())
     const destructive = tools.filter(t => t.annotations?.destructiveHint).map(t => t.name).sort()
-    expect(destructive).toEqual(['reopen_milestone', 'update_trail'])
+    expect(destructive).toEqual(['reopen_milestone', 'update_course', 'update_trail'])
     expect(tools.find(t => t.name === 'update_trail')?.description).toMatch(/open milestones left out of it are removed/)
     const { prompts } = await client.listPrompts()
     expect(prompts.map(p => p.name)).toEqual(['review_trail'])

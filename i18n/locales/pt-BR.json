@@ -597,7 +597,9 @@
         "update_trail": "editou",
         "complete_milestone": "concluiu",
         "reopen_milestone": "reabriu",
-        "copy_public_trail": "copiou um modelo em"
+        "copy_public_trail": "copiou um modelo em",
+        "create_course": "criou o curso",
+        "update_course": "editou o curso"
       }
     },
     "demoAs": "Ver a demo como",

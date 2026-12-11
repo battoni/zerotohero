@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Courses (migration 20261211000200_courses.sql, docs/spec-courses.md): owner-only writes,
 // visibility per course and per trail (K2), only own trails (K1), caps, slugs and history,
-// and AI tokens that read but never write.
+// and AI tokens that read, write only through save_course and never delete.
 import { beforeAll, describe, expect, it } from 'vitest'
 import { asAiClient, asUser, createDb, createUser, rows, type Db } from './harness'
 
@@ -279,16 +279,41 @@ describe('adding a trail to someone else\'s course answers nothing (K20)', () =>
   })
 })
 
-describe('AI tokens read but never write (K9)', () => {
+describe('AI tokens read courses, write them only through save_course, never delete (K9, K24)', () => {
   it('read the person\'s courses like the person', async () => {
     expect(await asAi(ana, tx => rows(tx, 'select id from public.courses where id = $1', [privCourse]))).toHaveLength(1)
     expect(await asAi(rafa, tx => rows<{ track_id: string }>(tx, 'select track_id from public.course_trails($1)', [[pubCourse]])).then(r => r.map(x => x.track_id)))
       .toEqual([pub, fr])
   })
 
-  it('cannot create, change or delete a course or its trails', async () => {
-    await expect(asAi(ana, tx => tx.query('select public.save_course(null, $1)', [payload('AI', 'private', [pub])]))).rejects.toThrow(/AI apps cannot change courses/)
-    await expect(asAi(ana, tx => tx.query('select public.save_course($1, $2)', [privCourse, payload('AI', 'private', [])]))).rejects.toThrow(/AI apps cannot change courses/)
+  it('create and change a course through save_course, and the flag is off again afterwards', async () => {
+    const [{ id }] = await asAi(ana, tx => rows<{ id: string }>(tx, 'select public.save_course(null, $1) as id', [payload('AI course', 'friends', [fr, pub])]))
+    expect(await trailsSeen(ana, id!)).toEqual([fr, pub])
+    await asAi(ana, async (tx) => {
+      await tx.query('select public.save_course($1, $2)', [id, payload('AI course 2', 'private', [pub, priv])])
+      expect(await rows(tx, 'select public.ai_write_allowed() as ok')).toEqual([{ ok: false }])
+    })
+    expect(await rows(db, 'select title, visibility from public.courses where id = $1', [id])).toEqual([{ title: 'AI course 2', visibility: 'private' }])
+    expect(await trailsSeen(ana, id!)).toEqual([pub, priv])
+    // Leaving a trail out of the list only takes it out of the course.
+    expect(await rows(db, 'select id from public.tracks where id = $1', [fr])).toHaveLength(1)
+  })
+
+  it('save_course still holds K1 and the owner check for an AI token', async () => {
+    await expect(asAi(ana, tx => tx.query('select public.save_course(null, $1)', [payload('AI', 'private', [rafaPub])]))).rejects.toThrow(/own trails/)
+    await expect(asAi(rafa, tx => tx.query('select public.save_course($1, $2)', [privCourse, payload('AI', 'private', [rafaPub])]))).rejects.toThrow(/course not found/)
+    expect(await trailsSeen(ana, privCourse)).toEqual([pub])
+  })
+
+  it('an AI token cannot empty a course through the RPC; the person still can', async () => {
+    await expect(asAi(ana, tx => tx.query('select public.save_course($1, $2)', [privCourse, payload('AI', 'private', [])]))).rejects.toThrow(/at least one trail/)
+    await expect(asAi(ana, tx => tx.query('select public.save_course(null, $1)', [payload('AI', 'private', [])]))).rejects.toThrow(/at least one trail/)
+    expect(await trailsSeen(ana, privCourse)).toEqual([pub])
+    const empty = await save(ana, null, 'Empty by hand', 'private', [])
+    expect(await trailsSeen(ana, empty)).toEqual([])
+  })
+
+  it('cannot write a course or its trails directly, nor delete a course', async () => {
     await expect(asAi(ana, tx => tx.query(`insert into public.courses (title) values ('AI')`))).rejects.toThrow(/row-level security/)
     await expect(asAi(ana, tx => tx.query('insert into public.course_tracks (course_id, track_id, position) values ($1, $2, 5)', [privCourse, fr]))).rejects.toThrow(/row-level security/)
     await asAi(ana, async (tx) => {
@@ -309,9 +334,9 @@ describe('AI tokens read but never write (K9)', () => {
     }
   })
 
-  it('no new function turns the RPC flag on: still only the four write RPCs call set_config', async () => {
+  it('save_course is the only new function that turns the RPC flag on: the five write RPCs call set_config', async () => {
     const r = await rows<{ proname: string }>(db, `select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc ilike '%set_config%' order by 1`)
-    expect(r.map(x => x.proname)).toEqual(['complete_milestone', 'create_track', 'reopen_milestone', 'update_track'])
+    expect(r.map(x => x.proname)).toEqual(['complete_milestone', 'create_track', 'reopen_milestone', 'save_course', 'update_track'])
   })
 })
 

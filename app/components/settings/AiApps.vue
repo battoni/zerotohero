@@ -87,7 +87,7 @@
 import type { OAuthGrant } from '@supabase/supabase-js'
 import type { AiActivity } from '~~/shared/types/domain'
 
-const KNOWN_TOOLS = new Set(['create_trail', 'update_trail', 'complete_milestone', 'reopen_milestone', 'copy_public_trail'])
+const KNOWN_TOOLS = new Set(['create_trail', 'update_trail', 'complete_milestone', 'reopen_milestone', 'copy_public_trail', 'create_course', 'update_course'])
 
 const { mode } = useSession()
 const repo = useRepo()
