@@ -36,6 +36,7 @@
       </div>
       <div v-if="!tracks?.length" class="mt-4 flex flex-wrap items-center gap-3 text-muted" data-testid="tracks-empty">
         <span>{{ $t('home.empty') }}</span>
+        <UiBtn size="sm" variant="primary" :to="localePath('/tracks/new/ai')" data-testid="tracks-empty-ai">✨ {{ $t('home.emptyAi') }}</UiBtn>
         <UiBtn size="sm" :to="localePath('/explore')">{{ $t('home.emptyCta') }}</UiBtn>
       </div>
     </UiState>

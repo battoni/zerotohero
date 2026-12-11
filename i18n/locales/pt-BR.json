@@ -104,7 +104,7 @@
       "free": "Grátis",
       "signIn": "Login com Google ou GitHub",
       "soon": "Vem aí",
-      "next": "Marcos mais ricos, com notas e links, um prompt “Montar com IA” e trilhas feitas a várias mãos."
+      "next": "Trilhas feitas a várias mãos, com amigos."
     },
     "final": {
       "title": "Seu próximo marco está esperando",
@@ -137,7 +137,8 @@
     "newTrackHint": "do zero ou a partir de um modelo",
     "empty": "Nenhuma trilha ainda. Crie a primeira ou copie um modelo em Explorar.",
     "emptyCta": "Ver modelos",
-    "greetingNoName": "Bora riscar mais um?"
+    "greetingNoName": "Bora riscar mais um?",
+    "emptyAi": "Montar com IA"
   },
   "track": {
     "next": "Próximo marco",
@@ -278,7 +279,9 @@
       "template": "De um modelo",
       "templateHint": "Copie uma trilha pública",
       "paste": "Colar uma lista",
-      "pasteHint": "Markdown ou texto, um por linha"
+      "pasteHint": "Markdown ou texto, um por linha",
+      "ai": "Montar com IA",
+      "aiHint": "Uma IA entrevista você, pesquisa cursos e links de verdade e monta a trilha."
     },
     "pasteLabel": "Sua lista",
     "pastePlaceholder": "# Nome da trilha\n## Fase\n- [ ] Marco #tag {'@'}2026-12-01",
@@ -355,6 +358,53 @@
     "errorResources": "“{title}” pode ter no máximo {max} links.",
     "errorResourceUrl": "Um link de “{title}” não é um endereço https válido.",
     "errorResourceTitle": "Um link de “{title}” precisa de título."
+  },
+  "aiBuild": {
+    "title": "Montar com IA",
+    "lede": "Responda duas perguntas e leve um prompt pronto para o Claude, o ChatGPT ou qualquer IA. Ela entrevista você, pesquisa cursos, vídeos e documentação de verdade, mostra um plano e monta a trilha com notas e links em cada marco.",
+    "questions": "Suas respostas",
+    "goal": "O que você quer aprender?",
+    "goalPlaceholder": "ex.: Rust para back-end, espanhol para conversação, passar na prova AWS Solutions Architect",
+    "about": "Quer contar algo sobre você?",
+    "optional": "(opcional)",
+    "aboutPlaceholder": "Seu nível, horas por semana, prazo, orçamento, como gosta de aprender… O resto a IA pergunta.",
+    "mic": "Ditar em “{field}”",
+    "micGoal": "O que aprender",
+    "micAbout": "Sobre você",
+    "micStop": "Parar de ditar",
+    "micListening": "Ouvindo… pode falar.",
+    "micPrivacy": "O ditado usa o reconhecimento de voz do seu navegador. O Zero to Hero nunca recebe a sua voz.",
+    "micError": {
+      "denied": "O microfone está bloqueado. Libere nas configurações do site no navegador e tente de novo.",
+      "noSpeech": "Não deu para ouvir nada. Toque no microfone e tente de novo.",
+      "network": "O serviço de voz do navegador não respondeu agora. Digite, ou tente mais tarde.",
+      "generic": "O ditado parou. Tente de novo, ou digite."
+    },
+    "preview": "Seu prompt",
+    "previewSize": "{count} caracteres",
+    "previewGoal": "o que você quer aprender",
+    "previewMore": "Ver o prompt inteiro",
+    "previewLess": "Ver menos",
+    "sendTitle": "Mande para a sua IA",
+    "copy": "Copiar prompt",
+    "copied": "Copiado",
+    "copiedLong": "Prompt copiado. Cole na sua IA.",
+    "copyFailed": "Não deu para copiar. Selecione o texto do prompt e copie à mão.",
+    "open": {
+      "claude": "Abrir no Claude",
+      "chatgpt": "Abrir no ChatGPT"
+    },
+    "needGoal": "Primeiro, escreva o que você quer aprender.",
+    "anyAi": "Usa outra IA? Copie o prompt e cole lá.",
+    "tooLong": "Este prompt é longo demais para ir num link: os botões copiam o texto e abrem o site, aí é só colar.",
+    "pasteHint": "Prompt copiado. Cole na conversa (Ctrl+V ou ⌘V) e envie.",
+    "connectedTitle": "Conectado: {names}",
+    "connectedBody": "Use o prompt nesse app e a IA cria a trilha direto na sua conta, depois que você aprovar o plano.",
+    "notConnectedTitle": "Nenhum app de IA conectado ainda",
+    "notConnectedBody": "Conecte a sua IA para ela criar a trilha por você: adicione este endereço como conector personalizado (MCP).",
+    "notConnectedSettings": "O passo a passo está em {settings}.",
+    "settingsLink": "Ajustes › Apps de IA conectados",
+    "notConnectedPaste": "Sem conexão, a IA devolve a trilha em formato de lista: é só colar em {paste}."
   },
   "explore": {
     "title": "Explorar trilhas",

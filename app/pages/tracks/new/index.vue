@@ -1,7 +1,7 @@
 <template>
   <div class="flex flex-col gap-5 pt-4">
     <h1 class="text-3xl font-black">{{ $t('editor.newTitle') }}</h1>
-    <TrackEditor :cancel-to="localePath('/tracks')" :draft-key="draftKey" :template-id="templateId" @save="create" />
+    <TrackEditor :cancel-to="localePath('/tracks')" :draft-key="draftKey" :template-id="templateId" :start-with="startWith" @save="create" />
   </div>
 </template>
 
@@ -12,6 +12,7 @@ const repo = useRepo()
 const route = useRoute()
 const localePath = useLocalePath()
 const templateId = computed(() => (typeof route.query.from === 'string' ? route.query.from : undefined))
+const startWith = computed(() => (route.query.start === 'paste' ? 'paste' as const : undefined))
 const draftKey = computed(() => `new:${templateId.value ?? ''}`)
 const { t } = useI18n()
 useHead({ title: () => t('editor.newTitle') })

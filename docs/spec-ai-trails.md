@@ -1,6 +1,6 @@
 # Spec — Marcos com conteúdo, "Montar com IA" e trilhas colaborativas
 
-Atualizado: 2026-12-10 · status: feature 1 **implementada** (ver "Notas de implementação"); features 2 e 3 em **rascunho** (decisões D1–D4 tomadas pelo dono em 2026-12-10)
+Atualizado: 2026-12-10 · status: features 1 e 2 **implementadas** (ver "Notas de implementação"); feature 3 em **rascunho** (decisões D1–D4 tomadas pelo dono em 2026-12-10)
 
 ## Por quê
 Hoje um marco é uma linha de checklist: título, tag, data. O dono quer que cada marco carregue **informação de estudo** (notas, links, como praticar), que uma IA monte uma trilha detalhada sob medida para quem quer aprender algo, e que amigos possam colaborar numa trilha, com o dono aprovando.
@@ -24,6 +24,8 @@ São três features, nesta ordem, porque cada uma depende da anterior:
 - Preview e trilha pública mostram as notas e os recursos (é o conteúdo que torna a trilha útil como modelo).
 
 ## 2. Montar com IA
+
+**Implementado** em `/tracks/new/ai` (detalhes e divergências em "Notas de implementação (feature 2)", no fim). O prompt abaixo foi o ponto de partida; a versão em uso está em `shared/prompts/`.
 
 - Botão **"Montar com IA"** em `/tracks/new` (e no vazio de "Minhas trilhas").
 - A pessoa escreve (ou dita, com o microfone do navegador quando houver) **o que quer aprender** e, opcionalmente, algo sobre si.
@@ -125,3 +127,15 @@ Migration `supabase/migrations/20261210000800_milestone_content.sql`. Ordem de d
 - **N7 — Preview.** O cartão de link (OG) não mudou: continua título, texto do cartão e progresso. As notas e os recursos aparecem na página pública, que é o que a visita abre.
 - **N8 — Demo.** O estado guardado do modo demo mudou de forma (`DEMO_STATE_VERSION` 5); duas trilhas do seed (`luiza.vue-zero-to-senior`, `alex.first-portfolio`) têm notas, recursos e os dois campos.
 
+## Notas de implementação (feature 2, 2026-12-10)
+
+Sem migration nem dependência nova. Nada novo vai ao servidor do app.
+
+- **M1 — Onde fica o prompt.** `shared/prompts/build-trail.en.md` e `build-trail.pt-BR.md` (o pt-BR escrito em português, não traduzido ao pé da letra). Variáveis `{{goal}}`, `{{about}}`, `{{language}}`, `{{mcp_url}}` e `{{site_url}}`, mais seções condicionais `{{#about}}…{{/about}}` / `{{^about}}…{{/about}}`: sem "sobre mim", a seção diz que nada foi contado ainda e que a entrevista vai descobrir. Quem preenche é `shared/utils/build-trail-prompt.ts` (puro): uma passada para seções e uma para variáveis, então `{{…}}` digitado pela pessoa entra como texto e nunca é expandido. A página importa os dois arquivos com `?raw`.
+- **M2 — Fiel ao que existe.** O prompt cita só ferramentas reais do MCP (`explore_public_trails`, `create_trail`, `get_trail_as_list`, `update_trail`, `get_my_week`, `get_trail`, `complete_milestone`) e explica que `create_trail` recebe tudo pelo campo `list` (notas, recursos, praticar e pronto quando vão na sintaxe da lista), com `visibility` e `share_text` opcionais; o objetivo vai na linha `> `. Traz a sintaxe completa do formato de lista com todos os limites de `LIMITS`, os tipos e custos reais e um exemplo. A estimativa de horas vai no começo das notas (não há campo próprio). No pt-BR, o caminho é "Ajustes › Apps de IA conectados", o nome real na interface (a spec dizia "Configurações").
+- **M3 — Testes do prompt** (`tests/unit/build-trail-prompt.test.ts`): toda variável usada e substituída, nenhum `{{` sobrando, "sobre mim" vazio lido com naturalidade e sem linhas em branco triplas, só ferramentas que existem em `TOOL_NAMES` e as mesmas nas duas línguas, todos os limites/tipos/custos/cores/visibilidades citados, e o bloco de exemplo passa em `parseTrackList` sem erro (todo marco com tag, data, notas, recurso, praticar e pronto quando).
+- **M4 — Tela.** Rota `/tracks/new/ai` (para quem está logado; a regex de visitante do middleware não casa com dois segmentos, então nada mudou lá). `tracks/new.vue` virou `tracks/new/index.vue`. Entradas: um cartão em destaque acima de "Em branco / De um modelo / Colar uma lista" e um botão no vazio de "Minhas trilhas". `/tracks/new?start=paste` abre direto em "Colar uma lista" (link da dica de conexão). A tela tem as duas perguntas (≤ 500 e ≤ 1000), um botão de ditado, a prévia ao vivo (as palavras da pessoa destacadas; recolhida em altura fixa no celular, com "Ver o prompt inteiro"), Copiar, Abrir no Claude / ChatGPT e a dica de conexão. As respostas ficam em estado compartilhado, então trocar de língua não as perde.
+- **M5 — Ditado.** Web Speech API (`SpeechRecognition`/`webkitSpeechRecognition`), botão escondido quando o navegador não tem; idioma = língua da interface (`en-US`/`pt-BR`); dita no último campo focado (o objetivo por padrão), com estados de microfone bloqueado, nada ouvido, sem rede e erro genérico. O app não envia nem guarda áudio nem texto (o que o serviço de voz do navegador faz é com o navegador), por isso a política de privacidade não mudou; a tela diz isso numa linha.
+- **M6 — Links e o limite de URL.** `https://claude.ai/new?q=` e `https://chatgpt.com/?q=` com `encodeURIComponent`. Até `MAX_PREFILL_URL` = 14.000 caracteres de URL o prompt vai no link; acima disso o botão abre o site sem `q`, copia o prompt e mostra "cole na conversa". Medido em 2026-12-10: o prompt típico dá ~10,5 mil (en) e ~12 mil (pt-BR) caracteres de URL; com as duas respostas no máximo passa de 19 mil e cai no fallback. As bordas dos dois sites aceitaram URLs de até 40 mil caracteres (chatgpt.com 200; claude.ai responde 403 de desafio anti-robô a qualquer tamanho, nunca 414); o teto de 14 mil fica abaixo dos ~16 KB comuns em CDNs. Não verificado: se os apps de fato preenchem o campo com um texto desse tamanho logado.
+- **M7 — Conexão.** Mesma fonte de Ajustes › Apps de IA conectados (`auth.oauth.listGrants()`). Com algum app: "Conectado: …, a IA cria a trilha direto". Sem app, com erro ou no modo demo: endereço do MCP com Copiar, link para Ajustes e o lembrete de que sem conexão a IA devolve uma lista para "Colar uma lista".
+- **M8 — O que vai para onde.** Nada vai ao servidor do Zero to Hero. O prompt vai para a área de transferência (Copiar) ou na URL do Claude/ChatGPT (Abrir), sempre por ação da pessoa.

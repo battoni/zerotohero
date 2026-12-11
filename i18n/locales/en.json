@@ -104,7 +104,7 @@
       "free": "Free to use",
       "signIn": "Google or GitHub sign-in",
       "soon": "Coming next",
-      "next": "Richer milestones with notes and links, a “Build with AI” prompt, and trails you build together."
+      "next": "Trails you build together with friends."
     },
     "final": {
       "title": "Your next milestone is waiting",
@@ -137,7 +137,8 @@
     "newTrackHint": "from scratch or from a template",
     "empty": "No trails yet. Create your first one, or copy a template from Explore.",
     "emptyCta": "Browse templates",
-    "greetingNoName": "Ready to tick another one?"
+    "greetingNoName": "Ready to tick another one?",
+    "emptyAi": "Build with AI"
   },
   "track": {
     "next": "Next milestone",
@@ -278,7 +279,9 @@
       "template": "From a template",
       "templateHint": "Copy a public trail",
       "paste": "Paste a list",
-      "pasteHint": "Markdown or plain text, one per line"
+      "pasteHint": "Markdown or plain text, one per line",
+      "ai": "Build with AI",
+      "aiHint": "An AI interviews you, researches real courses and links, and drafts the trail."
     },
     "pasteLabel": "Your list",
     "pastePlaceholder": "# Trail name\n## Phase\n- [ ] Milestone #tag {'@'}2026-12-01",
@@ -355,6 +358,53 @@
     "errorResources": "“{title}” can have at most {max} links.",
     "errorResourceUrl": "A link of “{title}” is not a valid https address.",
     "errorResourceTitle": "A link of “{title}” needs a title."
+  },
+  "aiBuild": {
+    "title": "Build with AI",
+    "lede": "Answer two questions and get a ready-made prompt for Claude, ChatGPT or any AI. It interviews you, researches real courses, videos and docs, shows you a plan, and drafts the trail with notes and links for each milestone.",
+    "questions": "Your answers",
+    "goal": "What do you want to learn?",
+    "goalPlaceholder": "e.g. Rust for backend development, conversational Spanish, pass the AWS Solutions Architect exam",
+    "about": "Anything about you?",
+    "optional": "(optional)",
+    "aboutPlaceholder": "Your level, hours per week, deadline, budget, how you like to learn… The AI asks about the rest.",
+    "mic": "Dictate into “{field}”",
+    "micGoal": "What to learn",
+    "micAbout": "About you",
+    "micStop": "Stop dictating",
+    "micListening": "Listening… speak now.",
+    "micPrivacy": "Dictation uses your browser’s speech recognition. Zero to Hero never receives your voice.",
+    "micError": {
+      "denied": "Microphone access is blocked. Allow it in your browser’s site settings, then try again.",
+      "noSpeech": "Didn’t catch anything. Tap the microphone and try again.",
+      "network": "Your browser’s speech service can’t be reached right now. Type instead, or try again later.",
+      "generic": "Dictation stopped. Try again, or type instead."
+    },
+    "preview": "Your prompt",
+    "previewSize": "{count} characters",
+    "previewGoal": "what you want to learn",
+    "previewMore": "Show the whole prompt",
+    "previewLess": "Show less",
+    "sendTitle": "Send it to your AI",
+    "copy": "Copy prompt",
+    "copied": "Copied",
+    "copiedLong": "Prompt copied. Paste it into your AI.",
+    "copyFailed": "Couldn’t copy. Select the prompt text and copy it by hand.",
+    "open": {
+      "claude": "Open in Claude",
+      "chatgpt": "Open in ChatGPT"
+    },
+    "needGoal": "Write what you want to learn first.",
+    "anyAi": "Using another AI? Copy the prompt and paste it there.",
+    "tooLong": "This prompt is too long to send in a link: the buttons copy it and open the site, then you paste it.",
+    "pasteHint": "Prompt copied. Paste it into the chat (Ctrl+V or ⌘V) and send.",
+    "connectedTitle": "Connected: {names}",
+    "connectedBody": "Use the prompt in that app and the AI can create the trail directly in your account, after you approve the plan.",
+    "notConnectedTitle": "No AI app connected yet",
+    "notConnectedBody": "Connect your AI so it creates the trail for you: add this server address as a custom connector (MCP).",
+    "notConnectedSettings": "Step by step in {settings}.",
+    "settingsLink": "Settings › Connected AI apps",
+    "notConnectedPaste": "Without a connection, the AI gives you the trail as a list: paste it in {paste}."
   },
   "explore": {
     "title": "Explore trails",

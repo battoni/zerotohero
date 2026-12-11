@@ -1,5 +1,19 @@
 <template>
   <form class="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)]" novalidate data-testid="track-editor" @submit.prevent="save">
+    <!-- Build with AI: its own page, so it sits above the in-place starts -->
+    <NuxtLink
+      v-if="isNew" :to="localePath('/tracks/new/ai')"
+      class="cover-violet group relative flex items-center gap-3.5 overflow-hidden rounded-2xl p-4 text-white shadow-soft lg:col-span-2"
+      data-testid="editor-start-ai"
+    >
+      <span class="absolute -right-6 -top-10 size-32 rounded-full bg-white/10" aria-hidden="true" />
+      <span class="relative grid size-11 shrink-0 place-items-center rounded-full bg-white/20 text-xl" aria-hidden="true">✨</span>
+      <span class="relative flex min-w-0 flex-1 flex-col">
+        <b class="font-extrabold">{{ $t('editor.start.ai') }}</b>
+        <span class="text-[13px] text-white/90">{{ $t('editor.start.aiHint') }}</span>
+      </span>
+      <span class="relative text-xl font-black transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
+    </NuxtLink>
     <!-- How to start (first on phones too, before anything gets typed) -->
     <div v-if="isNew" class="grid gap-2.5 lg:col-span-2 [grid-template-columns:repeat(auto-fit,minmax(150px,1fr))]" role="group" :aria-label="$t('editor.startLabel')">
       <button
@@ -304,10 +318,13 @@ const props = defineProps<{
   templateId?: string
   /** Milestone id whose content area starts open (from the milestone panel's "Edit"). */
   openMilestoneId?: string
+  /** How a new trail starts (`/tracks/new?start=paste`, linked from "Build with AI"). */
+  startWith?: 'paste'
 }>()
 const emit = defineEmits<{ save: [input: TrackInput, done: (ok: boolean) => void, sourceId: string | null] }>()
 const { t } = useI18n()
 const repo = useRepo()
+const localePath = useLocalePath()
 
 const EMOJIS = ['🎯', '🚀', '🤖', '☁️', '🐍', '🟩', '🗣️', '🎨', '📚', '🧠', '🏅', '💼']
 const STARTS = ['blank', 'template', 'paste'] as const
@@ -369,7 +386,7 @@ const shareText = ref(saved?.shareText ?? props.initial?.shareText ?? '')
 const shareTextLength = computed(() => [...shareText.value].length)
 const targetDate = ref(saved?.targetDate ?? props.initial?.targetDate ?? '')
 const sourceId = ref<string | null>(saved?.sourceId ?? null)
-const start = ref<typeof STARTS[number]>(sourceId.value ? 'template' : 'blank')
+const start = ref<typeof STARTS[number]>(sourceId.value ? 'template' : (props.startWith ?? 'blank'))
 
 watch([form, goal, shareText, targetDate, sourceId], () => {
   draft.value = { form: JSON.parse(JSON.stringify(form)), goal: goal.value, shareText: shareText.value, targetDate: targetDate.value, sourceId: sourceId.value }
