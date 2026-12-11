@@ -149,7 +149,7 @@ describe('read tools', () => {
   })
 
   it('get_trail_as_list gives the app list format', async () => {
-    const r = text(await runTool('get_trail_as_list', ctx, { trail_id: T1 }))
+    const r: string = json(await runTool('get_trail_as_list', ctx, { trail_id: T1 }))
     expect(r).toContain('# Cloud')
     // Completion day on the local calendar, the same rule the app uses when it writes the date.
     expect(r).toContain(`- [x] Linux @${localIsoDate(new Date('2026-12-08T10:00:00Z'))}`)
@@ -360,5 +360,86 @@ describe('copy_public_trail', () => {
     expect((await runTool('copy_public_trail', ctx, { trail_id: T2 })).isError).toBe(true)
     expect((await runTool('copy_public_trail', ctx, {})).isError).toBe(true)
     expect(history()).toEqual([])
+  })
+})
+
+describe('milestone content (docs/spec-ai-trails.md, feature 1)', () => {
+  const VIDEO = { title: 'Intro', url: 'https://www.youtube.com/watch?v=abc', kind: 'video', cost: 'free' }
+  const RICH = '# Cloud\n## Base\n- [x] Linux\n  Learn the **shell**.\n\n  Then permissions.\n  > [video, free] Intro — https://www.youtube.com/watch?v=abc\n  practice: Write a backup script.\n  done when: The script runs from cron.\n- [ ] Networking #net @2027-01-10\n'
+  type Ms = { id?: string, title: string, notes?: string | null, practice?: string | null, done_when?: string | null, resources?: unknown[] }
+  const sentPhases = (name: string) => (db.calls.filter(c => c.name === name).at(-1)!.payload as { payload: { phases: { milestones: Ms[] }[] } }).payload.phases
+
+  beforeEach(() => {
+    Object.assign(db.tables.milestones!.find(m => m.id === M1)!, { notes: 'Learn the **shell**.\n\nThen permissions.', practice: 'Write a backup script.', done_when: 'The script runs from cron.', resources: [VIDEO] })
+    db.rpc.create_track = () => ({ data: '10000000-0000-4000-8000-0000000000aa', error: null })
+    db.rpc.update_track = () => ({ data: null, error: null })
+  })
+
+  it('get_trail returns notes, resources, practice and done_when per milestone', async () => {
+    const r = json(await runTool('get_trail', ctx, { trail_id: T1 }))
+    expect(r.phases[0].milestones[0]).toMatchObject({ id: M1, notes: 'Learn the **shell**.\n\nThen permissions.', practice: 'Write a backup script.', done_when: 'The script runs from cron.', resources: [VIDEO] })
+    expect(r.phases[0].milestones[1]).toMatchObject({ id: M2, notes: null, practice: null, done_when: null, resources: [] })
+  })
+
+  it('get_trail_as_list writes the content in the list format', async () => {
+    const r: string = json(await runTool('get_trail_as_list', ctx, { trail_id: T1 }))
+    expect(r).toContain('- [x] Linux @2026-12-08\n  Learn the **shell**.\n\n  Then permissions.\n  > [video, free] Intro — https://www.youtube.com/watch?v=abc\n  practice: Write a backup script.\n  done when: The script runs from cron.\n- [ ] Networking #net @2027-01-10')
+  })
+
+  it('create_trail sends the content from the list to create_track', async () => {
+    const r = await runTool('create_trail', ctx, { list: RICH.replace('- [x] Linux', '- [ ] Linux') })
+    expect(r.isError).toBeFalsy()
+    const call = db.calls.find(c => c.name === 'create_track')!.payload as { payload: { phases: { milestones: Ms[] }[] } }
+    expect(call.payload.phases[0]!.milestones[0]).toMatchObject({ title: 'Linux', notes: 'Learn the **shell**.\n\nThen permissions.', practice: 'Write a backup script.', done_when: 'The script runs from cron.', resources: [VIDEO] })
+    // A milestone without content sends no content keys (nothing to store).
+    expect(Object.keys(call.payload.phases[0]!.milestones[1]!)).not.toContain('notes')
+  })
+
+  it('create_trail refuses a list with a bad resource, saying which line', async () => {
+    const r = await runTool('create_trail', ctx, { list: '# T\n- [ ] One\n  > [video, free] Plain http — http://a.dev' })
+    expect(r.isError).toBe(true)
+    expect(text(r)).toMatch(/line 3: invalid_url/)
+    expect(db.calls.some(c => c.name === 'create_track')).toBe(false)
+  })
+
+  it('update_trail round-trips get_trail_as_list without losing anything', async () => {
+    const list: string = json(await runTool('get_trail_as_list', ctx, { trail_id: T1 }))
+    await runTool('update_trail', ctx, { trail_id: T1, list })
+    const [linux, net] = sentPhases('update_track')[0]!.milestones
+    expect(linux).toMatchObject({ id: M1, notes: 'Learn the **shell**.\n\nThen permissions.', practice: 'Write a backup script.', done_when: 'The script runs from cron.', resources: [VIDEO] })
+    expect(net!.id).toBe(M2)
+  })
+
+  it('update_trail keeps content the list leaves out, and replaces what it gives', async () => {
+    await runTool('update_trail', ctx, { trail_id: T1, list: '# Cloud\n## Base\n- [x] Linux\n  practice: A new exercise.\n- [ ] Networking' })
+    const [linux, net] = sentPhases('update_track')[0]!.milestones
+    expect(linux).toMatchObject({ id: M1, practice: 'A new exercise.' })
+    expect(Object.keys(linux!)).not.toEqual(expect.arrayContaining(['notes']))
+    expect(Object.keys(linux!)).not.toEqual(expect.arrayContaining(['resources']))
+    expect(Object.keys(linux!)).not.toEqual(expect.arrayContaining(['done_when']))
+    expect(Object.keys(net!)).not.toEqual(expect.arrayContaining(['notes']))
+  })
+
+  it('update_trail without a list leaves all content alone (no content keys)', async () => {
+    await runTool('update_trail', ctx, { trail_id: T1, title: 'Cloud 2' })
+    for (const m of sentPhases('update_track')[0]!.milestones) {
+      expect(Object.keys(m).filter(k => ['notes', 'practice', 'done_when', 'resources'].includes(k))).toEqual([])
+    }
+  })
+
+  it('explains the content syntax in the create_trail and update_trail schemas', async () => {
+    const server = createMcpServer(ctx)
+    const [a, b] = InMemoryTransport.createLinkedPair()
+    const client = new Client({ name: 'test', version: '1' })
+    await Promise.all([server.connect(a), client.connect(b)])
+    const { tools } = await client.listTools()
+    for (const name of ['create_trail', 'update_trail']) {
+      const tool = tools.find(t => t.name === name)!
+      const list = JSON.stringify((tool.inputSchema.properties as Record<string, unknown>).list)
+      for (const word of ['practice:', 'done when:', '> [kind, cost]', 'freemium', 'certification', 'never invented']) expect(list).toContain(word)
+      expect(tool.description).toMatch(/practice/)
+    }
+    expect(tools.find(t => t.name === 'get_trail')!.description).toMatch(/done_when/)
+    await client.close()
   })
 })

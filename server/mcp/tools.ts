@@ -6,13 +6,13 @@
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../shared/types/database'
-import type { TrackDetail, TrackInput, TrackSummary } from '../../shared/types/domain'
+import type { MilestoneInput, TrackDetail, TrackInput, TrackSummary } from '../../shared/types/domain'
 import { completionAt, isFutureDate, localIsoDate } from '../../shared/utils/dates'
 import { forecastFinish, percent } from '../../shared/utils/progress'
 import { pathOf } from '../../shared/utils/slug'
 import {
-  LIMITS, TRACK_COLORS, TRACK_VISIBILITIES, isValidDate, parseTrackList, toTrackList,
-  type ParseError, type ParsedTrack,
+  LIMITS, RESOURCE_COSTS, RESOURCE_KINDS, TRACK_COLORS, TRACK_VISIBILITIES, isValidDate, parseTrackList, toTrackList,
+  type ParseError, type ParsedMilestone, type ParsedTrack,
 } from '../../shared/utils/track-list'
 import { RepoError, type DataRepository } from '../../app/repositories/types'
 import { fail } from '../../app/repositories/supabase'
@@ -48,8 +48,8 @@ const err = (message: string): ToolResult => ({ content: [{ type: 'text', text: 
 const DAY = 86_400_000
 const PACE_WINDOW_DAYS = 28
 const STALLED_DAYS = 14
-/** Generous cap on a pasted list: 200 milestones of 140 chars plus headings and metadata. */
-const MAX_LIST = 60_000
+/** Generous cap on a list: 200 milestones with their titles, plus room for notes, links and the two short fields. */
+const MAX_LIST = 400_000
 
 // ---- input schemas (same limits as the app and the database) ----
 
@@ -64,11 +64,21 @@ const httpUrl = z.string().trim().max(2048).refine((u) => {
   }
 }, 'must be an http(s) URL')
 const chars = (max: number) => z.string().trim().refine(s => [...s].length <= max, `at most ${max} characters`)
-const listText = z.string().max(MAX_LIST).describe(
+/** The milestone-content part of the list format, shared by the tool descriptions. */
+export const CONTENT_SYNTAX = 'Under each milestone, optional content lines, indented two spaces: '
+  + `notes (any lines indented deeper than the milestone, Markdown: paragraphs split by a blank line, **bold**, *italic*, \`code\`, fenced code, "- " lists, [text](https://…) links; at most ${LIMITS.notes} characters) — what to learn and why it matters; `
+  + `resources, one per line as "> [kind, cost] Title — https://…" (kind: ${RESOURCE_KINDS.join(', ')}; cost: ${RESOURCE_COSTS.join(', ')}; https links only, real ones you have opened, never invented; at most ${LIMITS.resources} per milestone, 1 to 3 is best; title up to ${LIMITS.resourceTitle} characters); `
+  + `"practice: …" — one exercise or small project to do (at most ${LIMITS.practice} characters); `
+  + `"done when: …" — a concrete check that shows the milestone is learned (at most ${LIMITS.doneWhen} characters). `
+  + 'Example:\n- [ ] Components and props #study\n  Learn how data flows down through props and back up through events.\n  > [docs, free] Vue guide — https://vuejs.org/guide/essentials/component-basics.html\n  practice: Build a counter split into two components.\n  done when: You can explain props vs emits without notes.'
+
+const LIST_FORMAT = (
   'Trail in the app\'s list format: "# Title", optional "> goal", optional "emoji: 🚀 | color: sky | due: 2027-06-30 | visibility: private" line, '
   + '"## Phase" headings, and "- [ ] Milestone #tag @YYYY-MM-DD" items ("- [x]" for done, @date = completion day). '
-  + `At most ${LIMITS.phases} phases and ${LIMITS.milestones} milestones.`,
+  + `At most ${LIMITS.phases} phases and ${LIMITS.milestones} milestones; trail title up to ${LIMITS.trackTitle} characters, milestone titles up to ${LIMITS.milestoneTitle}, tags up to ${LIMITS.tag}. `
+  + CONTENT_SYNTAX
 )
+const listText = z.string().max(MAX_LIST).describe(LIST_FORMAT)
 
 const SHARE_TEXT_HINT = `Text shown under the title when the trail's link is shared (WhatsApp, Slack…), at most ${LIMITS.shareText} characters. `
   + 'Only public trails show it; when empty, the preview uses the goal, then the progress.'
@@ -98,9 +108,11 @@ const SHAPES = {
     target_date: isoDate.nullable().optional().describe('YYYY-MM-DD; null clears it'),
     visibility: z.enum(TRACK_VISIBILITIES).optional(),
     list: listText.optional().describe(
-      'Replaces phases and milestones with this list (get_trail_as_list gives the current one). Milestones are matched by title, '
+      `${LIST_FORMAT}\n\n`
+      + 'Replaces phases and milestones with this list (get_trail_as_list gives the current one, content included). Milestones are matched by title, '
       + 'so existing ones keep their progress and evidence. Open milestones left out of the list are removed; completed ones cannot be dropped. Done/open state of existing '
-      + 'milestones is changed with complete_milestone / reopen_milestone, not here.',
+      + 'milestones is changed with complete_milestone / reopen_milestone, not here. Content of a kept milestone: notes, practice and done when given in the list replace the '
+      + 'current ones, resource lines replace its whole resource list, and anything the list leaves out for that milestone stays as it is (only the person clears content, in the app).',
     ),
   },
   complete_milestone: {
@@ -193,6 +205,16 @@ async function record(ctx: ToolContext, tool: WriteTool, trackId: string | null,
   if (error) console.error('[mcp] could not record ai_activity', error.message)
 }
 
+/** Content keys for the fields the list gives for a milestone; the rest stay absent, so update_track keeps them. */
+function listContent(m: ParsedMilestone): Pick<MilestoneInput, 'notes' | 'practice' | 'doneWhen' | 'resources'> {
+  return {
+    ...(m.notes !== undefined ? { notes: m.notes } : {}),
+    ...(m.practice !== undefined ? { practice: m.practice } : {}),
+    ...(m.doneWhen !== undefined ? { doneWhen: m.doneWhen } : {}),
+    ...(m.resources !== undefined ? { resources: m.resources } : {}),
+  }
+}
+
 function toInputPhases(t: TrackDetail): TrackInput['phases'] {
   return t.phases.map(p => ({
     id: p.id,
@@ -221,12 +243,13 @@ export function mergeList(current: TrackDetail, list: ParsedTrack, defaultPhase:
       milestones: p.milestones.map((m) => {
         const existing = take(freeMs, m.title)
         // Done/open state of an existing milestone never changes here (complete/reopen tools do that).
-        if (existing) return { id: existing.id, title: m.title, tag: m.tag, dueDate: existing.completedAt || m.done ? existing.dueDate : m.date }
+        if (existing) return { id: existing.id, title: m.title, tag: m.tag, dueDate: existing.completedAt || m.done ? existing.dueDate : m.date, ...listContent(m) }
         return {
           title: m.title,
           tag: m.tag,
           dueDate: m.done ? null : m.date,
           completedAt: m.done ? (m.date ? completionAt(m.date, now) : now.toISOString()) : null,
+          ...listContent(m),
         }
       }),
     }
@@ -265,7 +288,8 @@ export const TOOLS: ToolDefs = {
 
   get_trail: {
     title: 'Get a trail',
-    description: 'One trail I can see: phases and milestones (id, done, dates), progress, share text, recent pace and forecast finish. '
+    description: 'One trail I can see: phases and milestones (id, done, dates, and the study content: Markdown notes, resources with kind and cost, '
+      + '"practice" and "done_when"), progress, share text, recent pace and forecast finish. '
       + 'For my own trails it also returns the text and link evidence of completed milestones.',
     write: false,
     async run(ctx, { trail_id }) {
@@ -307,6 +331,10 @@ export const TOOLS: ToolDefs = {
             due_date: m.dueDate,
             done: m.completedAt !== null,
             completed_at: m.completedAt,
+            notes: m.notes,
+            resources: m.resources,
+            practice: m.practice,
+            done_when: m.doneWhen,
             ...(t.isOwner && evidence.has(m.id) ? { evidence: evidence.get(m.id) } : {}),
           })),
         })),
@@ -316,7 +344,7 @@ export const TOOLS: ToolDefs = {
 
   get_trail_as_list: {
     title: 'Get a trail as a list',
-    description: 'A trail in the app\'s plain-text list format, ready to be edited and sent back through update_trail (or create_trail).',
+    description: 'A trail in the app\'s plain-text list format, milestone notes, resources, practice and done when included, ready to be edited and sent back through update_trail (or create_trail).',
     write: false,
     async run(ctx, { trail_id }) {
       const t = await ctx.repo.getTrack(trail_id)
@@ -335,6 +363,10 @@ export const TOOLS: ToolDefs = {
             tag: m.tag,
             date: m.completedAt ? localIsoDate(new Date(m.completedAt)) : m.dueDate,
             done: m.completedAt !== null,
+            ...(m.notes ? { notes: m.notes } : {}),
+            ...(m.practice ? { practice: m.practice } : {}),
+            ...(m.doneWhen ? { doneWhen: m.doneWhen } : {}),
+            ...(m.resources.length ? { resources: m.resources } : {}),
           })),
         })),
       })
@@ -382,6 +414,8 @@ export const TOOLS: ToolDefs = {
   create_trail: {
     title: 'Create a trail',
     description: 'Creates one of my trails from the list format. Private unless the list or `visibility` says otherwise. '
+      + 'Each milestone can carry study content in the list: notes (what to learn and why), up to 10 resources (kind and free/paid/freemium), '
+      + '"practice:" (an exercise) and "done when:" (a check that it is learned); see the `list` field. '
       + 'Optional `share_text`: the text under the title in link previews.',
     write: true,
     async run(ctx, { list, visibility, share_text }) {
@@ -405,6 +439,7 @@ export const TOOLS: ToolDefs = {
             tag: m.tag,
             dueDate: m.done ? null : m.date,
             completedAt: m.done ? (m.date ? completionAt(m.date, now) : now.toISOString()) : null,
+            ...listContent(m),
           })),
         })),
       }
@@ -416,8 +451,9 @@ export const TOOLS: ToolDefs = {
 
   update_trail: {
     title: 'Update a trail',
-    description: 'Changes one of my trails: title, goal, share text (under the title in link previews), emoji, color, target date, visibility and/or the whole list of phases and milestones. '
-      + 'With a list, open milestones left out of it are removed (completed ones must stay, or nothing is saved).',
+    description: 'Changes one of my trails: title, goal, share text (under the title in link previews), emoji, color, target date, visibility and/or the whole list of phases and milestones, '
+      + 'milestone notes, resources, practice and done when included (start from get_trail_as_list). '
+      + 'With a list, open milestones left out of it are removed (completed ones must stay, or nothing is saved); content the list leaves out of a kept milestone stays as it is.',
     write: true,
     async run(ctx, args) {
       const t = await myTrail(ctx, args.trail_id)

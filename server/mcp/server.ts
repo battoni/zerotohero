@@ -72,6 +72,8 @@ export function toolContext(c: SupabaseConfig, info: TokenInfo): ToolContext {
 }
 
 export const INSTRUCTIONS = 'Zero to Hero keeps study trails: phases of milestones a person completes, with optional evidence. '
+  + 'Each milestone can carry study content: Markdown notes, up to 10 resource links (kind; free, paid or freemium), "how to practice" and "done when"; '
+  + 'they travel in the list format of create_trail, update_trail and get_trail_as_list. '
   + 'These tools act as the signed-in person. Read with list_my_trails / get_trail; edit a whole plan with get_trail_as_list then update_trail. '
   + 'Trails, completed milestones, the profile, friends and files cannot be deleted or changed from here; the person does that in the app. '
   + 'Reopening a milestone drops its evidence, and update_trail with a list removes open milestones left out of it.'
