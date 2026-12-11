@@ -37,10 +37,31 @@
           </svg>
           <UiConfetti :trigger="bursts[m.id] ?? 0" />
         </component>
-        <div class="flex flex-col gap-1 pt-1.5">
-          <b class="font-bold" :class="m.completedAt ? 'text-muted line-through decoration-mint decoration-2' : ''">{{ m.title }}</b>
-          <div v-if="m.tag" class="flex flex-wrap gap-1.5">
-            <UiChip :tone="toneFor(m.tag)">{{ m.tag }}</UiChip>
+        <div class="flex min-w-0 flex-col items-start gap-1 pt-1.5">
+          <button
+            type="button"
+            class="rounded-md text-left font-bold underline-offset-[3px] hover:underline focus-visible:underline"
+            :class="m.completedAt ? 'text-muted line-through decoration-mint decoration-2 hover:decoration-mint' : ''"
+            :aria-label="$t('milestone.open', { title: m.title })"
+            :data-testid="`milestone-open-${m.id}`"
+            @click="emit('open', m)"
+          >
+            {{ m.title }}
+          </button>
+          <div v-if="m.tag || hasContent(m)" class="flex flex-wrap items-center gap-1.5">
+            <UiChip v-if="m.tag" :tone="toneFor(m.tag)">{{ m.tag }}</UiChip>
+            <span v-if="hasContent(m)" class="flex items-center gap-1" :data-testid="`milestone-indicators-${m.id}`">
+              <span v-if="m.notes" class="indicator" :title="$t('milestone.hasNotes')" data-testid="indicator-notes">
+                <span aria-hidden="true">📝</span><span class="sr-only">{{ $t('milestone.hasNotes') }}</span>
+              </span>
+              <span v-if="m.resources.length" class="indicator" :title="$t('milestone.linkCount', { count: m.resources.length }, m.resources.length)" data-testid="indicator-resources">
+                <span aria-hidden="true">🔗</span><span class="num" aria-hidden="true">{{ m.resources.length }}</span>
+                <span class="sr-only">{{ $t('milestone.linkCount', { count: m.resources.length }, m.resources.length) }}</span>
+              </span>
+              <span v-if="m.practice || m.doneWhen" class="indicator" :title="$t('milestone.hasPractice')" data-testid="indicator-practice">
+                <span aria-hidden="true">🛠️</span><span class="sr-only">{{ $t('milestone.hasPractice') }}</span>
+              </span>
+            </span>
           </div>
         </div>
         <span class="num whitespace-nowrap pt-2 text-xs text-muted">
@@ -54,9 +75,10 @@
 
 <script setup lang="ts">
 import type { Milestone, Phase } from '~~/shared/types/domain'
+import { hasContent } from '~~/shared/utils/track-list'
 
 const props = defineProps<{ phases: Phase[], editable: boolean, bursts: Record<string, number> }>()
-const emit = defineEmits<{ toggle: [milestone: Milestone] }>()
+const emit = defineEmits<{ toggle: [milestone: Milestone], open: [milestone: Milestone] }>()
 const { locale } = useI18n()
 
 const all = computed(() => props.phases.flatMap(p => p.milestones))
@@ -64,3 +86,18 @@ const lastId = computed(() => all.value.at(-1)?.id)
 const currentId = computed(() => all.value.find(m => !m.completedAt)?.id)
 const doneIn = (p: Phase) => p.milestones.filter(m => m.completedAt).length
 </script>
+
+<style scoped>
+.indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  color: var(--muted);
+}
+</style>

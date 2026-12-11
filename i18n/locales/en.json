@@ -185,6 +185,36 @@
     "noFollowersPublic": "Nobody yet.",
     "toggleDone": "Done: {title}"
   },
+  "milestone": {
+    "open": "Open {title}",
+    "notes": "Notes",
+    "resources": "Resources",
+    "practice": "How to practice",
+    "doneWhen": "Done when",
+    "empty": "No study notes for this milestone yet.",
+    "emptyOwner": "No study notes yet. Add notes, links and how to practice in Edit.",
+    "edit": "Edit notes and links",
+    "newTab": "opens in a new tab",
+    "hasNotes": "Has notes",
+    "hasPractice": "Has how to practice or done when",
+    "linkCount": "{count} link | {count} links",
+    "kinds": {
+      "article": "Article",
+      "video": "Video",
+      "course": "Course",
+      "book": "Book",
+      "repo": "Repository",
+      "docs": "Docs",
+      "certification": "Certification",
+      "community": "Community",
+      "tool": "Tool"
+    },
+    "costs": {
+      "free": "Free",
+      "paid": "Paid",
+      "freemium": "Freemium"
+    }
+  },
   "complete": {
     "title": "Complete milestone",
     "evidence": "Evidence",
@@ -264,7 +294,10 @@
       "future_date": "Line {line}: {value} is after today, so today's date was used.",
       "too_long": "Line {line}: the text was shortened.",
       "too_many_phases": "Line {line}: only 20 phases fit; the rest was skipped.",
-      "too_many_milestones": "Line {line}: only 200 milestones fit; the rest was skipped."
+      "too_many_milestones": "Line {line}: only 200 milestones fit; the rest was skipped.",
+      "invalid_resource": "Line {line}: a link needs [type, cost] and an https address, like > [video, free] Title — https://…",
+      "invalid_url": "Line {line}: \"{value}\" is not an https address.",
+      "too_many_resources": "Line {line}: only 10 links fit per milestone; the rest was skipped."
     },
     "templatePick": "Pick a template",
     "templateEmpty": "No public templates match.",
@@ -298,7 +331,30 @@
     "startLabel": "How to start",
     "keep": "Keep it",
     "errorPhaseEmpty": "Each phase needs at least one milestone.",
-    "pasteHint": "One item per line. # names the trail, > adds the goal, ## starts a phase, - [x] marks a milestone as done. Add #tag and {'@'}YYYY-MM-DD after the title. An optional line like emoji: 🦀 {'|'} color: coral {'|'} visibility: public sets the look."
+    "pasteHint": "One item per line. # names the trail, > adds the goal, ## starts a phase, - [x] marks a milestone as done. Add #tag and {'@'}YYYY-MM-DD after the title. An optional line like emoji: 🦀 {'|'} color: coral {'|'} visibility: public sets the look. Under a milestone, indented lines are notes, > [video, free] Title — https://… adds a link, and practice: or done when: fill those two fields.",
+    "content": "Notes and links",
+    "contentToggle": "Notes, links and practice for {title}",
+    "notes": "Notes",
+    "notesPlaceholder": "What to learn and why it matters",
+    "notesHint": "Markdown supported: **bold**, *italic*, lists, `code` and links.",
+    "practice": "How to practice",
+    "practicePlaceholder": "An exercise or a small project",
+    "doneWhen": "Done when",
+    "doneWhenPlaceholder": "A check that shows you have learned it",
+    "resources": "Resources",
+    "resourceTitle": "Title",
+    "resourceUrl": "Link (https)",
+    "resourceKind": "Type",
+    "resourceCost": "Cost",
+    "addResource": "Add link",
+    "removeResource": "Remove link",
+    "counter": "{count}/{max}",
+    "errorNotes": "The notes of “{title}” are over {max} characters.",
+    "errorPractice": "“How to practice” of “{title}” is over {max} characters.",
+    "errorDoneWhen": "“Done when” of “{title}” is over {max} characters.",
+    "errorResources": "“{title}” can have at most {max} links.",
+    "errorResourceUrl": "A link of “{title}” is not a valid https address.",
+    "errorResourceTitle": "A link of “{title}” needs a title."
   },
   "explore": {
     "title": "Explore trails",

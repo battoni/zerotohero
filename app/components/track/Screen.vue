@@ -44,7 +44,7 @@
 
         <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <section class="rounded-card bg-surface p-5 shadow-soft">
-            <TrackTrail :phases="track.phases" :editable="track.isOwner" :bursts="bursts" @toggle="onToggle" />
+            <TrackTrail :phases="track.phases" :editable="track.isOwner" :bursts="bursts" @toggle="onToggle" @open="openDetail" />
           </section>
 
           <aside class="flex flex-col gap-3.5">
@@ -84,6 +84,15 @@
             </div>
           </aside>
         </div>
+
+        <TrackMilestoneDetail
+          :open="detailOpen"
+          :milestone="detailMilestone"
+          :editable="track.isOwner"
+          :edit-to="detailMilestone ? localePath(`/tracks/${track.id}/edit?open=${detailMilestone.id}`) : undefined"
+          @close="detailOpen = false"
+          @complete="completeFromDetail"
+        />
 
         <TrackCompleteSheet
           :open="sheetOpen"
@@ -267,6 +276,22 @@ async function applyToggle(m: Milestone) {
   // The write went through; a failed reload is not a failed toggle. Stay busy until it settles.
   await refresh()
   busy.value = false
+}
+
+const detailOpen = ref(false)
+const detailId = ref<string | null>(null)
+// Follows reloads (a completion refreshes the trail), so the panel shows the current state.
+const detailMilestone = computed(() => all.value.find(m => m.id === detailId.value) ?? null)
+
+function openDetail(m: Milestone) {
+  detailId.value = m.id
+  detailOpen.value = true
+}
+
+// From the panel to the completion sheet: one dialog at a time.
+function completeFromDetail(m: Milestone) {
+  detailOpen.value = false
+  nextTick(() => openSheet(m))
 }
 
 function openSheet(m: Milestone) {

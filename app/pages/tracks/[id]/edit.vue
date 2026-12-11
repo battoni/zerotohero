@@ -6,7 +6,7 @@
         <p class="font-semibold">{{ $t('track.notFound') }}</p>
         <UiBtn :to="localePath('/tracks')">{{ $t('track.back') }}</UiBtn>
       </div>
-      <TrackEditor v-else :key="id" :initial="initial" :draft-key="`edit:${id}`" :cancel-to="localePath(trailHref)" @save="update" />
+      <TrackEditor v-else :key="id" :initial="initial" :draft-key="`edit:${id}`" :cancel-to="localePath(trailHref)" :open-milestone-id="openMilestoneId" @save="update" />
     </UiState>
   </div>
 </template>
@@ -20,6 +20,8 @@ const repo = useRepo()
 const localePath = useLocalePath()
 const { t } = useI18n()
 const id = computed(() => String(route.params.id))
+// ?open=<milestone id>: that milestone's notes and links start expanded (from the milestone panel).
+const openMilestoneId = computed(() => (typeof route.query.open === 'string' ? route.query.open : undefined))
 useHead({ title: () => t('editor.editTitle') })
 // The trail's address (pretty when it is public), known once it loads.
 const trailHref = ref(`/tracks/${id.value}`)
@@ -39,7 +41,10 @@ const { data: initial, error, refresh } = useAsyncData(() => `edit-${id.value}`,
     phases: tr.phases.map(p => ({
       id: p.id,
       title: p.title,
-      milestones: p.milestones.map(m => ({ id: m.id, title: m.title, tag: m.tag, dueDate: m.dueDate, completedAt: m.completedAt })),
+      milestones: p.milestones.map(m => ({
+        id: m.id, title: m.title, tag: m.tag, dueDate: m.dueDate, completedAt: m.completedAt,
+        notes: m.notes, practice: m.practice, doneWhen: m.doneWhen, resources: m.resources,
+      })),
     })),
   }
 }, { server: false, watch: [id] })

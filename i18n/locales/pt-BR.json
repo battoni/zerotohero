@@ -185,6 +185,36 @@
     "noFollowersPublic": "Ninguém ainda.",
     "toggleDone": "Concluído: {title}"
   },
+  "milestone": {
+    "open": "Abrir {title}",
+    "notes": "Notas",
+    "resources": "Recursos",
+    "practice": "Como praticar",
+    "doneWhen": "Pronto quando",
+    "empty": "Este marco ainda não tem notas de estudo.",
+    "emptyOwner": "Ainda sem notas de estudo. Adicione notas, links e como praticar em Editar.",
+    "edit": "Editar notas e links",
+    "newTab": "abre em nova aba",
+    "hasNotes": "Tem notas",
+    "hasPractice": "Tem como praticar ou pronto quando",
+    "linkCount": "{count} link | {count} links",
+    "kinds": {
+      "article": "Artigo",
+      "video": "Vídeo",
+      "course": "Curso",
+      "book": "Livro",
+      "repo": "Repositório",
+      "docs": "Documentação",
+      "certification": "Certificação",
+      "community": "Comunidade",
+      "tool": "Ferramenta"
+    },
+    "costs": {
+      "free": "Grátis",
+      "paid": "Pago",
+      "freemium": "Freemium"
+    }
+  },
   "complete": {
     "title": "Concluir marco",
     "evidence": "Evidência",
@@ -264,7 +294,10 @@
       "future_date": "Linha {line}: {value} é depois de hoje; usamos a data de hoje.",
       "too_long": "Linha {line}: o texto foi encurtado.",
       "too_many_phases": "Linha {line}: cabem só 20 fases; o resto ficou de fora.",
-      "too_many_milestones": "Linha {line}: cabem só 200 marcos; o resto ficou de fora."
+      "too_many_milestones": "Linha {line}: cabem só 200 marcos; o resto ficou de fora.",
+      "invalid_resource": "Linha {line}: um link precisa de [tipo, custo] e de um endereço https, como > [video, free] Título — https://…",
+      "invalid_url": "Linha {line}: \"{value}\" não é um endereço https.",
+      "too_many_resources": "Linha {line}: cabem só 10 links por marco; o resto ficou de fora."
     },
     "templatePick": "Escolha um modelo",
     "templateEmpty": "Nenhum modelo público encontrado.",
@@ -298,7 +331,30 @@
     "startLabel": "Como começar",
     "keep": "Manter",
     "errorPhaseEmpty": "Cada fase precisa de pelo menos um marco.",
-    "pasteHint": "Um item por linha. # dá o nome da trilha, > adiciona o objetivo, ## abre uma fase e - [x] marca um marco como concluído. Depois do título, use #tag e {'@'}AAAA-MM-DD. Uma linha opcional como emoji: 🦀 {'|'} color: coral {'|'} visibility: public define a aparência."
+    "pasteHint": "Um item por linha. # dá o nome da trilha, > adiciona o objetivo, ## abre uma fase e - [x] marca um marco como concluído. Depois do título, use #tag e {'@'}AAAA-MM-DD. Uma linha opcional como emoji: 🦀 {'|'} color: coral {'|'} visibility: public define a aparência. Embaixo de um marco, linhas indentadas viram notas, > [video, free] Título — https://… adiciona um link, e praticar: ou pronto quando: preenchem esses dois campos.",
+    "content": "Notas e links",
+    "contentToggle": "Notas, links e prática de {title}",
+    "notes": "Notas",
+    "notesPlaceholder": "O que aprender e por que importa",
+    "notesHint": "Aceita Markdown: **negrito**, *itálico*, listas, `código` e links.",
+    "practice": "Como praticar",
+    "practicePlaceholder": "Um exercício ou um projeto pequeno",
+    "doneWhen": "Pronto quando",
+    "doneWhenPlaceholder": "Um teste que mostra que você aprendeu",
+    "resources": "Recursos",
+    "resourceTitle": "Título",
+    "resourceUrl": "Link (https)",
+    "resourceKind": "Tipo",
+    "resourceCost": "Custo",
+    "addResource": "Adicionar link",
+    "removeResource": "Remover link",
+    "counter": "{count}/{max}",
+    "errorNotes": "As notas de “{title}” passam de {max} caracteres.",
+    "errorPractice": "“Como praticar” de “{title}” passa de {max} caracteres.",
+    "errorDoneWhen": "“Pronto quando” de “{title}” passa de {max} caracteres.",
+    "errorResources": "“{title}” pode ter no máximo {max} links.",
+    "errorResourceUrl": "Um link de “{title}” não é um endereço https válido.",
+    "errorResourceTitle": "Um link de “{title}” precisa de título."
   },
   "explore": {
     "title": "Explorar trilhas",

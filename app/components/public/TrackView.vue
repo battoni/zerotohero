@@ -28,15 +28,26 @@
     </header>
 
     <section class="rounded-card bg-surface p-5 shadow-soft">
-      <TrackTrail :phases="track.phases" :editable="false" :bursts="{}" />
+      <TrackTrail :phases="track.phases" :editable="false" :bursts="{}" @open="openDetail" />
     </section>
+
+    <TrackMilestoneDetail :open="detailOpen" :milestone="detailMilestone" :editable="false" @close="detailOpen = false" />
   </div>
 </template>
 
 <script setup lang="ts">
-import type { PublicTrackData } from '~~/shared/types/domain'
+import type { Milestone, PublicTrackData } from '~~/shared/types/domain'
 import { percent } from '~~/shared/utils/progress'
 
-defineProps<{ track: PublicTrackData }>()
+const props = defineProps<{ track: PublicTrackData }>()
 const localePath = useLocalePath()
+
+const detailOpen = ref(false)
+const detailId = ref<string | null>(null)
+const detailMilestone = computed(() => props.track.phases.flatMap(p => p.milestones).find(m => m.id === detailId.value) ?? null)
+
+function openDetail(m: Milestone) {
+  detailId.value = m.id
+  detailOpen.value = true
+}
 </script>

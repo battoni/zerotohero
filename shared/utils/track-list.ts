@@ -75,6 +75,11 @@ export function asResources(value: unknown): Resource[] {
     .map(r => ({ title: r.title, url: r.url, kind: r.kind, cost: r.cost }))
 }
 
+/** The milestone has something to show in its detail panel. */
+export function hasContent(c: Partial<MilestoneContent>): boolean {
+  return !!(c.notes || c.practice || c.doneWhen || c.resources?.length)
+}
+
 export type ContentIssue = 'notes' | 'practice' | 'done_when' | 'too_many_resources' | 'resource_title' | 'resource_url'
 
 /** What the database would refuse in a milestone's content (lengths count characters, as char_length does). */
