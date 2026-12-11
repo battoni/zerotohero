@@ -383,7 +383,7 @@ describe('milestone content (docs/spec-ai-trails.md, feature 1)', () => {
 
   it('get_trail_as_list writes the content in the list format', async () => {
     const r: string = json(await runTool('get_trail_as_list', ctx, { trail_id: T1 }))
-    expect(r).toContain('- [x] Linux @2026-12-08\n  Learn the **shell**.\n\n  Then permissions.\n  > [video, free] Intro — https://www.youtube.com/watch?v=abc\n  practice: Write a backup script.\n  done when: The script runs from cron.\n- [ ] Networking #net @2027-01-10')
+    expect(r).toContain(`- [x] Linux @${localIsoDate(new Date('2026-12-08T10:00:00Z'))}\n  Learn the **shell**.\n\n  Then permissions.\n  > [video, free] Intro — https://www.youtube.com/watch?v=abc\n  practice: Write a backup script.\n  done when: The script runs from cron.\n- [ ] Networking #net @2027-01-10`)
   })
 
   it('create_trail sends the content from the list to create_track', async () => {
