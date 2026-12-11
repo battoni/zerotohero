@@ -13,7 +13,7 @@
   },
   "landing": {
     "title": "Do zero ao herói, um marco de cada vez",
-    "lede": "Transforme o que você está aprendendo numa trilha de marcos que dá para terminar de verdade. Cole um plano ou peça para a sua IA montar, risque cada etapa com prova e leve os amigos junto.",
+    "lede": "Transforme o que você está aprendendo em trilhas de marcos que dá para terminar de verdade, e junte as trilhas em cursos. Deixe a sua IA montar o plano, risque cada etapa com prova e leve os amigos junto.",
     "cta": "Começar minha trilha",
     "ctaSignedIn": "Abrir minhas trilhas",
     "demo": "Ver a demo",
@@ -39,13 +39,17 @@
       "tagProject": "projeto",
       "handle": "voce",
       "slug": "rust-para-devs-backend",
-      "shareText": "8 semanas do borrow checker a uma API em produção.",
-      "message": "Meu plano para este trimestre. Quem topa?",
-      "reply": "Tô dentro. Vou copiar como modelo!"
+      "message": "Meu plano para este trimestre. Quem topa?"
+    },
+    "people": {
+      "ana": "Ana",
+      "rafa": "Rafa",
+      "lu": "Lu",
+      "you": "Você"
     },
     "trail": {
       "title": "Metas grandes, quebradas em passos que dá para concluir",
-      "body": "Divida a trilha em fases e marcos, coloque tags e uma data alvo. O Zero to Hero acompanha o seu ritmo e mostra quando você chega de verdade."
+      "body": "Divida a trilha em fases e marcos, coloque tags e uma data alvo. Cada marco pode levar anotações, links, como praticar e o que conta como feito. O Zero to Hero acompanha o seu ritmo e mostra quando você chega de verdade."
     },
     "paste": {
       "title": "Cole uma lista. Ganhe uma trilha.",
@@ -57,48 +61,73 @@
       "sampleUrl": "github.com/voce/tokio-chat",
       "minutes": "Tempo gasto (min)"
     },
+    "courses": {
+      "title": "Junte suas trilhas num curso",
+      "body": "Um curso põe suas trilhas em ordem, com um progresso só para todas, e sempre sabe qual é o seu próximo marco. Deixe público e os outros podem seguir, usar como modelo (uma cópia privada do curso e de cada trilha dele que eles conseguem ver) ou pedir para colaborar.",
+      "sample": "Virar dev backend",
+      "trail2": "Postgres a fundo",
+      "trail3": "Fundamentos de system design",
+      "kind": "Curso · {count} trilha | Curso · {count} trilhas",
+      "trailN": "Trilha {n}",
+      "next": "Próximo: {milestone}",
+      "othersCan": "Os outros podem"
+    },
     "ai": {
-      "title": "Sua IA nas suas trilhas",
-      "body": "Conecte o Claude, o ChatGPT ou qualquer cliente MCP por OAuth. Ela lê suas trilhas, monta novas, atualiza, risca marcos e revisa o seu plano. Apagar, nunca: essa regra mora no banco de dados, não num prompt.",
-      "ask1": "Monta uma trilha de 8 semanas para eu aprender Rust para backend.",
+      "title": "Sua IA nas suas trilhas e cursos",
+      "body": "Descreva o que você quer aprender, ou dite, junte a pesquisa que já fez e anexe arquivos. Mande tudo para o Claude ou o ChatGPT num clique e cole de volta a lista que ele responder. Ou conecte a sua IA pelo MCP e ela monta a trilha, ou o curso inteiro, sozinha, e depois lê, atualiza e risca marcos com você. Apagar, nunca: essa regra mora no banco de dados, não num prompt.",
+      "goal": "Rust para backend, em 8 semanas",
+      "research": "Comparei o Rust Book, o Zero To Production e um curso de Tokio. Umas 6 horas por semana.",
+      "file1": "roteiro-rust.pdf",
+      "file2": "anotacoes.md",
+      "pathPaste": "Sem conexão? A IA responde com uma lista para você colar.",
+      "pathMcp": "Conectada pelo MCP? Ela monta para você.",
+      "ask1": "Monta minha trilha de Rust com a pesquisa que eu salvei.",
+      "resBuild": "Objetivo, pesquisa e 2 arquivos lidos.",
       "res1": "Criei “Rust para devs backend”: 3 fases, 12 marcos.",
+      "askCourse": "Agora põe num curso com as minhas trilhas de Postgres e de system design.",
+      "resCourse": "Criei o curso “{course}”: 3 trilhas, em ordem.",
       "ask2": "Terminei o capítulo de Tokio. Marca como feito com o link do repositório.",
       "res2": "Feito: “Async com Tokio”. Faltam 4.",
-      "ask3": "Estou no ritmo para março?",
-      "res3": "Com uns 2 por semana você termina por volta de {date}, antes da data alvo.",
       "canTitle": "O que a sua IA pode fazer",
       "can": {
-        "read": "Ler suas trilhas e o progresso",
-        "create": "Criar trilhas a partir de um plano",
-        "update": "Atualizar títulos, datas e marcos",
+        "read": "Ler suas trilhas, cursos e a pesquisa salva",
+        "create": "Criar trilhas e cursos",
+        "update": "Atualizar trilhas, cursos e marcos",
         "complete": "Concluir marcos com nota ou link",
         "review": "Revisar uma trilha e dar opinião"
       },
       "cannot": "Apagar qualquer coisa",
       "cannotNote": "Bloqueado no banco de dados"
     },
-    "social": {
+    "together": {
       "title": "Não comece do zero. Não vá sozinho.",
-      "body": "Explore trilhas públicas, copie uma como modelo e deixe do seu jeito. Siga os amigos, mande um aplauso ou chame para a sua trilha: eles sugerem marcos, você decide o que entra, e cada um acompanha o próprio progresso.",
-      "exploreTitle": "AWS Developer em 8 semanas",
-      "exploreOwner": "Rafa",
-      "friendA": "Ana",
-      "friendATrack": "Inglês técnico",
-      "friendAMilestone": "Unidade 4: reuniões",
-      "friendB": "Luiza",
-      "friendBTrack": "Vue 3 do zero ao sênior"
+      "body": "Explore trilhas e cursos públicos, ou abra o que um amigo mandou, e escolha como entrar: acompanhar, usar como modelo ou pedir para colaborar. Quem colabora divide a mesma trilha, cada um com o próprio progresso, lado a lado. Dá para sugerir marcos e mudanças, quem criou decide o que entra, e todo mundo aplaude todo mundo.",
+      "follow": "O progresso dela no seu feed",
+      "template": "Sua própria cópia, no seu ritmo",
+      "collaborate": "A trilha dela, o seu progresso",
+      "suggested": "{name} sugeriu um marco",
+      "suggestion": "Testes de integração com cargo test"
     },
-    "share": {
-      "title": "Um link que dá vontade de mandar",
-      "body": "Seu perfil fica em /u/seu-handle e cada trilha pública ganha um endereço limpo. Cole no WhatsApp ou no Slack e ele vira um cartão de verdade, com um texto que você mesmo escreve."
+    "notify": {
+      "title": "Fique por dentro. Passe adiante.",
+      "body": "O sininho conta o que há de novo: pedidos de amizade, aplausos, pedidos e sugestões de quem colabora, e um empurrãozinho quando um marco passa da data ou uma trilha fica parada. Compartilhe qualquer trilha ou curso com um link limpo, que vira uma prévia caprichada, ou mande direto para os amigos com um recado. Teve uma ideia ou achou um bug? O quadro está ali: vote, comente e anexe capturas de tela.",
+      "idea1": "Um timer de foco em cada marco",
+      "idea2": "Exportar uma trilha em Markdown",
+      "bug": "A faixa da semana pula o domingo",
+      "bugPrivate": "Só você e a equipe veem"
     },
     "showcase": {
-      "title": "Trilhas que já estão sendo percorridas",
-      "body": "Trilhas públicas de verdade no Zero to Hero. Abra uma ou copie como ponto de partida."
+      "title": "Trilhas e cursos que já estão sendo percorridos",
+      "body": "Trilhas e cursos públicos de verdade no Zero to Hero. Abra um, ou use como ponto de partida.",
+      "course": "Curso · {count} trilha | Curso · {count} trilhas"
     },
     "extras": {
       "title": "Os detalhes, bem feitos",
+      "milestones": "Notas, links e prática em cada marco",
+      "dictation": "Dite em vez de digitar",
       "week": "Sua semana num relance",
+      "links": "Links limpos com prévia caprichada",
+      "profile": "Um perfil público em /u/voce",
       "themes": "Tema claro e escuro",
       "languages": "Português e inglês",
       "free": "Grátis",

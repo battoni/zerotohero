@@ -36,21 +36,25 @@
       <LandingEvidenceViz />
     </LandingSection>
 
+    <LandingSection testid="landing-courses" :title="$t('landing.courses.title')" :body="$t('landing.courses.body')">
+      <LandingCoursesViz />
+    </LandingSection>
+
     <LandingSection testid="landing-ai" layout="night" :title="$t('landing.ai.title')" :body="$t('landing.ai.body')">
       <LandingAiViz />
     </LandingSection>
 
-    <LandingSection testid="landing-social" layout="stack" :title="$t('landing.social.title')" :body="$t('landing.social.body')">
-      <LandingSocialViz />
+    <LandingSection testid="landing-together" layout="flip" :title="$t('landing.together.title')" :body="$t('landing.together.body')">
+      <LandingTogetherViz />
     </LandingSection>
 
-    <LandingSection testid="landing-share" :title="$t('landing.share.title')" :body="$t('landing.share.body')">
-      <LandingShareViz />
+    <LandingSection testid="landing-notify" layout="stack" :title="$t('landing.notify.title')" :body="$t('landing.notify.body')">
+      <LandingNotifyViz />
     </LandingSection>
 
     <LandingSection v-if="showcase.length" testid="landing-showcase" layout="stack" :title="$t('landing.showcase.title')" :body="$t('landing.showcase.body')">
       <div class="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-3 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
-        <LandingShowcaseCard v-for="tr in showcase" :key="tr.id" :trail="tr" />
+        <LandingShowcaseCard v-for="it in showcase" :key="`${it.kind}-${it.id}`" :item="it" />
       </div>
     </LandingSection>
 
@@ -96,8 +100,8 @@
 </template>
 
 <script setup lang="ts">
-import type { PublicShowcaseTrail } from '~~/shared/types/domain'
-import { showcaseFromSummaries } from '~~/shared/utils/showcase'
+import type { PublicShowcaseItem } from '~~/shared/types/domain'
+import { mixShowcase, showcaseFromSummaries } from '~~/shared/utils/showcase'
 
 const { mode, loggedIn, enterDemo } = useSession()
 const localePath = useLocalePath()
@@ -109,23 +113,31 @@ async function demo() {
 
 const facts = ['free', 'signIn', 'languages'] as const
 
-// Real public trails (docs/spec-landing.md): the anonymous read on the server, or the
-// demo seed in demo mode. Any failure → no strip.
-const { data: showcase } = await useAsyncData<PublicShowcaseTrail[]>('landing-showcase', async () => {
+// Real public trails and courses (docs/spec-landing.md): the anonymous read on the server,
+// or the demo seed in demo mode. Any failure → no strip.
+const { data: showcase } = await useAsyncData<PublicShowcaseItem[]>('landing-showcase', async () => {
   if (mode === 'demo') {
     const repo = useDemoRepo()
     const me = await repo.me().catch(() => null)
-    return showcaseFromSummaries(await repo.explore({ filter: 'popular' }), me?.id ?? null)
+    const [trails, courses] = await Promise.all([
+      repo.explore({ filter: 'popular' }).then(list => showcaseFromSummaries(list, me?.id ?? null)).catch(() => []),
+      repo.showcaseCourses().catch(() => []),
+    ])
+    return mixShowcase(trails, courses)
   }
-  return await $fetch<PublicShowcaseTrail[]>('/api/public/showcase').catch(() => [])
+  return await $fetch<PublicShowcaseItem[]>('/api/public/showcase').catch(() => [])
 }, { default: () => [] })
 
 const extras = [
+  { key: 'landing.extras.milestones', tone: 'bg-violet-soft text-violet', icon: 'M7 4h10a2 2 0 0 1 2 2v14l-7-4-7 4V6a2 2 0 0 1 2-2zM9 9h6M9 12.5h4' },
+  { key: 'landing.extras.dictation', tone: 'bg-coral-soft text-coral', icon: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21' },
   { key: 'landing.extras.week', tone: 'bg-mint-soft text-mint', icon: 'M4 19V11M9.3 19V7M14.6 19v-5M20 19V4' },
+  { key: 'landing.extras.links', tone: 'bg-sky-soft text-sky', icon: 'M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1' },
+  { key: 'landing.extras.profile', tone: 'bg-sun-soft text-sun', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5' },
   { key: 'landing.extras.themes', tone: 'bg-violet-soft text-violet', icon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z' },
   { key: 'landing.extras.languages', tone: 'bg-sky-soft text-sky', icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3.5 9h17M3.5 15h17M12 3c2.3 2.4 3.4 5.4 3.4 9s-1.1 6.6-3.4 9c-2.3-2.4-3.4-5.4-3.4-9S9.7 5.4 12 3z' },
   { key: 'landing.extras.free', tone: 'bg-coral-soft text-coral', icon: 'M4 11h16v9H4zM2.5 7.5h19V11h-19zM12 7.5V20M12 7.5S10.5 3 8 3.6C5.8 4.2 7 7.5 12 7.5zM12 7.5s1.5-4.5 4-3.9c2.2.6 1 3.9-4 3.9z' },
-  { key: 'landing.extras.signIn', tone: 'bg-sun-soft text-sun', icon: 'M14.5 10a4 4 0 1 0-3.9 4.9L9 16.5V19H6.5v2.5H3v-3.4l6.6-6.6A4 4 0 0 0 14.5 10zM16 7.5h.01' },
+  { key: 'landing.extras.signIn', tone: 'bg-mint-soft text-mint', icon: 'M14.5 10a4 4 0 1 0-3.9 4.9L9 16.5V19H6.5v2.5H3v-3.4l6.6-6.6A4 4 0 0 0 14.5 10zM16 7.5h.01' },
 ] as const
 </script>
 

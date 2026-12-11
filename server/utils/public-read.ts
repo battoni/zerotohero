@@ -3,9 +3,9 @@
 // Never the secret key. Demo mode has no data on the server, so it always answers null.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~~/shared/types/database'
-import type { Phase, PublicCourseData, PublicProfileData, PublicShowcaseTrail, PublicTrackData } from '~~/shared/types/domain'
+import type { Phase, PublicCourseData, PublicProfileData, PublicShowcaseCourse, PublicShowcaseItem, PublicShowcaseTrail, PublicTrackData } from '~~/shared/types/domain'
 import { courseProgress, shapeProfileCourses } from '~~/shared/utils/course'
-import { SHOWCASE_LIMIT, shapeShowcase } from '~~/shared/utils/showcase'
+import { SHOWCASE_LIMIT, mixShowcase, shapeShowcase, shapeShowcaseCourses } from '~~/shared/utils/showcase'
 import { asResources } from '~~/shared/utils/track-list'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -136,12 +136,21 @@ export async function readPublicProfile(handle: string): Promise<PublicProfileDa
 }
 
 /**
- * Public trails for the landing page's showcase (docs/spec-landing.md): most copied,
- * then most recently updated, with at least one milestone. Empty on any error.
+ * Public trails and courses for the landing page's showcase (docs/spec-landing.md), mixed
+ * by mixShowcase. Either half failing leaves it out; both failing is an empty strip.
  */
-export async function readPublicShowcase(): Promise<PublicShowcaseTrail[]> {
+export async function readPublicShowcase(): Promise<PublicShowcaseItem[]> {
   const db = anonClient()
   if (!db) return []
+  const [trails, courses] = await Promise.all([
+    readShowcaseTrails(db).catch(() => []),
+    readShowcaseCourses(db).catch(() => []),
+  ])
+  return mixShowcase(trails, courses)
+}
+
+/** Most copied, then most recently updated, with at least one milestone. */
+async function readShowcaseTrails(db: SupabaseClient<Database>): Promise<PublicShowcaseTrail[]> {
   // A few extra rows: trails with no milestones are dropped after the progress read.
   const { data: tracks, error } = await db.from('tracks').select('id, owner_id, slug, title, emoji, color, copies_count')
     .eq('visibility', 'public').is('archived_at', null)
@@ -154,6 +163,29 @@ export async function readPublicShowcase(): Promise<PublicShowcaseTrail[]> {
   ])
   if (!logged('showcase owners', profiles.error, profiles.data) || !logged('showcase progress', progress.error, progress.data)) return []
   return shapeShowcase(tracks!, profiles.data!, progress.data!)
+}
+
+/**
+ * Most recently updated public courses. course_trails() answers the anonymous caller with
+ * only the public, non-archived trails of each (K2, K19), so a private trail is neither
+ * counted nor named; only counts and progress are read from them.
+ */
+async function readShowcaseCourses(db: SupabaseClient<Database>): Promise<PublicShowcaseCourse[]> {
+  const { data: courses, error } = await db.from('courses').select('id, owner_id, slug, title, emoji, color')
+    .eq('visibility', 'public').order('updated_at', { ascending: false })
+    .limit(SHOWCASE_LIMIT * 2)
+  if (!logged('showcase courses', error, courses) || !courses!.length) return []
+  const [profiles, links] = await Promise.all([
+    db.from('profiles').select('id, handle, display_name, avatar_url').in('id', [...new Set(courses!.map(c => c.owner_id))]),
+    db.rpc('course_trails', { p_courses: courses!.map(c => c.id) }),
+  ])
+  if (!logged('showcase course owners', profiles.error, profiles.data) || !logged('showcase course trails', links.error, links.data)) return []
+  const ids = [...new Set(links.data!.map(l => l.track_id))]
+  const { data: progress, error: pError } = ids.length
+    ? await db.from('track_progress').select('track_id, total, done').in('track_id', ids)
+    : { data: [], error: null }
+  if (!logged('showcase course progress', pError, progress)) return []
+  return shapeShowcaseCourses(courses!, links.data!, profiles.data!, progress!)
 }
 
 /**

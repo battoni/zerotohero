@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { go } from './helpers'
 
 // docs/spec-landing.md: every section, the CTAs, the demo button, reduced motion.
-const SECTIONS = ['landing-hero', 'landing-trail', 'landing-paste', 'landing-evidence', 'landing-ai', 'landing-social', 'landing-share', 'landing-showcase', 'landing-extras', 'landing-final']
+const SECTIONS = ['landing-hero', 'landing-trail', 'landing-paste', 'landing-evidence', 'landing-courses', 'landing-ai', 'landing-together', 'landing-notify', 'landing-showcase', 'landing-extras', 'landing-final']
 
 for (const path of ['/', '/pt-BR']) {
   test(`landing renders every section (${path})`, async ({ page }) => {
@@ -13,8 +13,17 @@ for (const path of ['/', '/pt-BR']) {
       await expect(section).toBeVisible()
     }
     await expect(page.locator('h1')).toHaveCount(1)
-    // The strip shows real public trails (the demo seed), each linking to its pretty address.
-    await expect(page.locator('[data-testid^="landing-showcase-link-"]').first()).toHaveAttribute('href', /\/u\/[a-z0-9_]+\/[a-z0-9-]+$/)
+    // One h2 per section.
+    expect(await page.locator('main h2').count()).toBe(SECTIONS.length - 1)
+    // The strip mixes real public trails and courses (the demo seed), each linking to its pretty address.
+    const showcase = page.getByTestId('landing-showcase')
+    await expect(showcase.locator('[data-kind="trail"] [data-testid^="landing-showcase-link-"]').first()).toHaveAttribute('href', /\/u\/[a-z0-9_]+\/[a-z0-9-]+$/)
+    const course = showcase.locator('[data-kind="course"]')
+    await expect(course).toHaveCount(1)
+    await expect(page.getByTestId('landing-showcase-link-c-luiza.frontend-the-long-game')).toHaveAttribute('href', /\/u\/luiza\/c\/frontend-the-long-game$/)
+    await expect(page.getByTestId('landing-showcase-course-c-luiza.frontend-the-long-game')).toBeVisible()
+    // The demo user's own course and trails are not on the strip.
+    await expect(page.getByTestId('landing-showcase-c-alex.become-a-developer')).toHaveCount(0)
     // No horizontal scroll at the default width.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
@@ -58,8 +67,17 @@ test.describe('reduced motion', () => {
     await expect(hero.locator('.lp-h-toast')).toHaveCSS('opacity', '1')
     await expect(hero.locator('.lp-t2-fill')).toHaveCSS('transform', 'none')
     await expect(page.getByTestId('landing-evidence').locator('.lp-ev-win')).toHaveCSS('opacity', '1')
-    await expect(page.getByTestId('landing-share').locator('.lp-sh-card')).toHaveCSS('opacity', '1')
+    await expect(page.getByTestId('landing-notify').locator('.lp-nt-new')).toHaveCSS('opacity', '1')
+    await expect(page.getByTestId('landing-together').locator('.lp-tg-together')).toHaveCSS('opacity', '1')
+    await expect(page.getByTestId('landing-ai').locator('.lp-term-line').last()).toHaveCSS('opacity', '1')
     const offset = await page.locator('.lp-tr-ring').evaluate(el => getComputedStyle(el).strokeDashoffset)
     expect(Number.parseFloat(offset)).toBeCloseTo(33, 0)
+    // The course ring full to 37% (11 of 30), and the counters on their last value.
+    const course = await page.locator('.lp-co-ring').evaluate(el => getComputedStyle(el).strokeDashoffset)
+    expect(Number.parseFloat(course)).toBeCloseTo(63, 0)
+    for (const cls of ['.lp-nt-count', '.lp-nt-copied', '.lp-nt-votes']) {
+      const y = await page.locator(cls).evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m42)
+      expect(y).toBeLessThan(0)
+    }
   })
 })

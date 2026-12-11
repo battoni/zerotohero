@@ -12,7 +12,7 @@ import { SHARE_LIMITS } from '~~/shared/utils/share'
 import { IDEA_LIMITS, IDEA_PAGE, compareIdeas, ideaFileIssue, ideaFileType, ideaInputIssue, isIdeaArea, matchesSearch, matchesStatus, sortIdeas } from '~~/shared/utils/ideas'
 import type {
   AiBuild, AppNotification, IdeaArea, IdeaAttachment, IdeaComment, IdeaDetail, IdeaStatus, IdeaSummary, IdeaType, CollabMember, NotificationKind, ShareKind, CollabStatus, CourseDetail, JoinChoice, JoinRequest, CourseInput, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
-  ProfileDetail, Suggestion, SuggestionKind, SuggestionPayload, SuggestionStatus, Track, TrackDetail, TrackInput, TrackSummary,
+  ProfileDetail, PublicShowcaseCourse, Suggestion, SuggestionKind, SuggestionPayload, SuggestionStatus, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 import { NOTHING_TO_JOIN, RepoError, type DataRepository } from './types'
 
@@ -468,7 +468,8 @@ function seedNotifications(state: DemoState, now: Date) {
 
 /**
  * One public course for Alex (docs/spec-courses.md, K15): his friends-only Python trail, then
- * his public portfolio. A visitor sees the course with the portfolio only (K2).
+ * his public portfolio. A visitor sees the course with the portfolio only (K2). And one for Lu,
+ * so the landing page's showcase has someone else's course to show.
  */
 function seedCourses(state: DemoState, now: Date) {
   const trackIds = ['t-alex.python-foundations', 't-alex.first-portfolio'].filter(id => state.tracks.some(t => t.id === id))
@@ -479,6 +480,15 @@ function seedCourses(state: DemoState, now: Date) {
     id: 'c-alex.become-a-developer', ownerId: DEMO_ME, title, goal: 'From my first Python script to a portfolio I can show in interviews.',
     emoji: '🧭', color: 'sky', visibility: 'public', slug: courseSlugBase(title), createdAt: at, updatedAt: at, trackIds,
   })
+  // Lu's public course, for the landing page's showcase in demo mode (docs/spec-landing.md).
+  if (state.tracks.some(t => t.id === 't-luiza.vue-zero-to-senior')) {
+    const luTitle = 'Frontend, the long game'
+    const luAt = new Date(now.getTime() - 9 * DAY).toISOString()
+    state.courses.push({
+      id: 'c-luiza.frontend-the-long-game', ownerId: 'u-luiza', title: luTitle, goal: 'From Vue components to owning the architecture of a real app.',
+      emoji: '🧱', color: 'violet', visibility: 'public', slug: courseSlugBase(luTitle), createdAt: luAt, updatedAt: luAt, trackIds: ['t-luiza.vue-zero-to-senior'],
+    })
+  }
 }
 
 /**
@@ -611,7 +621,15 @@ export function localStorageDemo(key = `zth_demo_v${DEMO_STATE_VERSION}`): DemoS
   }
 }
 
-export function createDemoRepository(opts: { files: Record<string, string>, now?: () => Date, storage?: DemoStorage }): DataRepository & { reset(): void, switchUser(id: string): void } {
+/** The demo repository: the contract plus what only the demo has. */
+export type DemoRepository = DataRepository & {
+  reset(): void
+  switchUser(id: string): void
+  /** The landing page's showcase (docs/spec-landing.md): others' public courses, counted as a visitor sees them. */
+  showcaseCourses(): Promise<PublicShowcaseCourse[]>
+}
+
+export function createDemoRepository(opts: { files: Record<string, string>, now?: () => Date, storage?: DemoStorage }): DemoRepository {
   const now = opts.now ?? (() => new Date())
   let state: DemoState = opts.storage?.load() ?? buildDemoState(opts.files, now())
   const persist = () => opts.storage?.save(state)
@@ -1045,7 +1063,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     return { ...clone(b), trackPath: t ? pathOfTrack(t) : null, files: [] }
   }
 
-  const repo: DataRepository & { reset(): void, switchUser(id: string): void } = {
+  const repo: DemoRepository = {
     mode: 'demo',
 
     reset() {
@@ -1058,6 +1076,20 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (!state.profiles.some(p => p.id === id)) throw new RepoError('not_found')
       state.meId = id
       persist()
+    },
+
+    async showcaseCourses() {
+      // As the anonymous read: public courses, and in them only public, non-archived trails (K2).
+      return state.courses.filter(c => c.visibility === 'public' && c.ownerId !== state.meId)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .flatMap((c): PublicShowcaseCourse[] => {
+          const trails = c.trackIds.map(trackById).filter((t): t is StoredTrack => !!t && t.visibility === 'public' && !t.archived).map(summary)
+          const { done, total } = courseProgress(trails)
+          const o = profileOf(c.ownerId)
+          return total > 0
+            ? [{ kind: 'course', id: c.id, slug: c.slug, title: c.title, emoji: c.emoji, color: c.color, trailCount: trails.length, done, total, owner: { handle: o.handle, displayName: o.displayName, avatarUrl: o.avatarUrl } }]
+            : []
+        })
     },
 
     async me() {

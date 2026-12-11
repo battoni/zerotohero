@@ -13,7 +13,7 @@
   },
   "landing": {
     "title": "From zero to hero, one milestone at a time",
-    "lede": "Turn whatever you're learning into a trail of milestones you can actually finish. Paste a plan or let your AI draft it, tick each step off with proof, and bring your friends along.",
+    "lede": "Turn whatever you're learning into trails of milestones you can actually finish, then line them up into courses. Let your AI draft the plan, tick each step off with proof, and bring your friends along.",
     "cta": "Start your trail",
     "ctaSignedIn": "Open my trails",
     "demo": "Try the demo",
@@ -39,13 +39,17 @@
       "tagProject": "project",
       "handle": "you",
       "slug": "rust-for-backend-devs",
-      "shareText": "8 weeks from the borrow checker to a production API.",
-      "message": "My plan for this quarter. Who's in?",
-      "reply": "I'm in. Copying it as my template!"
+      "message": "My plan for this quarter. Who's in?"
+    },
+    "people": {
+      "ana": "Ana",
+      "rafa": "Rafa",
+      "lu": "Lu",
+      "you": "You"
     },
     "trail": {
       "title": "Big goals, broken into steps you can finish",
-      "body": "Split a trail into phases and milestones, tag them and set a target date. Zero to Hero keeps track of your pace and tells you when you'll actually get there."
+      "body": "Split a trail into phases and milestones, tag them and set a target date. Each milestone can carry notes, links, how to practice and what counts as done. Zero to Hero keeps track of your pace and tells you when you'll actually get there."
     },
     "paste": {
       "title": "Paste a list. Get a trail.",
@@ -57,48 +61,73 @@
       "sampleUrl": "github.com/you/tokio-chat",
       "minutes": "Time spent (min)"
     },
+    "courses": {
+      "title": "Stack your trails into a course",
+      "body": "A course puts your trails in order with one combined progress, and always knows your next milestone. Make it public and others can follow it, use it as a template (a private copy of the course and of every trail in it they can see) or ask to collaborate.",
+      "sample": "Become a backend engineer",
+      "trail2": "Postgres in depth",
+      "trail3": "System design basics",
+      "kind": "Course · {count} trail | Course · {count} trails",
+      "trailN": "Trail {n}",
+      "next": "Next: {milestone}",
+      "othersCan": "Others can"
+    },
     "ai": {
-      "title": "Your AI, on your trails",
-      "body": "Connect Claude, ChatGPT or any MCP client through OAuth. It reads your trails, drafts new ones, updates them, ticks milestones and reviews your plan. It can never delete a thing: that rule lives in the database, not in a prompt.",
-      "ask1": "Build me an 8-week trail to learn Rust for backend work.",
+      "title": "Your AI, on your trails and courses",
+      "body": "Describe what you want to learn, or dictate it, add the research you already did and attach files. Send it all to Claude or ChatGPT in one click and paste back the list it answers with. Or connect your AI through MCP and it builds the trail, or the whole course, by itself, then reads, updates and ticks milestones with you. It can never delete a thing: that rule lives in the database, not in a prompt.",
+      "goal": "Rust for backend work, in 8 weeks",
+      "research": "Compared the Rust Book, Zero To Production and a Tokio course. About 6 hours a week.",
+      "file1": "rust-roadmap.pdf",
+      "file2": "notes.md",
+      "pathPaste": "No connection? The AI answers with a list you paste in.",
+      "pathMcp": "Connected through MCP? It builds it for you.",
+      "ask1": "Build my Rust trail from the research I saved.",
+      "resBuild": "Goal, research and 2 files read.",
       "res1": "Created “Rust for backend devs”: 3 phases, 12 milestones.",
+      "askCourse": "Now put it in a course with my Postgres and system design trails.",
+      "resCourse": "Created the course “{course}”: 3 trails, in order.",
       "ask2": "Finished the Tokio chapter. Mark it done with my repo link.",
       "res2": "Done: “Async with Tokio”. 4 to go.",
-      "ask3": "Am I on track for March?",
-      "res3": "At about 2 a week you finish around {date}, ahead of your target.",
       "canTitle": "What your AI can do",
       "can": {
-        "read": "Read your trails and progress",
-        "create": "Create trails from a plan",
-        "update": "Update titles, dates and milestones",
+        "read": "Read your trails, courses and saved research",
+        "create": "Create trails and courses",
+        "update": "Update trails, courses and milestones",
         "complete": "Complete milestones with a note or link",
         "review": "Review a trail and say what it thinks"
       },
       "cannot": "Delete anything",
       "cannotNote": "Blocked in the database"
     },
-    "social": {
+    "together": {
       "title": "Don't start from zero. Don't go alone.",
-      "body": "Explore public trails, copy one as your template and make it yours. Follow friends, cheer them on, or invite them into your trail: they suggest milestones, you decide what goes in, and each of you tracks your own progress.",
-      "exploreTitle": "AWS Developer in 8 weeks",
-      "exploreOwner": "Rafa",
-      "friendA": "Ana",
-      "friendATrack": "Technical English",
-      "friendAMilestone": "Unit 4: meetings",
-      "friendB": "Luiza",
-      "friendBTrack": "Vue 3 from zero to senior"
+      "body": "Explore public trails and courses, or open the one a friend sent you, and pick how to join: follow along, use it as your template, or ask to collaborate. Collaborators share one trail, each with their own progress, side by side. They suggest milestones and changes, the owner decides what goes in, and everyone cheers everyone on.",
+      "follow": "Her progress in your feed",
+      "template": "Your own copy, at your pace",
+      "collaborate": "Her trail, your own progress",
+      "suggested": "{name} suggested a milestone",
+      "suggestion": "Integration tests with cargo test"
     },
-    "share": {
-      "title": "A link worth sharing",
-      "body": "Your profile lives at /u/your-handle and every public trail gets a clean address. Drop it in WhatsApp or Slack and it unfolds into a real card, with a share text you write yourself."
+    "notify": {
+      "title": "Stay in the loop. Pass it on.",
+      "body": "The bell tells you what's new: friend requests, cheers, requests and suggestions from collaborators, plus a nudge when a milestone is overdue or a trail goes quiet. Share any trail or course with a clean link that unfolds into a rich preview, or send it straight to friends with a note. Got an idea, or found a bug? The board is right there: vote, comment and attach screenshots.",
+      "idea1": "A focus timer on each milestone",
+      "idea2": "Export a trail as Markdown",
+      "bug": "The week strip skips Sunday",
+      "bugPrivate": "Only you and the team see it"
     },
     "showcase": {
-      "title": "Trails people are walking",
-      "body": "Real public trails on Zero to Hero. Open one, or copy it as your starting point."
+      "title": "Trails and courses people are walking",
+      "body": "Real public trails and courses on Zero to Hero. Open one, or use it as your starting point.",
+      "course": "Course · {count} trail | Course · {count} trails"
     },
     "extras": {
       "title": "The small things, done right",
+      "milestones": "Notes, links and practice on every milestone",
+      "dictation": "Dictate instead of typing",
       "week": "Your week at a glance",
+      "links": "Clean links with rich previews",
+      "profile": "A public profile at /u/you",
       "themes": "Light and dark themes",
       "languages": "English and Portuguese",
       "free": "Free to use",

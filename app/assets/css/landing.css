@@ -244,24 +244,60 @@
 @keyframes lp-ev-pill { from { color: var(--muted); } }
 .lp-caret { display: inline-block; border-radius: 1px; animation: lp-blink 1.1s steps(1, end) infinite; }
 
+/* ---------- Courses ---------- */
+.is-in .lp-co-row { animation: lp-stack-in .65s var(--lp-ease) calc(.4s + var(--i) * .22s) both; }
+.is-in .lp-co-bar { animation: lp-grow-x .9s var(--lp-ease) calc(.9s + var(--i) * .22s) both; }
+.is-in .lp-co-ring { animation: lp-draw-100 1.6s var(--lp-ease) 1.2s both; }
+.is-in .lp-co-next { animation: lp-rise .6s var(--lp-ease) 2.4s both; }
+.is-in .lp-co-join { animation: lp-pop-in .5s var(--lp-ease) calc(2.6s + var(--i) * 90ms) both; }
+@keyframes lp-stack-in { from { opacity: 0; transform: translateY(-22px) scale(.97); } }
+
 /* ---------- AI ---------- */
-.is-in .lp-term-line { animation: lp-rise .6s var(--lp-ease) calc(.35s + var(--i) * .42s) both; }
+.is-in .lp-ai-goal { animation: lp-type 1s steps(24, end) .5s both; }
+.is-in .lp-ai-wave { transform-origin: center; animation: lp-wave .5s ease-in-out calc(.5s + var(--i) * 60ms) 3 alternate backwards; }
+.is-in .lp-ai-research { animation: lp-rise .6s var(--lp-ease) 1.5s both; }
+.is-in .lp-ai-file { animation: lp-pop-in .5s var(--lp-ease) calc(1.9s + var(--i) * .15s) both; }
+.is-in .lp-ai-open { animation: lp-press .6s var(--lp-ease) 2.4s both; }
+.is-in .lp-term-line { animation: lp-rise .6s var(--lp-ease) calc(2.6s + var(--i) * .38s) both; }
+@keyframes lp-wave { from { transform: scaleY(.35); } }
 
-/* ---------- Social ---------- */
-.lp-so-count { transform: translateY(-50%); }
-.is-in .lp-so-item { animation: lp-slide-in .6s var(--lp-ease) calc(.5s + var(--i) * .2s) both; }
-.is-in .lp-so-use { animation: lp-press .6s var(--lp-ease) 1.2s both; }
-.is-in .lp-so-count { animation: lp-so-count .5s var(--lp-ease) 1.45s both; }
-.is-in .lp-so-heart { animation: lp-heart .7s var(--lp-ease) 1.9s both; }
-@keyframes lp-so-count { from { transform: translateY(0); } }
-@keyframes lp-heart { 0% { transform: scale(0); } 55% { transform: scale(1.5); } 100% { transform: scale(1); } }
+/* ---------- Together ---------- */
+.is-in .lp-tg-card { animation: lp-rise .6s var(--lp-ease) calc(.35s + var(--i) * .12s) both; }
+.is-in .lp-tg-picked { animation: lp-tg-pick .5s ease 1.1s both; }
+.is-in .lp-tg-dot { animation: lp-pop .45s var(--lp-ease) 1.1s both; }
+.is-in .lp-tg-ask { animation: lp-press .6s var(--lp-ease) 1.6s both; }
+.is-in .lp-tg-together { animation: lp-rise .7s var(--lp-ease) 2s both; }
+.is-in .lp-tg-seg { animation: lp-grow-x .4s var(--lp-ease) calc(2.4s + var(--i) * 70ms) both; }
+.is-in .lp-tg-sugg { animation: lp-slide-in .6s var(--lp-ease) 3.6s both; }
+.is-in .lp-tg-ok { animation: lp-pop .5s var(--lp-ease) 4.1s both; }
+.is-in .lp-tg-cheer { animation: lp-tg-fill .45s ease 4.4s both; }
+.is-in .lp-tg-heart { animation: lp-heart .7s var(--lp-ease) 4.5s both; }
+@keyframes lp-tg-pick { from { background-color: var(--surface-2); box-shadow: inset 0 0 0 1px var(--soft-line); } }
+@keyframes lp-tg-fill { from { opacity: .35; } }
 
-/* ---------- Share ---------- */
-.is-in .lp-sh-bubble { animation: lp-rise .7s var(--lp-ease) .3s both; }
-.is-in .lp-sh-url { animation: lp-type .9s steps(30, end) .8s both; }
-.is-in .lp-sh-card { animation: lp-unfold .9s var(--lp-ease) 1.8s both; }
-.is-in .lp-sh-reply { animation: lp-rise .6s var(--lp-ease) 2.6s both; }
-.is-in .lp-sh-profile { animation: lp-rise .7s var(--lp-ease) 3s both; }
+/* ---------- Notifications, share, ideas ---------- */
+.lp-nt-count, .lp-nt-copied, .lp-nt-votes { transform: translateY(-50%); }
+.lp-nt-bell { transform-origin: 50% 10%; }
+.is-in .lp-nt-new { animation: lp-nt-in .7s var(--lp-ease) .9s both; }
+.is-in .lp-nt-count { animation: lp-nt-step .4s var(--lp-ease) 1.1s both; }
+.is-in .lp-nt-bell { animation: lp-nt-ring .9s ease-in-out 1.1s both; }
+.is-in .lp-nt-copy { animation: lp-press .6s var(--lp-ease) 1.4s both; }
+.is-in .lp-nt-copied { animation: lp-nt-step .4s var(--lp-ease) 1.6s both; }
+.is-in .lp-nt-tick { animation: lp-pop .45s var(--lp-ease) calc(2s + var(--i) * .3s) both; }
+.is-in .lp-nt-send { animation: lp-press .6s var(--lp-ease) 2.8s both; }
+.is-in .lp-nt-sent { animation: lp-rise .5s var(--lp-ease) 3.2s both; }
+.is-in .lp-nt-vote { animation: lp-press .6s var(--lp-ease) 3.4s both; }
+.is-in .lp-nt-votes { animation: lp-nt-step .4s var(--lp-ease) 3.6s both; }
+.is-in .lp-nt-bug { animation: lp-slide-in .6s var(--lp-ease) 3.9s both; }
+@keyframes lp-nt-in { from { opacity: 0; transform: translateY(-14px) scale(.96); } }
+@keyframes lp-nt-step { from { transform: translateY(0); } }
+@keyframes lp-nt-ring {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(16deg); }
+  35% { transform: rotate(-13deg); }
+  55% { transform: rotate(8deg); }
+  75% { transform: rotate(-4deg); }
+}
 
 /* ---------- Extras and final ---------- */
 .is-in .lp-chip { animation: lp-pop-in .55s var(--lp-ease) calc(.35s + var(--i) * 80ms) both; }

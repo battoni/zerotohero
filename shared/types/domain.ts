@@ -208,6 +208,7 @@ export interface PublicTrackData {
 
 /** A public trail on the landing page's showcase strip (docs/spec-landing.md). */
 export interface PublicShowcaseTrail {
+  kind: 'trail'
   id: string
   slug: string
   title: string
@@ -218,6 +219,25 @@ export interface PublicShowcaseTrail {
   total: number
   owner: PublicOwner
 }
+
+/**
+ * A public course on the landing page's showcase strip (docs/spec-landing.md): only its
+ * public, non-archived trails are counted (K2); their titles are never part of it.
+ */
+export interface PublicShowcaseCourse {
+  kind: 'course'
+  id: string
+  slug: string
+  title: string
+  emoji: string
+  color: TrackColor
+  trailCount: number
+  done: number
+  total: number
+  owner: PublicOwner
+}
+
+export type PublicShowcaseItem = PublicShowcaseTrail | PublicShowcaseCourse
 
 /** A public course on a public profile (docs/spec-courses.md, K23): only its public trails count. */
 export interface PublicProfileCourse {
