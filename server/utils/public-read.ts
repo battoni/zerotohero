@@ -3,7 +3,8 @@
 // Never the secret key. Demo mode has no data on the server, so it always answers null.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~~/shared/types/database'
-import type { Phase, PublicProfileData, PublicTrackData } from '~~/shared/types/domain'
+import type { Phase, PublicProfileData, PublicShowcaseTrail, PublicTrackData } from '~~/shared/types/domain'
+import { SHOWCASE_LIMIT, shapeShowcase } from '~~/shared/utils/showcase'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const HANDLE = /^[a-z0-9_]{3,20}$/
@@ -111,4 +112,25 @@ export async function readPublicProfile(handle: string): Promise<PublicProfileDa
       return { id: t.id, slug: t.slug, title: t.title, emoji: t.emoji, color: t.color, done: pr?.done ?? 0, total: pr?.total ?? 0 }
     }),
   }
+}
+
+/**
+ * Public trails for the landing page's showcase (docs/spec-landing.md): most copied,
+ * then most recently updated, with at least one milestone. Empty on any error.
+ */
+export async function readPublicShowcase(): Promise<PublicShowcaseTrail[]> {
+  const db = anonClient()
+  if (!db) return []
+  // A few extra rows: trails with no milestones are dropped after the progress read.
+  const { data: tracks, error } = await db.from('tracks').select('id, owner_id, slug, title, emoji, color, copies_count')
+    .eq('visibility', 'public').is('archived_at', null)
+    .order('copies_count', { ascending: false }).order('updated_at', { ascending: false })
+    .limit(SHOWCASE_LIMIT * 2)
+  if (!logged('showcase tracks', error, tracks) || !tracks!.length) return []
+  const [profiles, progress] = await Promise.all([
+    db.from('profiles').select('id, handle, display_name, avatar_url').in('id', [...new Set(tracks!.map(t => t.owner_id))]),
+    db.from('track_progress').select('track_id, total, done').in('track_id', tracks!.map(t => t.id)),
+  ])
+  if (!logged('showcase owners', profiles.error, profiles.data) || !logged('showcase progress', progress.error, progress.data)) return []
+  return shapeShowcase(tracks!, profiles.data!, progress.data!)
 }

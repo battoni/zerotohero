@@ -179,6 +179,19 @@ export interface PublicTrackData {
   phases: Phase[]
 }
 
+/** A public trail on the landing page's showcase strip (docs/spec-landing.md). */
+export interface PublicShowcaseTrail {
+  id: string
+  slug: string
+  title: string
+  emoji: string
+  color: TrackColor
+  copiesCount: number
+  done: number
+  total: number
+  owner: PublicOwner
+}
+
 export interface PublicProfileData {
   profile: PublicOwner
   tracks: (Pick<Track, 'id' | 'slug' | 'title' | 'emoji' | 'color'> & { done: number, total: number })[]
