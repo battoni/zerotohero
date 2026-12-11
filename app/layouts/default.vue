@@ -1,6 +1,6 @@
 <template>
   <div class="min-h-screen px-4 pb-16 lg:px-8">
-    <header class="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3 py-4">
+    <header class="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-x-2 gap-y-3 py-4 sm:gap-3">
       <div class="flex items-center gap-2">
         <NuxtLink :to="localePath(loggedIn ? '/tracks' : '/')" data-testid="nav-home">
           <UiAppLogo />
@@ -28,17 +28,38 @@
           </ClientOnly>
         </NuxtLink>
       </nav>
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-1 sm:gap-2">
         <NuxtLink
           v-for="l in otherLocales"
           :key="l.code"
           :to="switchLocalePath(l.code)"
           :lang="l.language"
-          class="rounded-full px-3 py-1.5 text-[13px] font-semibold text-muted hover:bg-surface"
+          class="rounded-full px-2 py-1.5 text-[13px] font-semibold text-muted hover:bg-surface sm:px-3"
           data-testid="locale-switch"
         >
-          {{ l.name }}
+          <!-- On a phone the short code (EN/PT) leaves room for the lamp and the bell; the full name stays for screen readers. -->
+          <span class="sm:hidden" aria-hidden="true">{{ l.code.split('-')[0]!.toUpperCase() }}</span>
+          <span class="max-sm:sr-only">{{ l.name }}</span>
         </NuxtLink>
+        <!-- Ideas & bugs beside the bell (docs/spec-ideas.md, I29): same button, a lamp. -->
+        <ClientOnly>
+          <NuxtLink
+            v-if="loggedIn"
+            :to="localePath('/ideas')"
+            class="grid size-10 place-items-center rounded-full text-ink hover:bg-surface"
+            :class="{ 'bg-surface shadow-sm': onIdeas }"
+            :aria-label="$t('ideas.navLink')"
+            :title="$t('ideas.navLink')"
+            :aria-current="onIdeas ? 'page' : undefined"
+            data-testid="header-ideas"
+          >
+            <svg viewBox="0 0 24 24" class="size-[22px]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+              <path d="M9 18h6" />
+              <path d="M10 22h4" />
+            </svg>
+          </NuxtLink>
+        </ClientOnly>
         <ClientOnly>
           <NotifBell v-if="loggedIn" />
         </ClientOnly>
@@ -83,6 +104,10 @@ const otherLocales = computed(() => locales.value.filter(l => l.code !== locale.
 const { total: collabTotal, refresh: refreshBadges, clear: clearBadges } = useCollabBadges()
 const { refresh: refreshNotifications, clear: clearNotifications } = useNotifications()
 const route = useRoute()
+const onIdeas = computed(() => {
+  const base = localePath('/ideas')
+  return route.path === base || route.path.startsWith(`${base}/`)
+})
 
 function refreshCounters() {
   if (!loggedIn.value) return

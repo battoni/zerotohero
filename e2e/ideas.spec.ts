@@ -11,12 +11,12 @@ test.describe.configure({ mode: 'serial' })
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 
 async function seeAs(page: Page, handle: string) {
-  await go(page, '/settings')
+  await go(page, '/settings?tab=demo')
   await page.getByTestId(`settings-demo-as-${handle}`).click()
   await expect(page.getByTestId(`settings-demo-as-${handle}`)).toHaveAttribute('aria-pressed', 'true')
 }
 
-test('the board: entry points, admin badge, votes, order and status filter', async ({ page }) => {
+test('the board: entry points (footer, header lamp), admin badge, votes, order and status filter', async ({ page }) => {
   await enterDemo(page)
   await page.getByTestId('footer-ideas').click()
   await page.waitForURL('**/ideas')
@@ -40,9 +40,10 @@ test('the board: entry points, admin badge, votes, order and status filter', asy
   await expect(cards).toHaveCount(1)
   await expect(page.getByTestId('idea-card-i-streaks')).toBeVisible()
 
-  await go(page, '/settings')
-  await expect(page.getByTestId('settings-ideas')).toBeVisible()
-  await page.getByTestId('settings-ideas-report').click()
+  await go(page, '/tracks')
+  await page.getByTestId('header-ideas').click()
+  await page.waitForURL('**/ideas')
+  await page.getByTestId('ideas-report').click()
   await page.waitForURL('**/ideas/new?type=bug')
   await expect(page.getByTestId('idea-form-type-bug')).toHaveAttribute('aria-checked', 'true')
 })
