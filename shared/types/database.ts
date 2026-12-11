@@ -184,6 +184,34 @@ export interface Database {
         learned: string | null
         created_at: string
       }, 'milestone_id' | 'user_id' | 'track_id'>
+      // "Build with AI", second round (20261211000100, docs/spec-ai-builds.md).
+      profile_private: Table<{
+        user_id: string
+        about_me: string
+        updated_at: string
+      }, never>
+      ai_builds: Table<{
+        id: string
+        user_id: string
+        goal: string
+        research: string
+        /** Set only by link_ai_build; the API roles may write id, goal and research. */
+        track_id: string | null
+        linked_at: string | null
+        created_at: string
+        updated_at: string
+      }, never>
+      ai_build_files: Table<{
+        id: string
+        build_id: string
+        user_id: string
+        name: string
+        mime_type: string
+        size_bytes: number
+        /** Always {user_id}/{build_id}/{id}. */
+        storage_path: string
+        created_at: string
+      }, 'build_id' | 'name' | 'mime_type' | 'size_bytes' | 'storage_path'>
     }
     Views: {
       track_progress: {
@@ -228,6 +256,8 @@ export interface Database {
       my_collab_invites: { Args: Record<string, never>, Returns: { track_id: string, title: string, emoji: string, color: TrackColor, owner_id: string, owner_handle: string, owner_name: string | null, owner_avatar: string | null, invited_at: string }[] }
       track_members_progress: { Args: { p_track: string }, Returns: { user_id: string, role: 'owner' | 'collaborator', done: number, total: number }[] }
       collab_badges: { Args: Record<string, never>, Returns: { invites: number, suggestions: number }[] }
+      link_ai_build: { Args: { p_build: string, p_track: string }, Returns: undefined }
+      take_transcribe_slot: { Args: Record<string, never>, Returns: boolean }
     }
     Enums: {
       track_color: TrackColor
