@@ -76,7 +76,9 @@ export const INSTRUCTIONS = 'Zero to Hero keeps study trails: phases of mileston
   + 'they travel in the list format of create_trail, update_trail and get_trail_as_list. '
   + 'These tools act as the signed-in person. Read with list_my_trails / get_trail; edit a whole plan with get_trail_as_list then update_trail. '
   + 'Trails, completed milestones, the profile, friends and files cannot be deleted or changed from here; the person does that in the app. '
-  + 'Reopening a milestone drops its evidence, and update_trail with a list removes open milestones left out of it.'
+  + 'Reopening a milestone drops its evidence, and update_trail with a list removes open milestones left out of it. '
+  + 'A "Build with AI" prompt names a saved build: read it with get_build (goal, research, the private "About me" and attached files) and pass its build_id to create_trail; '
+  + 'list_builds lists them and get_about_me reads the "About me" alone. Builds and their files are read-only here.'
 
 /** Tools that can drop data: reopening removes the evidence; a new list removes open milestones left out of it. */
 export const DESTRUCTIVE: ReadonlySet<string> = new Set(['reopen_milestone', 'update_trail'])
@@ -99,7 +101,9 @@ export function createMcpServer(ctx: ToolContext): McpServer {
     argsSchema: { trail_id: z.string().uuid().describe('Trail id, from list_my_trails') },
   }, async ({ trail_id }) => {
     const res = await runTool('get_trail', ctx, { trail_id })
-    const data = res.isError ? `(Could not load it: ${res.content[0]?.text}. Call get_trail with this id.)` : res.content[0]?.text
+    const first = res.content[0]
+    const body = first?.type === 'text' ? first.text : ''
+    const data = res.isError ? `(Could not load it: ${body}. Call get_trail with this id.)` : body
     return {
       messages: [{
         role: 'user' as const,

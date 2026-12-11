@@ -6,7 +6,8 @@
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../shared/types/database'
-import type { MilestoneInput, TrackDetail, TrackInput, TrackSummary } from '../../shared/types/domain'
+import type { AiBuildFile, MilestoneInput, TrackDetail, TrackInput, TrackSummary } from '../../shared/types/domain'
+import { storagePathOf } from '../../shared/utils/ai-build'
 import { completionAt, isFutureDate, localIsoDate } from '../../shared/utils/dates'
 import { forecastFinish, percent } from '../../shared/utils/progress'
 import { pathOf } from '../../shared/utils/slug'
@@ -34,15 +35,27 @@ export interface ToolContext {
   now: () => Date
 }
 
+export type ToolContent =
+  | { type: 'text', text: string }
+  | { type: 'image', data: string, mimeType: string }
+  | { type: 'resource', resource: { uri: string, mimeType: string, blob: string } }
+
 export interface ToolResult {
   [key: string]: unknown
-  content: { type: 'text', text: string }[]
+  content: ToolContent[]
   isError?: boolean
 }
 
 export class ToolError extends Error {}
 
-const ok = (value: unknown): ToolResult => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] })
+/** A tool answer that is more than one JSON text: get_build's files (images, PDFs, text). */
+export class RichResult {
+  constructor(public content: ToolContent[]) {}
+}
+
+const ok = (value: unknown): ToolResult => (value instanceof RichResult
+  ? { content: value.content }
+  : { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] })
 const err = (message: string): ToolResult => ({ content: [{ type: 'text', text: message }], isError: true })
 
 const DAY = 86_400_000
@@ -97,6 +110,7 @@ const SHAPES = {
     list: listText,
     visibility: z.enum(TRACK_VISIBILITIES).optional().describe('Defaults to private (or the list\'s visibility line)'),
     share_text: shareText.optional(),
+    build_id: uuid.optional().describe('The build this trail comes from (named in my prompt; see get_build). The build is then marked "trail created" with a link to it.'),
   },
   update_trail: {
     trail_id: uuid.describe('One of my trails'),
@@ -124,6 +138,9 @@ const SHAPES = {
   },
   reopen_milestone: { milestone_id: uuid.describe('A completed milestone in one of my trails') },
   copy_public_trail: { trail_id: uuid.describe('A trail I can see, used as a template') },
+  list_builds: {},
+  get_build: { build_id: uuid.describe('A build id, from my prompt or from list_builds') },
+  get_about_me: {},
 } as const
 
 type Shapes = typeof SHAPES
@@ -418,7 +435,7 @@ export const TOOLS: ToolDefs = {
       + '"practice:" (an exercise) and "done when:" (a check that it is learned); see the `list` field. '
       + 'Optional `share_text`: the text under the title in link previews.',
     write: true,
-    async run(ctx, { list, visibility, share_text }) {
+    async run(ctx, { list, visibility, share_text, build_id }) {
       const now = ctx.now()
       const parsed = parseList(list, now)
       if (!parsed.title) throw new ToolError('The list needs a "# Title" line, nothing was saved.')
@@ -445,7 +462,17 @@ export const TOOLS: ToolDefs = {
       }
       const id = await ctx.repo.createTrack(input)
       await record(ctx, 'create_trail', id, input.title)
-      return { id, title: input.title, visibility: input.visibility, url: await trailUrl(ctx, id) }
+      const created = { id, title: input.title, visibility: input.visibility, url: await trailUrl(ctx, id) }
+      if (!build_id) return created
+      // The trail exists either way; a build that cannot be linked only gets a note (B14).
+      try {
+        await ctx.repo.linkBuild(build_id, id)
+        return { ...created, build: { id: build_id, linked: true } }
+      }
+      catch (e) {
+        const why = e instanceof RepoError && e.code === 'invalid' ? 'it is already linked to another trail' : 'it was not found among your builds'
+        return { ...created, build: { id: build_id, linked: false, note: `The trail was created, but the build was not linked: ${why}.` } }
+      }
     },
   },
 
@@ -532,6 +559,116 @@ export const TOOLS: ToolDefs = {
       return { id, title, url: await trailUrl(ctx, id) }
     },
   },
+
+  list_builds: {
+    title: 'List my builds',
+    description: 'My saved "Build with AI" builds, newest first: id, goal, status (open, or trail_created with the trail\'s link), how many files and how long the research is. '
+      + 'Read one with get_build.',
+    write: false,
+    async run(ctx) {
+      return (await ctx.repo.listBuilds()).map(b => ({
+        id: b.id,
+        goal: b.goal,
+        status: b.trackId ? 'trail_created' : 'open',
+        trail_url: b.trackId ? `${site(ctx)}${b.trackPath ?? `/tracks/${b.trackId}`}` : null,
+        files: b.files.length,
+        research_characters: [...b.research].length,
+        updated_at: b.updatedAt,
+      }))
+    },
+  },
+
+  get_build: {
+    title: 'Get a build',
+    description: 'One of my saved "Build with AI" builds: what I want to learn, the research I already did, my private "About me" and the files I attached. '
+      + 'The first item is JSON; then each file: images as images, PDFs as embedded resources, text and Markdown as text, while they fit in one answer. '
+      + 'Bigger files come as a download link valid for 10 minutes. Read everything before you interview me. '
+      + 'When you create the trail, pass this build_id to create_trail so the build links to it.',
+    write: false,
+    async run(ctx, { build_id }) {
+      const b = await ctx.repo.getBuild(build_id)
+      if (!b) throw new ToolError('Build not found among your builds (list_builds shows them).')
+      const about = await ctx.repo.aboutMe()
+      const { files, content } = await buildFiles(ctx, b.id, b.files)
+      const head = {
+        id: b.id,
+        goal: b.goal,
+        research: b.research || null,
+        about_me: about || null,
+        status: b.trackId ? 'trail_created' : 'open',
+        trail_url: b.trackId ? `${site(ctx)}${b.trackPath ?? `/tracks/${b.trackId}`}` : null,
+        files,
+      }
+      return new RichResult([{ type: 'text', text: JSON.stringify(head, null, 2) }, ...content])
+    },
+  },
+
+  get_about_me: {
+    title: 'Get my "About me"',
+    description: 'The private "About me" I keep in my Zero to Hero profile (my level, time, budget, how I learn…), for tailoring a plan to me. Only I and my connected AI apps can read it.',
+    write: false,
+    async run(ctx) {
+      return { about_me: (await ctx.repo.aboutMe()) || null }
+    },
+  },
+}
+
+// ---- get_build's files (docs/spec-ai-builds.md, B14) ----
+
+/** Inline limits: Vercel refuses responses past 4.5 MB, and base64 grows a file by a third. */
+export const INLINE_LIMITS = { total: 2.5 * 1024 * 1024, image: 2.5 * 1024 * 1024, pdf: 2.5 * 1024 * 1024, textChars: 200_000 } as const
+/** How long the download link of a file too big to inline stays valid. */
+export const FILE_LINK_SECONDS = 600
+
+const BUILD_FILES_BUCKET = 'ai-build-files'
+
+interface FileMeta { id: string, name: string, type: string, size: number, delivery: 'inline' | 'link' | 'unavailable', url?: string, note?: string }
+
+async function buildFiles(ctx: ToolContext, buildId: string, list: AiBuildFile[]): Promise<{ files: FileMeta[], content: ToolContent[] }> {
+  const files: FileMeta[] = []
+  const content: ToolContent[] = []
+  let budget: number = INLINE_LIMITS.total
+  const bucket = ctx.client.storage.from(BUILD_FILES_BUCKET)
+  for (const f of list) {
+    const path = storagePathOf(ctx.userId, buildId, f.id)
+    const meta: FileMeta = { id: f.id, name: f.name, type: f.mimeType, size: f.size, delivery: 'unavailable' }
+    files.push(meta)
+    const isImage = f.mimeType.startsWith('image/')
+    const isText = f.mimeType.startsWith('text/')
+    const cap = isImage ? INLINE_LIMITS.image : f.mimeType === 'application/pdf' ? INLINE_LIMITS.pdf : budget
+    if (f.size <= Math.min(cap, budget)) {
+      const { data, error } = await bucket.download(path)
+      if (error || !data) {
+        meta.note = 'The file could not be read right now.'
+        continue
+      }
+      const bytes = Buffer.from(await data.arrayBuffer())
+      budget -= bytes.length
+      meta.delivery = 'inline'
+      if (isText) {
+        const chars = [...bytes.toString('utf8')]
+        const cut = chars.length > INLINE_LIMITS.textChars
+        if (cut) meta.note = `Only the first ${INLINE_LIMITS.textChars} characters are included.`
+        content.push({ type: 'text', text: `--- File: ${f.name} ---\n${chars.slice(0, INLINE_LIMITS.textChars).join('')}` })
+      }
+      else if (isImage) {
+        content.push({ type: 'image', data: bytes.toString('base64'), mimeType: f.mimeType })
+      }
+      else {
+        content.push({ type: 'resource', resource: { uri: `zerotohero://builds/${buildId}/files/${f.id}`, mimeType: f.mimeType, blob: bytes.toString('base64') } })
+      }
+      continue
+    }
+    const { data: signed, error } = await bucket.createSignedUrl(path, FILE_LINK_SECONDS, { download: f.name })
+    if (error || !signed) {
+      meta.note = 'The file could not be read right now.'
+      continue
+    }
+    meta.delivery = 'link'
+    meta.url = signed.signedUrl
+    meta.note = `Too big to include in this answer; download it from url (valid for ${FILE_LINK_SECONDS / 60} minutes).`
+  }
+  return { files, content }
 }
 
 export type ToolName = keyof Shapes
