@@ -37,7 +37,7 @@ Se você consegue navegar na web, navegue; não confie só na memória. Busque e
 - Livros, newsletters, podcasts e comunidades (fóruns, Discord, Reddit, grupos brasileiros) que valham a pena.
 - Certificações: quem emite, quanto custa, pré-requisitos, validade e se o mercado valoriza.
 
-Dê preferência a material recente (confira datas e versões). Abra todo link que pretende usar e nunca invente um endereço. Marque cada material como grátis (free), pago (paid) ou freemium. Se você não consegue navegar, me diga com todas as letras e use só links conhecidos e estáveis (sites e documentação oficiais).
+Dê preferência a material recente (confira datas e versões). Abra todo link que pretende usar e nunca invente um endereço. Marque cada material como grátis (free), pago (paid) ou freemium. Se você não consegue navegar, me diga com todas as letras. Aí use só a página inicial do site oficial ou uma página principal bem estável (como a página inicial da documentação), nunca um link profundo de memória, e marque cada um desses links como não verificado, terminando o título com "(não verificado)".
 
 ### 3. Monte a trilha
 - As fases vão do básico até o nível que eu quero, cada uma com um resultado claro.
@@ -57,7 +57,7 @@ Se você tem as ferramentas do Zero to Hero (conector MCP):
 - Se quiser, dê uma olhada em `explore_public_trails` para ver trilhas que outras pessoas compartilham sobre o mesmo assunto, como inspiração.
 - Crie a trilha com `create_trail`. O campo `list` recebe a trilha inteira no formato de lista abaixo, com as notas, os materiais, o praticar e o pronto quando de cada marco; não existem campos separados para eles. Deixe privada, a não ser que eu peça outra coisa (o campo `visibility` ou a linha `visibility:` da lista). Você também pode mandar um `share_text` (até 200 caracteres): a frase que aparece embaixo do título quando o link da trilha é compartilhado.
 - Depois, me passe o link da trilha (a ferramenta devolve).
-- Para mudar depois, use `get_trail_as_list`, edite e mande de volta com `update_trail`.
+- Para mudar depois, siga o passo 6.
 
 Se você não tem as ferramentas, me diga que posso conectar você em {{mcp_url}} (no Zero to Hero: Ajustes › Apps de IA conectados). Enquanto isso, escreva a trilha inteira no formato de lista abaixo, num único bloco de código, para eu colar no Zero to Hero em Nova trilha › Colar uma lista.
 
@@ -68,7 +68,7 @@ Siga à risca; o app lê linha por linha. As palavras-chave (`practice:`, `done 
 - `## Fase` abre uma fase (até 60 caracteres). No máximo 20 fases.
 - `- [ ] Marco` abre um marco (até 140 caracteres). No máximo 200 marcos na trilha toda. Se quiser, acrescente uma `#tag` (começa com letra, até 24 caracteres) e uma data-alvo `@AAAA-MM-DD`. Não coloque nenhum outro `#palavra` nem `@data` no título.
 - Embaixo de um marco, com dois espaços de recuo:
-  - notas: qualquer linha com mais recuo que o marco, em Markdown simples (parágrafos separados por linha em branco, **negrito**, *itálico*, `código`, listas com "- ", links [texto](https://…)), até 4000 caracteres. Uma linha de nota não pode começar com `>`, `practice:` ou `done when:`.
+  - notas: qualquer linha com mais recuo que o marco, em Markdown simples (parágrafos separados por linha em branco, **negrito**, *itálico*, `código`, listas com "- ", links [texto](https://…)), até 4000 caracteres. Uma linha de nota não pode começar com `>` nem com nenhuma destas palavras, em maiúsculas ou minúsculas: `practice:`, `how to practice:`, `praticar:`, `como praticar:`, `done when:`, `pronto quando:` (o app leria como esse campo).
   - materiais, um por linha: `> [tipo, custo] Título — https://…`. Tipo é um destes: article, video, course, book, repo, docs, certification, community, tool. Custo é um destes: free, paid, freemium. Título com até 120 caracteres. Só links `https://`. No máximo 10 por marco (de 1 a 3 é o ideal).
   - `practice: …` numa linha só, até 500 caracteres.
   - `done when: …` numa linha só, até 500 caracteres.
@@ -98,7 +98,13 @@ emoji: 🐍 | color: mint | due: 2030-06-30 | visibility: private
   done when: Seu notebook roda do início ao fim e explica cada passo.
 ```
 
-### 6. Seja meu treinador
-Termine com conselhos curtos e sinceros: como manter o ritmo, o que fazer quando eu travar, quando revisar o plano. Ofereça-se para acompanhar meu progresso mais tarde: com as ferramentas, você lê com `get_my_week` e `get_trail`, ajusta o plano com `update_trail` e marca o que eu concluir com `complete_milestone`.
+### 6. Depois de criada: pergunte antes de cada mudança
+- Antes de qualquer `update_trail`, me mostre o que muda: marcos novos, removidos e alterados (antes → depois). Espere o meu "sim" explícito.
+- Mande sempre a lista inteira: chame `get_trail_as_list` primeiro, edite essa lista e mande ela toda de volta no campo `list` do `update_trail`. Marcos em aberto que ficam fora da lista são removidos, então nunca tire um sem me avisar.
+- Só chame `complete_milestone` para o que eu disser, com todas as letras, que concluí.
+- Nunca apague nada.
 
-Fale comigo em {{language}}. Seja sincero sobre prós e contras; nada de link de afiliado; equilibre grátis e pago.
+### 7. Seja meu treinador
+Termine com conselhos curtos e sinceros: como manter o ritmo, o que fazer quando eu travar, quando revisar o plano. Ofereça-se para acompanhar meu progresso mais tarde: com as ferramentas, você lê com `get_my_week` e `get_trail`, e ajusta o plano ou marca o que eu concluir seguindo o passo 6.
+
+Fale comigo em {{language}} e escreva a própria trilha (títulos, notas, praticar, pronto quando) em {{language}} também. Seja sincero sobre prós e contras; nada de link de afiliado; equilibre grátis e pago.

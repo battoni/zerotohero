@@ -178,7 +178,13 @@ const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/
 // Content under a milestone (docs/spec-mvp.md §4): `> [kind, cost] Title — https://…`,
 // `practice: …` and `done when: …` (also in Portuguese).
 const RESOURCE_LINE = /^>\s*\[([^\]]*)\]\s*(.*)$/
-const FIELD_LINE = /^(practice|how to practice|praticar|como praticar|done when|pronto quando)\s*:\s*(.*)$/i
+/** Words that open a "practice" line under a milestone, matched case-insensitively. */
+export const PRACTICE_KEYWORDS = ['practice', 'how to practice', 'praticar', 'como praticar'] as const
+/** Words that open a "done when" line under a milestone, matched case-insensitively. */
+export const DONE_WHEN_KEYWORDS = ['done when', 'pronto quando'] as const
+/** Every field keyword: a note line must not start with one followed by ":". */
+export const FIELD_KEYWORDS = [...PRACTICE_KEYWORDS, ...DONE_WHEN_KEYWORDS] as const
+const FIELD_LINE = new RegExp(`^(${FIELD_KEYWORDS.join('|')})\\s*:\\s*(.*)$`, 'i')
 const URL_AT_END = /^(.*?)\s*<?(https?:\/\/\S+?)>?$/i
 const URL_AT_START = /^<?(https?:\/\/\S+?)>?(?:\s+[—–\-|:]\s*|\s+)(.+)$/i
 const MD_LINK = /^\[(.+)\]\((https?:\/\/\S+)\)$/i
@@ -394,7 +400,7 @@ export function parseTrackList(input: string, options: ParseOptions = {}): Parse
       if (!o.m) return true
       const value = field[2]!.trim()
       if (!value) return true
-      const isPractice = /^(practice|how to practice|praticar|como praticar)$/i.test(field[1]!.trim())
+      const isPractice = (PRACTICE_KEYWORDS as readonly string[]).includes(field[1]!.trim().toLowerCase())
       if (isPractice) o.m.practice = clip(o.m.practice ? `${o.m.practice} ${value}` : value, LIMITS.practice, lineNo, errors)
       else o.m.doneWhen = clip(o.m.doneWhen ? `${o.m.doneWhen} ${value}` : value, LIMITS.doneWhen, lineNo, errors)
       return true

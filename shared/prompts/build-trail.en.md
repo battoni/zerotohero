@@ -37,7 +37,7 @@ If you can browse the web, do it; do not rely on memory alone. Look across sever
 - Books, newsletters, podcasts and communities (forums, Discord, Reddit) worth joining.
 - Certifications: who issues them, cost, prerequisites, validity, and whether the market values them.
 
-Prefer recent material (check dates and versions). Open every link you plan to use and never invent a URL. Mark each resource as free, paid or freemium. If you cannot browse, tell me so plainly, and use only well-known, stable links (official sites and documentation).
+Prefer recent material (check dates and versions). Open every link you plan to use and never invent a URL. Mark each resource as free, paid or freemium. If you cannot browse, tell me so plainly. Then link only an official site's home page or a very stable top-level page (such as its main documentation page), never a deep link from memory, and mark each of those links as unverified by ending its title with "(unverified)".
 
 ### 3. Design the trail
 - Phases go from fundamentals to the level I want, each with a clear outcome.
@@ -57,7 +57,7 @@ If you have the Zero to Hero tools (MCP connector):
 - Optionally look at `explore_public_trails` for trails other people share on the same subject, as inspiration.
 - Create the trail with `create_trail`. Its `list` field takes the whole trail in the list format below, with each milestone's notes, resources, practice and done when; there are no separate fields for them. Leave it private unless I ask otherwise (the `visibility` field or the list's `visibility:` line). You may also send a `share_text` (up to 200 characters): the line shown under the title when the trail's link is shared.
 - Then give me the trail's link (the tool returns it).
-- To change it later, use `get_trail_as_list`, edit, and send it back with `update_trail`.
+- To change it later, follow step 6.
 
 If you do not have the tools, tell me I can connect you at {{mcp_url}} (in Zero to Hero: Settings › Connected AI apps). Meanwhile, write the whole trail in the list format below, in one code block, so I can paste it in Zero to Hero under New trail › Paste a list.
 
@@ -68,7 +68,7 @@ Follow it exactly; the app reads it line by line.
 - `## Phase` opens a phase (up to 60 characters). At most 20 phases.
 - `- [ ] Milestone` opens a milestone (up to 140 characters). At most 200 milestones in the whole trail. Optionally add one `#tag` (starts with a letter, up to 24 characters) and a target date `@YYYY-MM-DD`. Do not put any other `#word` or `@date` in a title.
 - Under a milestone, indented two spaces:
-  - notes: any lines indented deeper than the milestone, in simple Markdown (paragraphs split by a blank line, **bold**, *italic*, `code`, "- " lists, [text](https://…) links), up to 4000 characters. A note line must not start with `>`, `practice:` or `done when:`.
+  - notes: any lines indented deeper than the milestone, in simple Markdown (paragraphs split by a blank line, **bold**, *italic*, `code`, "- " lists, [text](https://…) links), up to 4000 characters. A note line must not start with `>` or with any of these words, in any letter case: `practice:`, `how to practice:`, `praticar:`, `como praticar:`, `done when:`, `pronto quando:` (the app would read it as that field).
   - resources, one per line: `> [kind, cost] Title — https://…`. Kind is one of article, video, course, book, repo, docs, certification, community, tool. Cost is one of free, paid, freemium. Title up to 120 characters. Only `https://` links. At most 10 per milestone (1 to 3 is best).
   - `practice: …` one line, up to 500 characters.
   - `done when: …` one line, up to 500 characters.
@@ -98,7 +98,13 @@ emoji: 🐍 | color: mint | due: 2030-06-30 | visibility: private
   done when: Your notebook runs top to bottom and explains each step.
 ```
 
-### 6. Coach me
-End with short, honest advice: how to pace myself, what to do when I get stuck, when to revisit the plan. Offer to review my progress later: with the tools you can read it with `get_my_week` and `get_trail`, adjust the plan with `update_trail`, and mark what I finish with `complete_milestone`.
+### 6. After it exists: ask before every change
+- Before any `update_trail`, show me what changes: milestones added, removed and edited (before → after). Wait for my explicit yes.
+- Always send the whole list: call `get_trail_as_list` first, edit that, and send all of it back in `update_trail`'s `list` field. Open milestones the list leaves out are removed, so never drop one without telling me.
+- Only call `complete_milestone` for what I explicitly say I finished.
+- Never delete anything.
 
-Talk to me in {{language}}. Be honest about trade-offs; no affiliate links; balance free and paid.
+### 7. Coach me
+End with short, honest advice: how to pace myself, what to do when I get stuck, when to revisit the plan. Offer to review my progress later: with the tools you can read it with `get_my_week` and `get_trail`, and adjust the plan or mark what I finish following step 6.
+
+Talk to me in {{language}}, and write the trail itself (titles, notes, practice, done when) in {{language}} too. Be honest about trade-offs; no affiliate links; balance free and paid.
