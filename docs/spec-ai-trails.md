@@ -1,6 +1,6 @@
 # Spec — Marcos com conteúdo, "Montar com IA" e trilhas colaborativas
 
-Atualizado: 2026-12-10 · status: features 1 e 2 **implementadas** (ver "Notas de implementação"); feature 3 em **rascunho** (decisões D1–D4 tomadas pelo dono em 2026-12-10)
+Atualizado: 2026-12-10 · status: features 1 e 2 **implementadas** (ver "Notas de implementação"); feature 3 **em construção** (decisões D1–D4 do dono; C1–C20 da construção)
 
 ## Por quê
 Hoje um marco é uma linha de checklist: título, tag, data. O dono quer que cada marco carregue **informação de estudo** (notas, links, como praticar), que uma IA monte uma trilha detalhada sob medida para quem quer aprender algo, e que amigos possam colaborar numa trilha, com o dono aprovando.
@@ -8,7 +8,7 @@ Hoje um marco é uma linha de checklist: título, tag, data. O dono quer que cad
 São três features, nesta ordem, porque cada uma depende da anterior:
 1. **Marcos com conteúdo** — notas e recursos (links) em cada marco, no app, no formato de lista e no MCP.
 2. **Montar com IA** — um botão que gera um prompt pronto para colar em qualquer IA; a IA entrevista a pessoa, pesquisa e cria a trilha pelo MCP.
-3. **Trilhas colaborativas** — o dono convida amigos; eles sugerem, o dono aceita, edita ou recusa.
+3. **Trilhas colaborativas** — o dono convida amigos; eles sugerem, o dono aceita, edita ou recusa; cada um acompanha o próprio progresso.
 
 ---
 
@@ -95,12 +95,80 @@ Talk to me in {{language}}. Be honest about trade-offs; no affiliate links; bala
 
 ## 3. Trilhas colaborativas
 
-**Proposta (a confirmar):**
-- O dono liga "Colaboração" numa trilha e convida amigos (só amigos, por enquanto).
-- Colaborador vê a trilha (mesmo que seja só amigos/privada) e pode **sugerir**: novo marco, mudança num marco, recurso novo, nota. Não edita direto.
-- O dono vê as sugestões numa fila na trilha e aceita, edita antes de aceitar ou recusa. Aceitar aplica pela RPC de escrita normal.
-- Cada colaborador tem o próprio progresso na trilha (D4): concluir um marco, a evidência e as datas são de cada um; a estrutura (fases, marcos, notas, links) é do dono e muda só por sugestão aceita.
-- Tabelas novas `track_collaborators` e `track_suggestions`, com RLS; o guard de token de IA vale (a IA de um colaborador também só sugere).
+**Status: em construção** (2026-12-10). Decisões do dono: D3 e D4. Decisões de construção: C1–C20 abaixo, tomadas sem o dono (ele pediu para não parar); cada uma diz o porquê.
+
+### O que é
+- O dono liga a colaboração numa trilha e convida amigos. O amigo aceita ou recusa o convite.
+- Colaborador **sugere** mudanças na estrutura: um marco novo (numa fase, com todo o conteúdo), uma mudança num marco (título, tag, notas, como praticar, pronto quando, links) ou uma fase nova. O dono aceita, edita antes de aceitar ou recusa (D3).
+- Colaboração é também **estudar junto** (D4): cada colaborador acompanha o **próprio** progresso na trilha compartilhada (conclusão, evidência de texto/link, tempo gasto). A estrutura (fases, marcos, notas, links, praticar, pronto quando) é do dono e muda só pela edição dele ou por sugestão aceita. O progresso do dono continua onde sempre esteve (`milestones.completed_at` + `evidences`), intocado.
+- Uma faixa "juntos" mostra, só para os membros, o percentual de cada um (dono + colaboradores aceitos).
+
+### Decisões de construção
+| | Decisão | Por quê |
+| --- | --- | --- |
+| C1 | Só **amigos** (`are_friends`) podem ser convidados. Convite `pending` → o amigo aceita (`accepted`) ou recusa (a linha some). O dono remove qualquer colaborador ou convite; o colaborador sai quando quiser. No máximo **20** pessoas por trilha (convites pendentes contam). | Pedido do dono; 20 cabe na faixa "juntos" e limita o custo das policies. |
+| C2 | Colaborador aceito **lê a trilha qualquer que seja a visibilidade**, enquanto for colaborador (`can_view_track` passa a incluí-lo; `tracks` ganha uma policy de leitura para ele). Convidado pendente **não** lê a trilha: vê só o convite (título, emoji, cor, dono) pela RPC `my_collab_invites()`. | A trilha privada continua privada para quem não está nela; o convite precisa mostrar o que se está aceitando. |
+| C3 | **Sem coluna "colaboração ligada"** em `tracks`: a colaboração está ligada enquanto a trilha tem algum convite ou colaborador. O interruptor da tela abre a seção; desligar com gente dentro pede confirmação e chama `end_collaboration`, que tira todos (com o progresso deles e as sugestões pendentes). | Uma coluna mexeria em `update_track`, nas RPCs de cópia e no guard de IA, e criaria um estado sem efeito ("ligada sem ninguém"). |
+| C4 | Sugestão: `add_milestone` (fase alvo + título, tag, notas, praticar, pronto quando, links), `edit_milestone` (marco alvo + só as chaves que mudam; `null` limpa) e `add_phase` (título). Mensagem opcional até 500. Sem data: a data é do plano do dono. A forma do `payload` é garantida por um CHECK (`collab_payload_valid`) com os mesmos limites do marco (título 140, fase 60, tag 24, notas 4000, praticar/pronto quando 500, links por `milestone_resources_valid`). Marco novo entra no fim da fase; fase nova no fim da trilha. | Os mesmos limites do editor, no banco; sem campos que o dono não controlaria. |
+| C5 | Estados `pending` → `accepted` ou `rejected`, com `decided_by` e `decided_at`. **Retirar** apaga a sugestão pendente (não há estado "retirada"). "Editar e aceitar" guarda a versão do colaborador em `payload` e a aplicada em `applied_payload`. | Histórico honesto: o dono vê o que foi pedido e o que entrou. |
+| C6 | **Aceitar aplica na mesma transação**, dentro de `decide_suggestion`, com a semântica de `update_track`: `btrim`, vazio vira `null`, chave ausente mantém, os mesmos CHECKs e triggers (20 fases, 200 marcos, links válidos, `updated_at`, `sync_track_completed`). Não chama `update_track` em si: ela reescreve a trilha inteira a partir de um payload completo (título, datas, todos os marcos), e montar esse payload no servidor arriscaria apagar campos que a sugestão não toca. Alvo que sumiu (marco ou fase apagados; as FKs ficam `on delete set null`) → erro claro (`P0002`, "the milestone of this suggestion no longer exists"); a sugestão continua pendente para o dono recusar. | Atômico e revalidado na hora de aplicar, sem uma segunda regra de escrita. |
+| C7 | Progresso do colaborador em `collab_progress` (uma linha por marco × pessoa): `completed_at`, `time_spent_minutes` (0–100000), evidência opcional `link` (http/https) ou `note`, mais "o que aprendi". **Sem arquivo**: nenhuma policy nova de storage. | D4 sem mexer no progresso do dono nem no bucket. |
+| C8 | As linhas de `collab_progress` só são lidas pelo **próprio autor** (enquanto membro). A faixa "juntos" usa `track_members_progress()`, que devolve só contagens. A evidência do dono, essa sim, fica visível aos colaboradores (como já é para amigos numa trilha "amigos"), porque `can_view_track` os inclui. | Percentual é social; a nota de cada um é dele. |
+| C9 | Sair ou ser removido apaga, daquela pessoa na trilha: o progresso, as sugestões **pendentes** e as atividades de conclusão (com os "boa!"). As sugestões já decididas ficam no histórico do dono. | Sem dado órfão de quem não está mais na trilha. |
+| C10 | **Feed:** concluir um marco como colaborador grava `milestone_completed` com o colaborador como autor. Vê quem já via (amigos do autor que podem ver a trilha) e, por uma policy nova, todos os membros da trilha. "Boa!" segue a regra de sempre (amigos). Reabrir um marco do **dono** passa a apagar só a atividade do dono (`milestone_activity` filtra pelo autor). | Custo baixo: o feed já monta esse item. |
+| C11 | Desfazer a amizade não encerra a colaboração (o dono remove, se quiser). Aceitar um convite pendente exige que a amizade ainda exista. | Encerrar sozinho surpreenderia; aceitar sem amizade furaria C1. |
+| C12 | O dono **não sugere** (edita direto no editor). O colaborador **não edita** a estrutura: `update_track`, `complete_milestone` e `reopen_milestone` continuam exigindo o dono. | D3. |
+| C13 | **Apps de IA:** toda RPC nova recusa token com `client_id` (`42501`); as três tabelas novas não têm privilégio de escrita para `anon`/`authenticated` e ainda têm policies restritivas que negam token com `client_id`. Ler continua permitido. Nenhuma função nova chama `set_config` (o teste que fixa as quatro continua igual). O MCP não muda: a IA de um colaborador lê a trilha compartilhada (`get_trail`) e não escreve nada nela. | O modelo do spec-mcp (M3), sem flag nova. |
+| C14 | Limites: 20 colaboradores; **50 sugestões pendentes por trilha**; mensagem 500; `completed_at` até agora + 1 dia; tempo 0–100000. | Mesmos números do resto do app; a fila não vira spam. |
+| C15 | Link de trilha colaborativa **não pública** é `/tracks/<id>`; `resolve_track` continua só dono/pública (spec-pretty-urls U5). | O slug vazaria o título. |
+| C16 | **Avisos no app**, sem e-mail: a pílula "Minhas trilhas" da navegação mostra um contador (convites pendentes para mim + sugestões pendentes nas minhas trilhas), por `collab_badges()`. | Pedido do dono. |
+| C17 | Em "Minhas trilhas": cartões de convite (aceitar/recusar) no topo e a seção "Compartilhadas comigo", com o **meu** progresso. | É onde a pessoa procura as trilhas dela. |
+| C18 | Colaborador vê as **próprias** sugestões (com status), não as dos outros; o dono vê todas as pendentes e as 10 últimas decididas. Colaborador vê só os membros aceitos; o dono vê também os convites pendentes. | Menos ruído e nada de expor convites. |
+| C19 | `copy_track` não copia colaboradores, sugestões nem progresso de colaborador (só estrutura, como sempre). Colaborador pode usar a trilha como modelo (ele já a vê). | Comportamento existente. |
+| C20 | **Modo demo:** "Ver a demo como" em Ajustes troca a pessoa (Alex, Ana, Lu…), para testar os dois lados. O seed traz uma trilha do Alex com a Ana colaborando (duas sugestões pendentes e progresso dela), o Alex colaborando na trilha da Lu (progresso e uma sugestão) e um convite do Rafa para o Alex. `DEMO_STATE_VERSION` 6. | O demo é de uma pessoa só; sem troca, metade da feature não aparece. |
+
+### Banco (migration `20261210000900_collaboration.sql`)
+**Tabelas** (RLS ligada; `anon` sem privilégio; `authenticated` só `select`; escrita só pelas RPCs):
+- `track_collaborators (track_id → tracks cascade, user_id → profiles cascade, invited_by → profiles cascade, status collab_status ('pending'|'accepted'), created_at, responded_at)`, PK `(track_id, user_id)`; CHECK `user_id <> invited_by` e `responded_at` preenchido só quando `accepted`.
+- `track_suggestions (id, track_id → tracks cascade, author_id → profiles cascade, kind, phase_id → phases set null, milestone_id → milestones set null, payload jsonb, message ≤ 500, status, applied_payload, decided_by → profiles set null, decided_at, created_at)`; CHECKs: `kind` e `status` em listas fechadas, `collab_payload_valid(kind, payload)` (e de `applied_payload`), `decided_at` nulo só quando `pending`.
+- `collab_progress (milestone_id → milestones cascade, user_id → profiles cascade, track_id → tracks cascade, completed_at, time_spent_minutes 0–100000, evidence_kind 'link'|'note'|null, evidence_url http(s) ≤ 2048, evidence_body ≤ 4000, learned ≤ 4000, created_at)`, PK `(milestone_id, user_id)`; CHECK: `link` exige url, `note` exige texto, sem tipo não há url nem texto.
+
+**Leitura por papel** (escrita: ninguém direto; tudo pelas RPCs abaixo):
+| | trilha, fases, marcos, evidências do dono | `track_collaborators` | `track_suggestions` | `collab_progress` |
+| --- | --- | --- | --- | --- |
+| Dono | sim | todas as linhas da trilha | todas da trilha | não (só contagens, C8) |
+| Colaborador aceito | sim, qualquer visibilidade | as aceitas da trilha + a própria | só as próprias | só as próprias |
+| Convidado pendente | não (só o convite, por RPC) | a própria linha | não | não |
+| Amigo do dono, sem convite | como hoje (visibilidade) | não | não | não |
+| Estranho / anônimo | como hoje | não | não | não |
+| Token de IA | lê como a pessoa | lê como a pessoa | lê como a pessoa | lê como a pessoa; **nunca escreve** em nenhuma |
+
+**Funções** (todas `security definer`, `search_path ''`, `auth.uid()` obrigatório, token de IA recusado):
+- `invite_collaborator(p_track, p_user)`: dono; amigo; até 20; repetir é inofensivo.
+- `respond_collab_invite(p_track, p_accept)`: o convidado; aceitar exige a amizade.
+- `remove_collaborator(p_track, p_user)`: dono remove qualquer um; a pessoa remove a si mesma (sair). Limpa conforme C9.
+- `end_collaboration(p_track)`: dono; tira todos (C3, C9).
+- `suggest_change(p_track, p_kind, p_phase, p_milestone, p_payload, p_message) → uuid`: colaborador aceito; alvo da mesma trilha; até 50 pendentes.
+- `withdraw_suggestion(p_id)`: o autor, se pendente e ainda colaborador.
+- `decide_suggestion(p_id, p_accept, p_payload default null) → uuid`: dono; aceita (com `p_payload` = editar e aceitar) ou recusa; aplica conforme C6 e devolve o id do marco ou fase criado/alterado.
+- `complete_shared_milestone(p_milestone, p_completed_at, p_minutes, p_evidence) → boolean` e `reopen_shared_milestone(p_milestone)`: o próprio progresso do colaborador; `false` se já estava concluído; grava/apaga a atividade (C10).
+- Leitura: `my_collab_invites()`, `track_members_progress(p_track)` (só membros), `collab_badges()`.
+- Ajudantes: `is_track_collaborator(track)`, `are_track_members(track, user)` (só responde se quem pergunta é membro), `collab_payload_valid(kind, payload)` (imutável). `can_view_track` e `milestone_activity` recriadas a partir da definição mais nova.
+
+### Telas
+- **Trilha, dono:** cartão "Colaborar" no lado (interruptor, convidar amigos por um seletor, lista de membros com status, remover) e, quando há pendências, a fila "Sugestões" acima do caminho: cada sugestão com autor, mensagem e um diff campo a campo (antes/depois), com Aceitar / Editar e aceitar / Recusar.
+- **Trilha, colaborador:** o caminho mostra o **meu** progresso; tocar o círculo conclui/reabre o meu; o painel do marco tem "Concluir com evidência" (link ou nota, tempo, sem arquivo; a comemoração de sempre) e "Sugerir mudança"; cada fase tem "Sugerir marco aqui"; o lado tem "Sugerir marco", "Sugerir fase", "Minhas sugestões" (status, retirar) e "Sair da trilha".
+- **Membros:** a faixa "Juntos" com avatar e percentual de cada um.
+- **Minhas trilhas:** convites (aceitar/recusar) e "Compartilhadas comigo". **Navegação:** contador na pílula "Minhas trilhas".
+- Tudo em en e pt-BR, claro e escuro, a partir de 390px, com `data-testid`.
+
+### Testes
+- **Banco (PGlite, `tests/db/collaboration.test.ts`):** cada papel × cada tabela e RPC (leitura e escrita), o token de IA negado em cada tabela e RPC, limites (20, 50, payload), aceitar / editar e aceitar / recusar / retirar, aceitar revalida e é atômico, alvo apagado, removido perde acesso na hora, não amigo não é convidado, convidado pendente não lê a trilha, progresso isolado por pessoa, progresso do dono intocado, cascata ao apagar a trilha, `copy_track` sem colaboração, feed para membros, reabrir do dono não apaga atividade de colaborador.
+- **Unitários:** regras puras (`shared/utils/collab.ts`: validação, normalização, diff), o repositório demo com as mesmas regras e o mapeamento do repositório Supabase.
+- **E2E (demo):** dono convida; amigo aceita, sugere um marco e conclui um marco dele; dono vê a sugestão, edita e aceita; o marco aparece; a faixa mostra os dois.
+
+### Deploy
+Migration **antes** do código (o código novo chama as RPCs e lê as tabelas novas). O código antigo funciona com a migration aplicada (nada que ele usa mudou de forma).
 
 ---
 
