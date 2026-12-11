@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createDemoRepository, DEMO_ME } from '../../app/repositories/demo'
 import { previewMeta, type Translate } from '../../app/utils/preview-meta'
 import type { CourseInput, PublicCourseData } from '../../shared/types/domain'
-import { COURSE_LIMITS, courseProgress, coursePath, courseSlugBase, matchesQuery, moveItem } from '../../shared/utils/course'
+import { COURSE_LIMITS, courseProgress, coursePath, courseSlugBase, isCourseSlugConflict, matchesQuery, moveItem, shapeProfileCourses } from '../../shared/utils/course'
 import { pluralize } from '../../server/og/card'
 
 const dir = join(__dirname, '..', '..', 'seed', 'demo')
@@ -49,6 +49,26 @@ describe('course helpers', () => {
     expect(matchesQuery({ title: 'Python foundations', goal: null }, 'PYTHON')).toBe(true)
     expect(matchesQuery({ title: 'Python foundations', goal: null }, 'rust')).toBe(false)
     expect(matchesQuery({ title: 'Anything' }, '  ')).toBe(true)
+  })
+
+  it('a save that lost its address to another tab says so; anything else is the generic error (K22)', async () => {
+    const { RepoError } = await import('../../app/repositories/types')
+    expect(isCourseSlugConflict(new RepoError('handle_taken'))).toBe(true)
+    for (const e of [new RepoError('invalid'), new RepoError('network'), new Error('x'), null, undefined])
+      expect(isCourseSlugConflict(e)).toBe(false)
+  })
+
+  it('public courses on a profile count only the trails the visitor sees (K23)', () => {
+    const courses = [
+      { id: 'c1', slug: 'dev', title: 'Dev', emoji: '🧭', color: 'sky' as const },
+      { id: 'c2', slug: 'empty', title: 'Empty', emoji: '📚', color: 'violet' as const },
+    ]
+    const links = [{ course_id: 'c1', track_id: 't2' }, { course_id: 'c1', track_id: 't1' }]
+    const progress = [{ track_id: 't1', total: 4, done: 1 }, { track_id: 't2', total: 2, done: 2 }, { track_id: 'hidden', total: 9, done: 9 }]
+    expect(shapeProfileCourses(courses, links, progress)).toEqual([
+      { id: 'c1', slug: 'dev', title: 'Dev', emoji: '🧭', color: 'sky', trailCount: 2, done: 3, total: 6 },
+      { id: 'c2', slug: 'empty', title: 'Empty', emoji: '📚', color: 'violet', trailCount: 0, done: 0, total: 0 },
+    ])
   })
 })
 

@@ -13,15 +13,15 @@ const localePath = useLocalePath()
 const { t } = useI18n()
 useHead({ title: () => t('course.newTitle') })
 
-async function create(input: CourseInput, done: (ok: boolean) => void) {
+async function create(input: CourseInput, done: (ok: boolean, error?: unknown) => void) {
   try {
     const id = await repo.saveCourse(null, input)
     done(true)
     const path = await repo.coursePath(id).catch(() => null)
     await navigateTo(localePath(path ?? `/courses/${id}`))
   }
-  catch {
-    done(false)
+  catch (e) {
+    done(false, e)
   }
 }
 </script>

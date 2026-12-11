@@ -668,7 +668,9 @@
     "useTemplate": "Use as template",
     "signIn": "Sign in",
     "progress": "{done} of {total} milestones",
-    "trails": "Public trails"
+    "trails": "Public trails",
+    "courses": "Public courses",
+    "courseTrails": "{count} trail | {count} trails"
   },
   "legal": {
     "updated": "Last updated: {date}",
@@ -911,6 +913,7 @@
     "errorTitle": "Give the course a name.",
     "errorTrails": "Pick at least one trail.",
     "errorSave": "Could not save the course. Try again.",
+    "errorSlugTaken": "Another of your public courses just took this address. Save again to get the next one.",
     "bannerTitle": "A public course on Zero to Hero",
     "bannerBody": "Sign in to build your own trails and courses.",
     "notFound": "This course does not exist or is not shared with you.",

@@ -668,7 +668,9 @@
     "useTemplate": "Usar como modelo",
     "signIn": "Entrar",
     "progress": "{done} de {total} marcos",
-    "trails": "Trilhas públicas"
+    "trails": "Trilhas públicas",
+    "courses": "Cursos públicos",
+    "courseTrails": "{count} trilha | {count} trilhas"
   },
   "legal": {
     "updated": "Atualizado em {date}",
@@ -911,6 +913,7 @@
     "errorTitle": "Dê um nome ao curso.",
     "errorTrails": "Escolha pelo menos uma trilha.",
     "errorSave": "Não deu para salvar o curso. Tente de novo.",
+    "errorSlugTaken": "Outro curso público seu acabou de pegar este endereço. Salve de novo para ficar com o próximo.",
     "bannerTitle": "Um curso público no Zero to Hero",
     "bannerBody": "Entre para montar suas próprias trilhas e cursos.",
     "notFound": "Este curso não existe ou não foi compartilhado com você.",

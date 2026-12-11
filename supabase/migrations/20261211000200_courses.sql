@@ -1,4 +1,4 @@
--- Courses (docs/spec-courses.md, K1–K16): a course groups several of the owner's trails, in order.
+-- Courses (docs/spec-courses.md, K1–K22): a course groups several of the owner's trails, in order.
 --
 --   * courses: title, goal, emoji, colour and visibility, like a trail. The same three
 --     visibilities and the same reading rules: owner, friends (friends-only), anyone (public).
@@ -8,6 +8,8 @@
 --   * Others see only the trails of a course they may see themselves (K2): the select policy
 --     of course_tracks asks the trail's own RLS, so a private trail in a public course is
 --     not even a row for anyone but the owner (no id, no title, no count).
+--     Nor a gap: no API role reads course_tracks.position; course_trails() gives the order,
+--     numbered 1..n over the rows the caller sees (K19).
 --   * Pretty URL /u/<handle>/c/<slug> for public courses only, mirroring the trail slug
 --     rules and history of 20261210000600 (K8): courses.slug by trigger, course_slugs_old,
 --     resolve_course().
@@ -39,10 +41,11 @@ create table public.course_tracks (
   track_id    uuid not null references public.tracks (id) on delete cascade,
   position    integer not null check (position >= 0),
   created_at  timestamptz not null default now(),
-  primary key (course_id, track_id)
+  primary key (course_id, track_id),
+  -- One trail per place (K21). save_course deletes and then inserts 0..n-1, so no deferral is needed.
+  constraint course_tracks_position_key unique (course_id, position)
 );
 create index course_tracks_track_idx on public.course_tracks (track_id);
-create index course_tracks_order_idx on public.course_tracks (course_id, position);
 
 create trigger courses_touch before update on public.courses
   for each row execute function public.touch_updated_at();
@@ -52,13 +55,18 @@ alter table public.course_tracks enable row level security;
 
 -- The person writes the course's own fields; owner, slug and dates are the database's.
 revoke all on public.courses from anon;
-revoke all on public.course_tracks from anon;
-grant select on public.courses, public.course_tracks to anon;
+grant select on public.courses to anon;
 revoke insert, update on public.courses from authenticated;
 grant insert (title, goal, emoji, color, visibility) on public.courses to authenticated;
 grant update (title, goal, emoji, color, visibility) on public.courses to authenticated;
--- Order changes go through save_course (delete and insert in one call).
-revoke update on public.course_tracks from authenticated;
+-- course_tracks, column by column (K19, K21). Nobody reads the raw position: a gap in it
+-- would tell a viewer that a trail they cannot see sits there. The order comes from
+-- course_trails() below, numbered 1..n over the rows the caller sees. No update: the order
+-- changes through save_course (delete and insert in one call).
+revoke all on public.course_tracks from anon, authenticated;
+grant select (course_id, track_id) on public.course_tracks to anon, authenticated;
+grant insert (course_id, track_id, position) on public.course_tracks to authenticated;
+grant delete on public.course_tracks to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- (2) Limits and K1, in the database
@@ -83,9 +91,11 @@ revoke execute on function public.enforce_course_count() from public, anon, auth
 create trigger courses_count before insert on public.courses
   for each row execute function public.enforce_course_count();
 
--- Only the course owner's own trails (K1), at most 30 per course (K7). Locks the course row
--- first, so two inserts cannot pass the cap together. Security definer: it must read the
--- trail's owner whatever the caller may see.
+-- Only the course owner's own trails (K1), at most 30 per course (K7). Security definer: it
+-- must read the trail's owner whatever the caller may see. It runs before RLS, so it first
+-- answers anyone but the owner with one and the same error, before any other lookup or lock
+-- (K20): a missing course, a foreign course, a full one, an own, foreign or missing trail all
+-- look alike to them. Then it locks the course row, so two inserts cannot pass the cap together.
 create function public.check_course_track()
 returns trigger
 language plpgsql
@@ -93,12 +103,14 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_me uuid := (select auth.uid());
   v_owner uuid;
 begin
-  select owner_id into v_owner from public.courses where id = new.course_id for update;
-  if not found then
-    raise exception 'course not found' using errcode = 'P0002';
+  select c.owner_id into v_owner from public.courses c where c.id = new.course_id;
+  if v_owner is null or (v_me is not null and v_me <> v_owner) then
+    raise exception 'not allowed to change this course' using errcode = '42501';
   end if;
+  perform 1 from public.courses c where c.id = new.course_id for update;
   if not exists (select 1 from public.tracks t where t.id = new.track_id and t.owner_id = v_owner) then
     raise exception 'only the course owner''s own trails can go in a course' using errcode = '42501';
   end if;
@@ -149,6 +161,7 @@ create policy "course_tracks: visible with the course and the trail" on public.c
     )
   );
 -- Signed out: the anon policies of courses (public) and tracks (public, not archived) decide.
+-- (course_trails() below repeats these rules to number the rows; keep the two in step.)
 create policy "course_tracks: anon reads public ones" on public.course_tracks
   for select to anon using (
     exists (select 1 from public.courses c where c.id = course_id)
@@ -162,6 +175,43 @@ create policy "course_tracks: owner removes" on public.course_tracks
   for delete to authenticated using (
     exists (select 1 from public.courses c where c.id = course_id and c.owner_id = (select auth.uid()))
   );
+
+-- The order of a course's trails as the caller sees them (K19): the same rows as the policies
+-- above, numbered 1..n by the stored position, so a hidden trail leaves no gap. Security
+-- definer because no API role may read the raw position; the visibility rules are therefore
+-- spelled out here, the same as the course_tracks, courses and tracks policies (owner: every
+-- row; others: a course they may see and a trail they may see, not archived: public, friends
+-- of the owner, or an accepted collaborator; signed out: public and public). tests/db/
+-- courses.test.ts compares this with a plain select for every kind of viewer.
+create function public.course_trails(p_courses uuid[])
+returns table (course_id uuid, track_id uuid, "position" integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select ct.course_id, ct.track_id,
+    (row_number() over (partition by ct.course_id order by ct.position, ct.track_id))::integer
+  from public.course_tracks ct
+  join public.courses c on c.id = ct.course_id
+  join public.tracks t on t.id = ct.track_id
+  where ct.course_id = any (p_courses)
+    and (
+      c.owner_id = (select auth.uid())
+      or (
+        (c.visibility = 'public' or (c.visibility = 'friends' and public.are_friends(c.owner_id, (select auth.uid()))))
+        and t.archived_at is null
+        and (
+          t.visibility = 'public'
+          or (t.visibility = 'friends' and public.are_friends(t.owner_id, (select auth.uid())))
+          or public.is_track_collaborator(t.id)
+        )
+      )
+    )
+  order by 1, 3;
+$$;
+revoke execute on function public.course_trails(uuid[]) from public;
+grant execute on function public.course_trails(uuid[]) to anon, authenticated;
 
 -- AI tokens read like the person and never write (K9).
 create policy "courses: no direct AI insert" on public.courses
@@ -252,6 +302,12 @@ begin
     end if;
   end if;
 
+  -- An exposed slug is picked under the owner's lock (the one courses_count takes), so two
+  -- tabs publishing at once cannot both pick the same free slug (K22). The unique index
+  -- stays as the last word; the app shows its 23505 as course.errorSlugTaken.
+  if v_exposed then
+    perform pg_advisory_xact_lock(hashtext('courses:' || new.owner_id::text));
+  end if;
   new.slug := public.course_slug_for(new.owner_id, new.title, new.id, v_exposed);
   if tg_op = 'UPDATE' and v_was_exposed and new.slug <> old.slug then
     insert into public.course_slugs_old (owner_id, slug, course_id)

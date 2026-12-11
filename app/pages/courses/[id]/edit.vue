@@ -31,7 +31,7 @@ const { data, error, refresh } = useAsyncData(() => `course-edit-${id.value}`, a
   return { input, trails: c.trails, path: coursePathOf(c) }
 }, { server: false, watch: [id] })
 
-async function update(input: CourseInput, done: (ok: boolean) => void) {
+async function update(input: CourseInput, done: (ok: boolean, error?: unknown) => void) {
   try {
     await repo.saveCourse(id.value, input)
     done(true)
@@ -39,8 +39,8 @@ async function update(input: CourseInput, done: (ok: boolean) => void) {
     const path = await repo.coursePath(id.value).catch(() => null)
     await navigateTo(localePath(path ?? `/courses/${id.value}`))
   }
-  catch {
-    done(false)
+  catch (e) {
+    done(false, e)
   }
 }
 </script>

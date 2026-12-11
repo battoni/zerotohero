@@ -146,7 +146,7 @@
 
 <script setup lang="ts">
 import type { CourseInput, TrackSummary } from '~~/shared/types/domain'
-import { COURSE_DEFAULT_EMOJI, COURSE_LIMITS, matchesQuery, moveItem } from '~~/shared/utils/course'
+import { COURSE_DEFAULT_EMOJI, COURSE_LIMITS, isCourseSlugConflict, matchesQuery, moveItem } from '~~/shared/utils/course'
 import { TRACK_COLORS, TRACK_VISIBILITIES } from '~~/shared/utils/track-list'
 
 const props = defineProps<{
@@ -155,7 +155,7 @@ const props = defineProps<{
   /** Trails already in the course that the picker list may not have (archived ones). */
   initialTrails?: TrackSummary[]
 }>()
-const emit = defineEmits<{ save: [input: CourseInput, done: (ok: boolean) => void] }>()
+const emit = defineEmits<{ save: [input: CourseInput, done: (ok: boolean, error?: unknown) => void] }>()
 const repo = useRepo()
 const localePath = useLocalePath()
 
@@ -233,9 +233,9 @@ function save() {
     visibility: form.visibility,
     // Only trails that still exist (one deleted in another tab drops out).
     trackIds: selected.value.map(t => t.id),
-  }, (ok) => {
+  }, (ok, error) => {
     saving.value = false
-    if (!ok) errorKey.value = 'course.errorSave'
+    if (!ok) errorKey.value = isCourseSlugConflict(error) ? 'course.errorSlugTaken' : 'course.errorSave'
   })
 }
 </script>

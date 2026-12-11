@@ -227,6 +227,7 @@ export interface Database {
         created_at: string
         updated_at: string
       }, 'title'>
+      // The API reads only course_id and track_id; the order comes from course_trails() (K19).
       course_tracks: Table<{
         course_id: string
         track_id: string
@@ -293,6 +294,8 @@ export interface Database {
       ai_build_files_to_sweep: { Args: { p_limit?: number }, Returns: { name: string, file_id: string | null, reason: 'orphan' | 'size' }[] }
       save_course: { Args: { p_course: string | null, payload: Json }, Returns: string }
       resolve_course: { Args: { p_handle: string, p_slug: string }, Returns: { course_id: string, handle: string, slug: string }[] }
+      /** The trails of these courses the caller sees, numbered 1..n per course (K19). */
+      course_trails: { Args: { p_courses: string[] }, Returns: { course_id: string, track_id: string, position: number }[] }
       course_slug_base: { Args: { p_title: string }, Returns: string }
     }
     Enums: {

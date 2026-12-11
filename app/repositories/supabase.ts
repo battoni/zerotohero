@@ -237,15 +237,15 @@ export function createSupabaseRepository(client: Client): DataRepository {
   }
 
   /**
-   * Courses with the trails the caller sees, in course order (docs/spec-courses.md). RLS on
-   * course_tracks already leaves out any trail the caller may not see (K2), so a hidden
-   * trail never reaches this code; the trails read is filtered by RLS again.
+   * Courses with the trails the caller sees, in course order (docs/spec-courses.md).
+   * course_trails() leaves out any trail the caller may not see (K2) and numbers the rest
+   * 1..n, so a hidden trail never reaches this code, not even as a gap (K19); the trails
+   * read is filtered by RLS again.
    */
   const toCourses = async (rows: CourseRow[]): Promise<CourseDetail[]> => {
     if (!rows.length) return []
     const me = await uid()
-    const { data: links, error } = await client.from('course_tracks').select('course_id, track_id, position')
-      .in('course_id', rows.map(r => r.id)).order('position')
+    const { data: links, error } = await client.rpc('course_trails', { p_courses: rows.map(r => r.id) })
     fail(error)
     const trackIds = [...new Set((links ?? []).map(l => l.track_id))]
     const [tracksRes, owners] = await Promise.all([

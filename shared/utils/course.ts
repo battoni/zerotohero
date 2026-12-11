@@ -1,8 +1,8 @@
 // Courses (docs/spec-courses.md): limits, slug base, address and combined progress. Pure,
 // shared by the app, the demo repository, the server and the MCP tools.
-import type { CourseProgress } from '../types/domain'
+import type { CourseProgress, PublicProfileCourse } from '../types/domain'
 import { slugify } from './slug'
-import type { TrackVisibility } from './track-list'
+import type { TrackColor, TrackVisibility } from './track-list'
 
 /** Same numbers as the checks and triggers of 20261211000200_courses.sql. */
 export const COURSE_LIMITS = {
@@ -79,4 +79,39 @@ export function matchesQuery(t: { title: string, goal?: string | null }, query: 
   const words = fold(query).split(/\s+/).filter(Boolean)
   const hay = fold(`${t.title} ${t.goal ?? ''}`)
   return words.every(w => hay.includes(w))
+}
+
+/**
+ * Whether a failed save lost its address to another of the owner's public courses: a 23505
+ * (the repositories call it handle_taken) can only be two tabs publishing courses with the same
+ * title at the same moment (K22). The form says so instead of a generic "try again"; saving
+ * again picks the next free address.
+ */
+export function isCourseSlugConflict(error: unknown): boolean {
+  return (error as { code?: unknown } | null | undefined)?.code === 'handle_taken'
+}
+
+/**
+ * The public courses of a public profile (K23), in the order given, each with the trails the
+ * visitor sees (links from course_trails(), already only public trails) and their progress.
+ */
+export function shapeProfileCourses(
+  courses: readonly { id: string, slug: string, title: string, emoji: string, color: TrackColor }[],
+  links: readonly { course_id: string, track_id: string }[],
+  progress: readonly { track_id: string, total: number, done: number }[],
+): PublicProfileCourse[] {
+  return courses.map((c) => {
+    const ids = links.filter(l => l.course_id === c.id).map(l => l.track_id)
+    const rows = ids.map(id => progress.find(p => p.track_id === id))
+    return {
+      id: c.id,
+      slug: c.slug,
+      title: c.title,
+      emoji: c.emoji,
+      color: c.color,
+      trailCount: ids.length,
+      done: rows.reduce((n, p) => n + (p?.done ?? 0), 0),
+      total: rows.reduce((n, p) => n + (p?.total ?? 0), 0),
+    }
+  })
 }

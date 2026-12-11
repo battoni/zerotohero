@@ -42,6 +42,7 @@ const profile: PublicProfileData = {
     { id: 'a', title: 'One', emoji: '🎯', color: 'violet', done: 1, total: 2 },
     { id: 'b', title: 'Two', emoji: '🦀', color: 'coral', done: 0, total: 5 },
   ],
+  courses: [],
 }
 
 describe('previewMeta: public trail', () => {

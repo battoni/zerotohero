@@ -75,7 +75,7 @@ const handle = computed(() => String(route.params.handle))
 const { loggedIn } = useSession()
 const loginPath = useLoginPath()
 
-// Signed out: someone with a public trail renders read-only from server data; anyone else goes to sign in.
+// Signed out: someone with a public trail or public course (K23) renders read-only from server data; anyone else goes to sign in.
 const publicProfile = await usePublicData('users', handle)
 const preview = usePreviewMeta(() => (publicProfile.value ? { kind: 'profile', profile: publicProfile.value } : null))
 // Not public to a visitor: the server answers 200 with the generic tags (preview robots such as

@@ -50,6 +50,13 @@ function seed() {
       { course_id: C_OTHER, track_id: T3, position: 0, created_at: '' },
     ],
   })
+  // course_trails() (K19): the rows the caller sees, numbered 1..n per course.
+  db.rpc.course_trails = ({ p_courses }) => {
+    const ids = p_courses as string[]
+    const links = db.tables.course_tracks!.filter(l => ids.includes(l.course_id as string))
+      .sort((a, b) => (a.position as number) - (b.position as number))
+    return { data: links.map(l => ({ course_id: l.course_id, track_id: l.track_id, position: links.filter(x => x.course_id === l.course_id).indexOf(l) + 1 })), error: null }
+  }
   const client = fakeClient(db) as unknown as ToolContext['client']
   ctx = {
     client,
@@ -107,6 +114,7 @@ describe('course tools', () => {
     await runTool('list_my_courses', ctx, {})
     await runTool('get_course', ctx, { course_id: C1 })
     expect(db.calls.filter(c => c.kind !== 'rpc')).toEqual([])
-    expect(db.calls.filter(c => c.kind === 'rpc')).toEqual([])
+    // The only RPC is the read-only course_trails (the order, K19); never save_course.
+    expect([...new Set(db.calls.filter(c => c.kind === 'rpc').map(c => c.name))]).toEqual(['course_trails'])
   })
 })

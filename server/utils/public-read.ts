@@ -4,7 +4,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~~/shared/types/database'
 import type { Phase, PublicCourseData, PublicProfileData, PublicShowcaseTrail, PublicTrackData } from '~~/shared/types/domain'
-import { courseProgress } from '~~/shared/utils/course'
+import { courseProgress, shapeProfileCourses } from '~~/shared/utils/course'
 import { SHOWCASE_LIMIT, shapeShowcase } from '~~/shared/utils/showcase'
 import { asResources } from '~~/shared/utils/track-list'
 
@@ -99,24 +99,39 @@ export async function readPublicTrailByPath(handle: string, slug: string): Promi
   return hit ? readPublicTrack(hit.track_id) : null
 }
 
-/** Someone with at least one public trail, and only those trails; null otherwise. */
+/**
+ * Someone with at least one public trail or public course (K23), and only those; null
+ * otherwise. The anon policy on profiles already lets a visitor read the owner of either.
+ */
 export async function readPublicProfile(handle: string): Promise<PublicProfileData | null> {
   const db = anonClient()
   const h = handle.toLowerCase()
   if (!db || !HANDLE.test(h)) return null
   const { data: p, error } = await db.from('profiles').select('id, handle, display_name, avatar_url').eq('handle', h).maybeSingle()
   if (!logged('profile', error, p)) return null
-  const { data: tracks, error: tError } = await db.from('tracks').select('id, slug, title, emoji, color')
-    .eq('owner_id', p!.id).eq('visibility', 'public').is('archived_at', null).order('updated_at', { ascending: false })
-  if (!logged('profile tracks', tError, tracks) || !tracks!.length) return null
-  const { data: progress, error: pError } = await db.from('track_progress').select('track_id, total, done').in('track_id', tracks!.map(t => t.id))
+  const [tracksRes, coursesRes] = await Promise.all([
+    db.from('tracks').select('id, slug, title, emoji, color')
+      .eq('owner_id', p!.id).eq('visibility', 'public').is('archived_at', null).order('updated_at', { ascending: false }),
+    db.from('courses').select('id, slug, title, emoji, color')
+      .eq('owner_id', p!.id).eq('visibility', 'public').order('updated_at', { ascending: false }),
+  ])
+  const tracks = logged('profile tracks', tracksRes.error, tracksRes.data)
+  const courses = logged('profile courses', coursesRes.error, coursesRes.data)
+  if (!tracks || !courses || (!tracks.length && !courses.length)) return null
+  const links = courses.length ? await db.rpc('course_trails', { p_courses: courses.map(c => c.id) }) : { data: [], error: null }
+  if (!logged('profile course trails', links.error, links.data)) return null
+  const ids = [...new Set([...tracks.map(t => t.id), ...links.data!.map(l => l.track_id)])]
+  const { data: progress, error: pError } = ids.length
+    ? await db.from('track_progress').select('track_id, total, done').in('track_id', ids)
+    : { data: [], error: null }
   if (!logged('progress', pError, progress)) return null
   return {
     profile: { handle: p!.handle, displayName: p!.display_name, avatarUrl: p!.avatar_url },
-    tracks: tracks!.map((t) => {
+    tracks: tracks.map((t) => {
       const pr = progress!.find(x => x.track_id === t.id)
       return { id: t.id, slug: t.slug, title: t.title, emoji: t.emoji, color: t.color, done: pr?.done ?? 0, total: pr?.total ?? 0 }
     }),
+    courses: shapeProfileCourses(courses, links.data!, progress!),
   }
 }
 
@@ -143,8 +158,9 @@ export async function readPublicShowcase(): Promise<PublicShowcaseTrail[]> {
 
 /**
  * A public course (docs/spec-courses.md) with only its public, non-archived trails, in
- * order: the anon policies of course_tracks and tracks leave every other trail out (K2), so
- * a private trail is neither listed nor counted. Null for anything but a public course.
+ * order: course_trails() repeats the anon policies of course_tracks and tracks, leaving every
+ * other trail out (K2) and numbering the rest 1..n (K19), so a private trail is neither
+ * listed, counted nor betrayed by a gap. Null for anything but a public course.
  */
 export async function readPublicCourse(id: string): Promise<PublicCourseData | null> {
   const db = anonClient()
@@ -154,10 +170,10 @@ export async function readPublicCourse(id: string): Promise<PublicCourseData | n
   if (!logged('course', error, c)) return null
   const [owner, links] = await Promise.all([
     db.from('profiles').select('handle, display_name, avatar_url').eq('id', c!.owner_id).maybeSingle(),
-    db.from('course_tracks').select('track_id, position').eq('course_id', id).order('position'),
+    db.rpc('course_trails', { p_courses: [id] }),
   ])
   if (!logged('course owner', owner.error, owner.data) || !logged('course trails', links.error, links.data)) return null
-  const ids = links.data!.map(l => l.track_id)
+  const ids = [...links.data!].sort((a, b) => a.position - b.position).map(l => l.track_id)
   const [tracks, progress] = ids.length
     ? await Promise.all([
         db.from('tracks').select('id, slug, title, emoji, color').in('id', ids).eq('visibility', 'public').is('archived_at', null),

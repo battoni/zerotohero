@@ -219,9 +219,23 @@ export interface PublicShowcaseTrail {
   owner: PublicOwner
 }
 
+/** A public course on a public profile (docs/spec-courses.md, K23): only its public trails count. */
+export interface PublicProfileCourse {
+  id: string
+  slug: string
+  title: string
+  emoji: string
+  color: TrackColor
+  trailCount: number
+  done: number
+  total: number
+}
+
+/** Someone with a public trail or a public course (K23), and only those. */
 export interface PublicProfileData {
   profile: PublicOwner
   tracks: (Pick<Track, 'id' | 'slug' | 'title' | 'emoji' | 'color'> & { done: number, total: number })[]
+  courses: PublicProfileCourse[]
 }
 
 /** Where a pretty URL points now (resolve_track). */
