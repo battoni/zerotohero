@@ -7,6 +7,12 @@
  * Only transform, opacity, clip-path and stroke offsets move.
  */
 
+/* Layer order, as Tailwind declares it in main.css. When this file loads first (dev server, or a
+ * visit that starts on the landing page), its `@layer components` would otherwise be the first
+ * layer named, so `base` (preflight) would rank above `components` and undo .field and friends
+ * on every later page. */
+@layer theme, base, components, utilities;
+
 /* In the components layer, so Tailwind utilities on the same elements (md:hidden…) win. */
 @layer components {
 .lp {
