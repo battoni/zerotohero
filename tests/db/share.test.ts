@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Sharing a trail or a course with friends (docs/spec-notifications.md, N20+; migration
-// 20261211000500_share.sql): only accepted friends, only what each recipient can see (never
+// 20261211000600_share.sql): only accepted friends, only what each recipient can see (never
 // a private title through the notification), dedupe within 24 hours, the hourly limit, the
 // friend list of the dialog, AI tokens refused.
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -184,7 +184,7 @@ describe('access', () => {
 
   it('no new function calls set_config', async () => {
     const r = await rows<{ proname: string }>(db, `select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc ilike '%set_config%' order by 1`)
-    expect(r.map(x => x.proname)).toEqual(['complete_milestone', 'create_track', 'reopen_milestone', 'update_track'])
+    expect(r.map(x => x.proname)).toEqual(['complete_milestone', 'create_track', 'reopen_milestone', 'save_course', 'update_track'])
   })
 
   it('deleting the course or the trail deletes the notifications about it', async () => {

@@ -1,5 +1,5 @@
 // Sharing a trail or a course (docs/spec-notifications.md, N20+): the pure rules of the dialog
-// and the demo repository with the rules of 20261211000500_share.sql.
+// and the demo repository with the rules of 20261211000600_share.sql.
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'

@@ -615,7 +615,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
   const recentlyDeclined = (r: DemoJoinRequest) => r.status === 'declined' && !!r.decidedAt && Date.parse(r.decidedAt) > now().getTime() - JOIN_LIMITS.declineDays * DAY
   const looksRequested = (r: DemoJoinRequest | undefined) => !!r && !r.withdrawnAt && (r.status === 'pending' || recentlyDeclined(r))
 
-  // ---- Notifications: the rules of 20261211000400_notifications.sql ----
+  // ---- Notifications: the rules of 20261211000500_notifications.sql ----
   const COLLAPSE = NOTIFICATION_LIMITS.collapseMinutes * 60_000
   type Refs = Partial<Pick<DemoNotification, 'trackId' | 'milestoneId' | 'activityId' | 'suggestionId'>>
   /** As public.notify: never the actor; inside the window the newest row of the group absorbs the event (N3, N4). */
@@ -1492,7 +1492,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       persist()
     },
 
-    // ---- Share a trail or a course (20261211000500_share.sql) ----
+    // ---- Share a trail or a course (20261211000600_share.sql) ----
 
     async shareTargets(kind, id) {
       if (!shareVisibleTo(kind, id, state.meId)) return []

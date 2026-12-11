@@ -1,5 +1,5 @@
 // Pure rules of the Share dialog (docs/spec-notifications.md, N20+), shared by the dialog, the
-// demo repository and the tests. The same numbers live in 20261211000500_share.sql.
+// demo repository and the tests. The same numbers live in 20261211000600_share.sql.
 import type { ShareTarget } from '../types/domain'
 import type { TrackVisibility } from './track-list'
 

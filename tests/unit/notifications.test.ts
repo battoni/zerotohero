@@ -1,6 +1,6 @@
 // The notification center (docs/spec-notifications.md): the pure rules, the Supabase
 // mapping, the tick helper, and the demo repository with the rules of
-// 20261211000400_notifications.sql (each event to the right person, never the actor,
+// 20261211000500_notifications.sql (each event to the right person, never the actor,
 // collapsing, retraction, privacy when access is lost, marking read).
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'

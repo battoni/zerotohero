@@ -4,7 +4,7 @@ import type { AppNotification, NotificationKind } from '../types/domain'
 import { trailPath } from './slug'
 import { coursePath } from './course'
 
-/** Numbers of the feature, as in 20261211000400_notifications.sql. */
+/** Numbers of the feature, as in 20261211000500_notifications.sql. */
 export const NOTIFICATION_LIMITS = {
   /** Items in the bell's panel. */
   panel: 8,

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The notification center (docs/spec-notifications.md; migration 20261211000400_notifications.sql).
+// The notification center (docs/spec-notifications.md; migration 20261211000500_notifications.sql).
 // Every event writes one notification for the right person only, never for the actor; noisy
 // kinds collapse; titles hide when access is lost; the tick's nudges are idempotent and
 // bounded; retention and the per-person cap; RLS for other people, anonymous callers and AI
@@ -334,9 +334,9 @@ describe('RLS', () => {
     for (const p of policies) expect(`${p.qual ?? ''} ${p.with_check ?? ''}`).toMatch(/client_id/)
   })
 
-  it('no new function calls set_config (the four stay four)', async () => {
+  it('no new function calls set_config (the five of ai-token-guard stay five)', async () => {
     const r = await rows<{ proname: string }>(db, `select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc ilike '%set_config%' order by 1`)
-    expect(r.map(x => x.proname)).toEqual(['complete_milestone', 'create_track', 'reopen_milestone', 'update_track'])
+    expect(r.map(x => x.proname)).toEqual(['complete_milestone', 'create_track', 'reopen_milestone', 'save_course', 'update_track'])
   })
 })
 
