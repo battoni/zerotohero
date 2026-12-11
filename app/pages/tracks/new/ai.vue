@@ -204,7 +204,7 @@
         <p class="text-sm">
           <i18n-t keypath="aiBuild.notConnectedSettings" scope="global">
             <template #settings>
-              <NuxtLink :to="localePath('/settings')" class="font-bold text-sky underline underline-offset-2" data-testid="ai-settings-link">{{ $t('aiBuild.settingsLink') }}</NuxtLink>
+              <NuxtLink :to="localePath({ path: '/settings', query: { tab: 'ai' } })" class="font-bold text-sky underline underline-offset-2" data-testid="ai-settings-link">{{ $t('aiBuild.settingsLink') }}</NuxtLink>
             </template>
           </i18n-t>
         </p>

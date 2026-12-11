@@ -25,9 +25,17 @@ Protótipo aprovado (6 telas): artefato "The Way Out", nome antigo do projeto.
 | Explorar | `/explore` | Trilhas públicas e as de amigos, com busca (título e objetivo), filtros (populares, de amigos, recentes) e a ação "usar como modelo" |
 | Amigos | `/friends` | Feed de atividades dos amigos, "boa!" (kudos) e pedidos de amizade |
 | Perfil | `/u/:handle` | Estatísticas, mapa de 20 semanas e trilhas visíveis para quem está vendo |
-| Ajustes | `/settings` | Idioma, handle, nome exibido e sair. No modo demo, também "recomeçar o demo" |
+| Ajustes | `/settings` | Em seções (abas): Perfil (handle, nome exibido, "Sobre mim"), Conta (idioma e sair), Apps de IA e, no modo demo, Demo ("recomeçar o demo" e "ver a demo como"). Ver "Ajustes em seções" abaixo |
 | Privacidade e termos | `/privacidade`, `/termos` | Política de privacidade e termos de uso, públicas e nos dois idiomas, com link no rodapé. Exigidas pelo Google para publicar o OAuth. Contato e data da revisão em `app/utils/legal.ts` |
 | Erro | qualquer rota desconhecida | 404 localizada, com volta para as trilhas ou para o início |
+
+### Ajustes em seções (2026-12-11)
+O dono achou que Ajustes desperdiçava a tela: tudo empilhado à esquerda, com muito espaço vazio. Decisões:
+- **Abas, um painel por vez:** Perfil (`profile`), Conta (`account`: idioma e sair, lado a lado), Apps de IA (`ai`: "como conectar" numa coluna, "conectados" e "histórico" na outra) e, só no modo demo, Demo (`demo`: recomeçar e "ver a demo como", lado a lado). Nada novo: são os blocos que já existiam, agrupados. O cartão de ideias saiu daqui para o ícone de lâmpada no topo (`docs/spec-ideas.md`, I29). Não há tema para escolher (segue o sistema), então não há aba de preferências.
+- **No computador (≥ 1024px)** a lista de seções fica numa coluna fixa à esquerda (`sticky`) e o painel usa a largura toda do contêiner, em duas colunas onde lê melhor (no Perfil, handle e nome numa coluna e "Sobre mim" na outra). Os campos continuam limitados a 550px pela regra de `.field`. **No celular e no tablet**, a mesma lista vira uma barra de pílulas com rolagem horizontal, na altura `--control-h`, e a pílula escolhida rola para o centro (sem animação com `prefers-reduced-motion`).
+- **A aba fica na URL, como query:** `/settings` é o Perfil; `/settings?tab=account|ai|demo` as outras. Query em vez de `/settings/<aba>` porque todos os links que já existem (menu, "Editar perfil", "Ajustes › Perfil" do Montar com IA) continuam caindo no Perfil sem mudar nada, e o servidor renderiza a aba certa a partir da URL (sem divergência na hidratação). Aba desconhecida, ou `demo` fora do modo demo, cai no Perfil. "Ajustes › Apps de IA conectados" (Montar com IA) agora aponta para `?tab=ai`. Não havia link para âncora de Ajustes em e-mails nem avisos. Clique na aba entra no histórico (Voltar volta para a aba anterior); as setas trocam a aba substituindo a entrada, para o Voltar não percorrer cada aba.
+- **Padrão de acessibilidade:** `tablist`/`tab`/`tabpanel` (um painel por vez é o caso exato do padrão), com `aria-selected`, `aria-controls`, `aria-labelledby`, tabindex móvel (só a aba escolhida entra no Tab), setas nos dois eixos (a barra é horizontal no celular e vertical no computador; `aria-orientation="vertical"` só depois de montar, para o HTML do servidor nunca divergir), Home e End, ativação automática com o foco indo junto. Os painéis escondidos ficam montados (`v-show`), então o que foi digitado no Perfil não se perde ao trocar de aba.
+- **Testids:** `settings-nav`, `settings-nav-<aba>`, `settings-panel-<aba>`; os antigos continuam. Os e2e que trocam de pessoa na demo abrem `/settings?tab=demo`.
 
 ### Fica fora do MVP (agora planejado em `docs/roadmap.md`)
 - Gerador de perguntas com IA

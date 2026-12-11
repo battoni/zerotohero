@@ -638,12 +638,15 @@
     "aboutMeHint": "Só você e os apps de IA que você conectar veem isto; nunca aparece no seu perfil público. O Montar com IA usa.",
     "aboutMePlaceholder": "Seu nível, horas por semana, orçamento, como gosta de aprender…",
     "aboutMeError": "Não deu para salvar o “Sobre mim”. Tente de novo.",
-    "ideas": {
-      "title": "Ideias e bugs",
-      "body": "Sentiu falta de algo, ou algo quebrou? É no quadro que você conta pra gente e vê o que está planejado.",
-      "open": "Abrir o quadro",
-      "report": "Relatar um bug"
-    }
+    "nav": {
+      "label": "Seções dos ajustes",
+      "profile": "Perfil",
+      "account": "Conta",
+      "ai": "Apps de IA",
+      "demo": "Demo"
+    },
+    "languageBody": "Menus e botões aparecem neste idioma. O que as pessoas escrevem nunca é traduzido.",
+    "accountBody": "Sair do Zero to Hero neste aparelho."
   },
   "consent": {
     "title": "Conectar um app de IA",

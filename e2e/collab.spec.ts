@@ -8,7 +8,7 @@ test.describe.configure({ mode: 'serial' })
 const PYTHON = 't-alex.python-foundations'
 
 async function seeAs(page: Page, handle: string) {
-  await go(page, '/settings')
+  await go(page, '/settings?tab=demo')
   await page.getByTestId(`settings-demo-as-${handle}`).click()
   await expect(page.getByTestId(`settings-demo-as-${handle}`)).toHaveAttribute('aria-pressed', 'true')
 }
@@ -125,7 +125,7 @@ test('after switching persona, a full page load hydrates without mismatches', as
     if (/hydration/i.test(m.text())) mismatches.push(m.text())
   })
   // The server has no persona (demo state lives in the browser); the first frame must match it.
-  for (const path of ['/settings', '/u/luiza/vue-3-from-zero-to-senior', '/tracks/new', '/tracks', '/settings']) await go(page, path)
+  for (const path of ['/settings', '/u/luiza/vue-3-from-zero-to-senior', '/tracks/new', '/tracks', '/settings?tab=demo']) await go(page, path)
   await expect(page.getByTestId('settings-demo-as-luiza')).toHaveAttribute('aria-pressed', 'true')
   expect(mismatches).toEqual([])
 })

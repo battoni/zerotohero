@@ -3,7 +3,7 @@ import { enterDemo, go } from './helpers'
 
 test('settings explains how to connect an AI app', async ({ page }) => {
   await enterDemo(page)
-  await go(page, '/settings')
+  await go(page, '/settings?tab=ai')
   await expect(page.getByTestId('settings-ai')).toBeVisible()
   await expect(page.getByTestId('settings-ai-url')).toHaveText(/\/mcp$/)
   await expect(page.getByTestId('settings-ai-command')).toContainText('claude mcp add --transport http zerotohero')

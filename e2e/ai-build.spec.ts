@@ -57,7 +57,7 @@ test('builds a prompt from /tracks/new and copies it', async ({ page }) => {
   // Demo has no connected app: the page explains how to connect, and the paste route.
   await expect(page.getByTestId('ai-not-connected')).toBeVisible()
   await expect(page.getByTestId('ai-mcp-url')).toHaveText(/\/mcp$/)
-  await expect(page.getByTestId('ai-settings-link')).toHaveAttribute('href', '/settings')
+  await expect(page.getByTestId('ai-settings-link')).toHaveAttribute('href', '/settings?tab=ai')
   await page.getByTestId('ai-copy-mcp').click()
   expect(await copied()).toMatch(/\/mcp$/)
   await page.getByTestId('ai-paste-link').click()
@@ -108,6 +108,7 @@ test('signing out empties the draft, so the next account in the browser cannot s
   await page.getByTestId('ai-research').fill('Something private I found')
   // Client-side navigation all the way: a reload would reset the state anyway.
   await page.getByTestId('ai-settings-link').click()
+  await page.getByTestId('settings-nav-account').click()
   await page.getByTestId('settings-signout').click()
   await page.waitForURL(url => new URL(url).pathname === '/')
   await page.getByTestId('landing-demo').click()

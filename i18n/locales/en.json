@@ -638,12 +638,15 @@
     "aboutMeHint": "Only you and the AI apps you connect see this; it never shows on your public profile. Build with AI uses it.",
     "aboutMePlaceholder": "Your level, hours per week, budget, how you like to learn…",
     "aboutMeError": "Couldn't save “About me”. Try again.",
-    "ideas": {
-      "title": "Ideas & bug reports",
-      "body": "Missing something, or something broke? The board is where you tell us, and where you see what's planned.",
-      "open": "Open the board",
-      "report": "Report a bug"
-    }
+    "nav": {
+      "label": "Settings sections",
+      "profile": "Profile",
+      "account": "Account",
+      "ai": "AI apps",
+      "demo": "Demo"
+    },
+    "languageBody": "Menus and buttons appear in this language. What people write is never translated.",
+    "accountBody": "Sign out of Zero to Hero on this device."
   },
   "consent": {
     "title": "Connect an AI app",

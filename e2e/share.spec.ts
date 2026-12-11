@@ -12,7 +12,7 @@ const PYTHON = '/tracks/t-alex.python-foundations'
 const ENGLISH = '/u/ana/technical-english'
 
 async function seeAs(page: Page, handle: string) {
-  await go(page, '/settings')
+  await go(page, '/settings?tab=demo')
   await page.getByTestId(`settings-demo-as-${handle}`).click()
   await expect(page.getByTestId(`settings-demo-as-${handle}`)).toHaveAttribute('aria-pressed', 'true')
 }
