@@ -11,6 +11,7 @@ export function useSession() {
   // The session lands before the claims right after a password sign-in; either one means signed in.
   const session = useSupabaseSession()
   const me = useState<Profile | null>('me', () => null)
+  const aiBuildDraft = useState(AI_BUILD_DRAFT, emptyAiBuildDraft)
 
   const loggedIn = computed(() => (mode === 'demo' ? demoSession.value : !!(user.value || session.value)))
   const userId = computed(() => (mode === 'demo' ? null : (user.value?.sub as string | undefined) ?? null))
@@ -55,6 +56,8 @@ export function useSession() {
 
   async function signOut() {
     me.value = null
+    // Sign-out navigates without a reload: drop what this account typed, so the next one can't see it.
+    aiBuildDraft.value = emptyAiBuildDraft()
     if (mode === 'demo') {
       demoSession.value = false
       demoCookie.value = ''
