@@ -2,7 +2,7 @@
 import type { H3Event } from 'h3'
 import en from '~~/i18n/locales/en.json'
 import ptBR from '~~/i18n/locales/pt-BR.json'
-import { defaultCard, renderCard, type CardFont } from '../og/card'
+import { defaultCard, emojiCode, renderCard, twemoji, type CardFont, type EmojiLoader } from '../og/card'
 import { loadFonts } from '../og/fonts'
 
 type Node = Parameters<typeof renderCard>[0]
@@ -19,6 +19,17 @@ function cardFonts(): Promise<CardFont[]> {
     throw e
   })
   return fonts
+}
+
+// The editor's emoji ship with the server (server/assets/emoji, Twemoji 15.1.0, CC-BY 4.0), so a
+// cold card does not wait ~0.5 s on jsDelivr for them; any other emoji is still fetched.
+const bundledEmoji: EmojiLoader = async (emoji) => {
+  const code = emojiCode(emoji)
+  if (/^[0-9a-f-]{2,64}$/.test(code)) {
+    const svg = await useStorage('assets:server').getItemRaw(`emoji/${code}.svg`).catch(() => null)
+    if (svg) return `data:image/svg+xml;base64,${Buffer.from(svg as ArrayBuffer).toString('base64')}`
+  }
+  return twemoji(emoji)
 }
 
 /** `?lang=pt-BR` picks the card language; anything else is English. */
@@ -51,7 +62,7 @@ export async function sendCard(event: H3Event, node: Node | null, lang: Lang) {
   const generic = () => defaultCard({ slogan: ogMessages(lang).meta.slogan })
   let png: Buffer
   try {
-    png = await renderCard(node ?? generic(), all)
+    png = await renderCard(node ?? generic(), all, bundledEmoji)
   }
   catch (e) {
     console.error('[og] card failed, sending the generic one:', e)

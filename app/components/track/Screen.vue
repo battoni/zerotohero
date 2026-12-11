@@ -180,6 +180,19 @@ watch([address, mounted], ([to, ready]) => {
   navigateTo({ path: localePath(to), query: route.query, hash: route.hash }, { replace: true })
 })
 
+// Warm the link preview: a public trail's card is drawn on first request, and a cold one can be
+// too slow for WhatsApp. Asking for it here (once per trail per tab) puts it in Vercel's edge
+// cache and wakes the server before the link is pasted anywhere.
+const dataMode = useDataMode()
+// A signed-out visitor only ever gets public trails; a signed-in one sees the visibility.
+const warmId = computed(() => {
+  if (track.value) return track.value.visibility === 'public' && !track.value.archived ? track.value.id : null
+  return publicTrack.value?.id ?? null
+})
+watch([warmId, mounted], ([tid, ready]) => {
+  if (ready && tid && dataMode === 'supabase') warmPreview(tid)
+}, { immediate: true })
+
 const bursts = reactive<Record<string, number>>({})
 const busy = ref(false)
 const actionError = ref(false)
