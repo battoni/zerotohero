@@ -20,7 +20,7 @@
       <div
         v-for="m in phase.milestones"
         :key="m.id"
-        class="relative grid grid-cols-[34px_minmax(0,1fr)_auto] items-start gap-3 pb-3.5"
+        class="relative grid grid-cols-[34px_minmax(0,1fr)] items-start gap-x-3 gap-y-1 pb-3.5 sm:grid-cols-[34px_minmax(0,1fr)_auto] sm:gap-3"
         :data-testid="`milestone-${m.id}`"
         :data-done="m.completedAt ? 'true' : 'false'"
       >
@@ -76,7 +76,9 @@
             </span>
           </div>
         </div>
-        <span class="num whitespace-nowrap pt-2 text-xs text-muted">
+        <!-- On phones the date sits under the title, so a long title keeps the full width (the date
+             column squeezed it into one word per line at 360px). From sm up it is a column again. -->
+        <span v-if="m.completedAt || m.dueDate" class="num col-start-2 whitespace-nowrap text-xs text-muted sm:col-start-auto sm:pt-2" :data-testid="`milestone-date-${m.id}`">
           <template v-if="m.completedAt">{{ $t('track.doneOn', { date: formatDate(m.completedAt, locale) }) }}</template>
           <template v-else-if="m.dueDate">{{ $t('track.due', { date: formatDate(m.dueDate, locale) }) }}</template>
         </span>
