@@ -1,5 +1,5 @@
 import type {
-  AiActivity, CollabBadges, CollabInvite, Collaboration, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile,
+  AiActivity, AiBuild, AiBuildFile, AiBuildInput, CollabBadges, CollabInvite, Collaboration, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile,
   ProfileDetail, ResolvedTrail, SuggestionInput, SuggestionPayload, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 
@@ -70,6 +70,25 @@ export interface DataRepository {
   completeSharedMilestone(milestoneId: string, input?: CompleteInput): Promise<void>
   reopenSharedMilestone(milestoneId: string): Promise<void>
   collabBadges(): Promise<CollabBadges>
+
+  // "Build with AI", second round (docs/spec-ai-builds.md).
+  /** My private "About me" (B3): only me and my AI apps read it; '' when never written. */
+  aboutMe(): Promise<string>
+  setAboutMe(text: string): Promise<void>
+  /** My saved builds with their files, newest first. */
+  listBuilds(): Promise<AiBuild[]>
+  getBuild(id: string): Promise<AiBuild | null>
+  /** Saves goal and research under the id the page made (B6): updates it, or creates it the first time. */
+  saveBuild(input: AiBuildInput): Promise<void>
+  /** Removes the files from storage first, then the build (B9). */
+  deleteBuild(id: string): Promise<void>
+  /** Registers the file, then uploads it (B8). Demo mode refuses with `forbidden` (B16). */
+  addBuildFile(buildId: string, file: File): Promise<AiBuildFile>
+  removeBuildFile(fileId: string): Promise<void>
+  /** A short-lived download link with the original name (B22). */
+  buildFileUrl(fileId: string): Promise<string>
+  /** Links an open build of mine to a trail of mine (B10, B13). */
+  linkBuild(buildId: string, trackId: string): Promise<void>
 }
 
 export class RepoError extends Error {

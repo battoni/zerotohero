@@ -4,9 +4,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~~/shared/types/database'
 import type {
-  CollabMember, CompleteInput, Evidence, FeedItem, FriendState, Friends, Milestone, MilestoneInput, Phase, Profile, ProfileDetail,
+  AiBuild, AiBuildFile, CollabMember, CompleteInput, Evidence, FeedItem, FriendState, Friends, Milestone, MilestoneInput, Phase, Profile, ProfileDetail,
   Suggestion, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
+import { BUILD_LIMITS, buildFileIssue, buildFileType, storagePathOf } from '~~/shared/utils/ai-build'
 import { fromDbPayload, normalizeSuggestion, overlayOwnProgress, toDbPayload, type OwnProgress } from '~~/shared/utils/collab'
 import { trailPath } from '~~/shared/utils/slug'
 import { asResources, normalizeNotes } from '~~/shared/utils/track-list'
@@ -25,6 +26,11 @@ type EvidenceRow = Tables['evidences']['Row']
 type ProgressRow = Database['public']['Views']['track_progress']['Row']
 type SuggestionRow = Tables['track_suggestions']['Row']
 type CollabProgressRow = Tables['collab_progress']['Row']
+type BuildRow = Tables['ai_builds']['Row']
+type BuildFileRow = Tables['ai_build_files']['Row']
+
+/** Private bucket of build files (20261211000100_ai_builds.sql). */
+export const BUILD_BUCKET = 'ai-build-files'
 
 interface PgError { code?: string, message: string }
 
@@ -228,7 +234,7 @@ export function createSupabaseRepository(client: Client): DataRepository {
     return (data ?? []).map(f => (f.requester_id === me ? f.addressee_id : f.requester_id))
   }
 
-  return {
+  const repo: DataRepository = {
     mode: 'supabase',
 
     async me() {
@@ -837,5 +843,157 @@ export function createSupabaseRepository(client: Client): DataRepository {
       fail(error)
       return { invites: data?.[0]?.invites ?? 0, suggestions: data?.[0]?.suggestions ?? 0 }
     },
+
+    // ---- "Build with AI", second round (docs/spec-ai-builds.md) ----
+
+    async aboutMe() {
+      const me = await uid()
+      const { data, error } = await client.from('profile_private').select('about_me').eq('user_id', me).maybeSingle()
+      fail(error)
+      return data?.about_me ?? ''
+    },
+
+    async setAboutMe(text) {
+      const me = await uid()
+      const about = text.trim()
+      if ([...about].length > BUILD_LIMITS.aboutMe) throw new RepoError('invalid', 'about_me')
+      const { error } = await client.from('profile_private').upsert({ user_id: me, about_me: about }, { onConflict: 'user_id' })
+      fail(error)
+    },
+
+    async listBuilds() {
+      const { data, error } = await client.from('ai_builds').select('*').order('updated_at', { ascending: false })
+      fail(error)
+      return toBuilds(data ?? [])
+    },
+
+    async getBuild(id) {
+      if (!UUID.test(id)) return null
+      const { data, error } = await client.from('ai_builds').select('*').eq('id', id).maybeSingle()
+      fail(error)
+      return data ? (await toBuilds([data]))[0]! : null
+    },
+
+    async saveBuild(input) {
+      if (!UUID.test(input.id)) throw new RepoError('invalid', 'id')
+      const patch = { goal: input.goal.trim(), research: input.research.trim() }
+      if ([...patch.goal].length > BUILD_LIMITS.goal || [...patch.research].length > BUILD_LIMITS.research) throw new RepoError('invalid', 'size')
+      // Update first (B6): PostgREST's upsert would rewrite the key, which the API roles may not update.
+      const { data, error } = await client.from('ai_builds').update(patch).eq('id', input.id).select('id')
+      fail(error)
+      if (data?.length) return
+      const { error: insertError } = await client.from('ai_builds').insert({ id: input.id, ...patch })
+      if (insertError?.code === '23505') {
+        // Another tab created it in between.
+        const { error: again } = await client.from('ai_builds').update(patch).eq('id', input.id)
+        fail(again)
+        return
+      }
+      fail(insertError)
+    },
+
+    async deleteBuild(id) {
+      const { data: files, error } = await client.from('ai_build_files').select('storage_path').eq('build_id', id)
+      fail(error)
+      // Files first (B9): a failure leaves everything in place instead of orphaned files.
+      const paths = (files ?? []).map(f => f.storage_path)
+      if (paths.length) {
+        const { error: rmError } = await client.storage.from(BUILD_BUCKET).remove(paths)
+        if (rmError) throw new RepoError('network', rmError.message)
+      }
+      const { data, error: delError } = await client.from('ai_builds').delete().eq('id', id).select('id')
+      fail(delError)
+      if (!data?.length) throw new RepoError('not_found')
+    },
+
+    async addBuildFile(buildId, file) {
+      const me = await uid()
+      const { count, error: countError } = await client.from('ai_build_files').select('id', { count: 'exact', head: true }).eq('build_id', buildId)
+      fail(countError)
+      const issue = buildFileIssue(file, count ?? 0)
+      if (issue) throw new RepoError('invalid', issue)
+      const type = buildFileType(file.name, file.type)!
+      const id = crypto.randomUUID()
+      const path = storagePathOf(me, buildId, id)
+      const name = [...file.name.trim()].slice(-200).join('') || 'file'
+      // Register first (B8): the database checks type, size and count, and Storage only takes a registered path.
+      const { data, error } = await client.from('ai_build_files')
+        .insert({ id, build_id: buildId, name, mime_type: type, size_bytes: file.size, storage_path: path })
+        .select('*').single()
+      fail(error)
+      const { error: upError } = await client.storage.from(BUILD_BUCKET).upload(path, file, { contentType: type, upsert: false })
+      if (upError) {
+        await client.from('ai_build_files').delete().eq('id', id)
+        throw new RepoError('network', upError.message)
+      }
+      return toBuildFile(data!)
+    },
+
+    async removeBuildFile(fileId) {
+      const { data, error } = await client.from('ai_build_files').select('storage_path').eq('id', fileId).maybeSingle()
+      fail(error)
+      if (!data) throw new RepoError('not_found')
+      const { error: rmError } = await client.storage.from(BUILD_BUCKET).remove([data.storage_path])
+      if (rmError) throw new RepoError('network', rmError.message)
+      const { error: delError } = await client.from('ai_build_files').delete().eq('id', fileId)
+      fail(delError)
+    },
+
+    async buildFileUrl(fileId) {
+      const { data, error } = await client.from('ai_build_files').select('storage_path, name').eq('id', fileId).maybeSingle()
+      fail(error)
+      if (!data) throw new RepoError('not_found')
+      const { data: signed, error: signError } = await client.storage.from(BUILD_BUCKET).createSignedUrl(data.storage_path, 300, { download: data.name })
+      if (signError || !signed) throw new RepoError('network', signError?.message)
+      return signed.signedUrl
+    },
+
+    async linkBuild(buildId, trackId) {
+      const { error } = await client.rpc('link_ai_build', { p_build: buildId, p_track: trackId })
+      fail(error)
+    },
   }
+
+  /** Rows of ai_builds with their files and the current path of a linked trail. */
+  async function toBuilds(rows: BuildRow[]): Promise<AiBuild[]> {
+    if (!rows.length) return []
+    const ids = rows.map(r => r.id)
+    const trackIds = [...new Set(rows.map(r => r.track_id).filter((x): x is string => !!x))]
+    const [{ data: files, error }, tracks] = await Promise.all([
+      client.from('ai_build_files').select('*').in('build_id', ids).order('created_at'),
+      trackIds.length
+        ? client.from('tracks').select('id, owner_id, slug, visibility, archived_at').in('id', trackIds)
+        : Promise.resolve({ data: [] as Pick<TrackRow, 'id' | 'owner_id' | 'slug' | 'visibility' | 'archived_at'>[], error: null }),
+    ])
+    fail(error)
+    fail(tracks.error)
+    const owners = await profilesByIds((tracks.data ?? []).map(t => t.owner_id))
+    const paths = new Map<string, string>()
+    for (const t of tracks.data ?? []) {
+      const o = owners.get(t.owner_id)
+      if (o) paths.set(t.id, trailPath({ id: t.id, slug: t.slug, ownerHandle: o.handle, visibility: t.visibility, archived: t.archived_at !== null }))
+    }
+    return rows.map(r => ({
+      id: r.id,
+      goal: r.goal,
+      research: r.research,
+      trackId: r.track_id,
+      trackPath: r.track_id ? (paths.get(r.track_id) ?? null) : null,
+      linkedAt: r.linked_at,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      files: (files ?? []).filter(f => f.build_id === r.id).map(toBuildFile),
+    }))
+  }
+
+  return repo
 }
+
+const toBuildFile = (r: BuildFileRow): AiBuildFile => ({
+  id: r.id,
+  buildId: r.build_id,
+  name: r.name,
+  mimeType: r.mime_type,
+  size: r.size_bytes,
+  createdAt: r.created_at,
+})

@@ -3,9 +3,10 @@
 // Pure: no Nuxt imports, so unit tests can load it directly.
 import { LIMITS, contentIssues, normalizeNotes, parseTrackList, type Resource } from '~~/shared/utils/track-list'
 import { slugify, trailPath, uniqueSlug } from '~~/shared/utils/slug'
+import { BUILD_LIMITS } from '~~/shared/utils/ai-build'
 import { COLLAB_LIMITS, normalizeSuggestion, overlayOwnProgress, suggestionIssue } from '~~/shared/utils/collab'
 import type {
-  CollabMember, CollabStatus, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
+  AiBuild, CollabMember, CollabStatus, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
   ProfileDetail, Suggestion, SuggestionKind, SuggestionPayload, SuggestionStatus, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 import { RepoError, type DataRepository } from './types'
@@ -58,7 +59,15 @@ export interface DemoState {
   collaborators: Collaborator[]
   suggestions: StoredSuggestion[]
   collabProgress: CollabProgress[]
+  /**
+   * "Build with AI", second round (docs/spec-ai-builds.md, B16). Optional, so a state saved
+   * before them loads as is (no DEMO_STATE_VERSION bump): they start empty.
+   */
+  aboutMe?: Record<string, string>
+  builds?: DemoBuild[]
 }
+
+interface DemoBuild { id: string, userId: string, goal: string, research: string, trackId: string | null, linkedAt: string | null, createdAt: string, updatedAt: string }
 
 export interface DemoStorage {
   load(): DemoState | null
@@ -481,6 +490,12 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     }
   }
 
+  const myBuilds = () => (state.builds ?? []).filter(b => b.userId === state.meId)
+  const toBuild = (b: DemoBuild): AiBuild => {
+    const t = b.trackId ? trackById(b.trackId) : undefined
+    return { ...clone(b), trackPath: t ? pathOfTrack(t) : null, files: [] }
+  }
+
   const repo: DataRepository & { reset(): void, switchUser(id: string): void } = {
     mode: 'demo',
 
@@ -709,6 +724,13 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       state.collabProgress = state.collabProgress.filter(r => r.trackId !== id)
       dropActivities(a => a.trackId === id)
       for (const other of state.tracks) if (other.sourceTrackId === id) other.sourceTrackId = null
+      // As ai_builds.track_id on delete set null: the build is open again (B11).
+      for (const b of state.builds ?? []) {
+        if (b.trackId === id) {
+          b.trackId = null
+          b.linkedAt = null
+        }
+      }
       persist()
     },
 
@@ -1134,6 +1156,78 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     // AI apps connect only to the real backend.
     async aiActivity() {
       return []
+    },
+
+    // ---- "Build with AI", second round (docs/spec-ai-builds.md, B16) ----
+
+    async aboutMe() {
+      return state.aboutMe?.[state.meId] ?? ''
+    },
+
+    async setAboutMe(text) {
+      const about = text.trim()
+      if ([...about].length > BUILD_LIMITS.aboutMe) throw new RepoError('invalid', 'about_me')
+      state.aboutMe = { ...state.aboutMe, [state.meId]: about }
+      persist()
+    },
+
+    async listBuilds() {
+      return myBuilds().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(toBuild)
+    },
+
+    async getBuild(id) {
+      const b = myBuilds().find(x => x.id === id)
+      return b ? toBuild(b) : null
+    },
+
+    async saveBuild(input) {
+      const goal = input.goal.trim()
+      const research = input.research.trim()
+      if ([...goal].length > BUILD_LIMITS.goal || [...research].length > BUILD_LIMITS.research) throw new RepoError('invalid', 'size')
+      const at = now().toISOString()
+      const existing = (state.builds ?? []).find(b => b.id === input.id)
+      if (existing) {
+        if (existing.userId !== state.meId) throw new RepoError('forbidden')
+        existing.goal = goal
+        existing.research = research
+        existing.updatedAt = at
+      }
+      else {
+        if (myBuilds().length >= BUILD_LIMITS.builds) throw new RepoError('invalid', 'builds')
+        state.builds = [...(state.builds ?? []), { id: input.id, userId: state.meId, goal, research, trackId: null, linkedAt: null, createdAt: at, updatedAt: at }]
+      }
+      persist()
+    },
+
+    async deleteBuild(id) {
+      if (!myBuilds().some(b => b.id === id)) throw new RepoError('not_found')
+      state.builds = (state.builds ?? []).filter(b => b.id !== id)
+      persist()
+    },
+
+    // Files need real storage; the demo keeps the flow without them (B16).
+    async addBuildFile() {
+      throw new RepoError('forbidden', 'demo_files')
+    },
+    async removeBuildFile() {
+      throw new RepoError('not_found')
+    },
+    async buildFileUrl() {
+      throw new RepoError('not_found')
+    },
+
+    async linkBuild(buildId, trackId) {
+      const t = trackById(trackId)
+      if (!t || t.ownerId !== state.meId) throw new RepoError('not_found', 'trail not found')
+      const b = myBuilds().find(x => x.id === buildId)
+      if (!b) throw new RepoError('not_found', 'build not found')
+      if (b.trackId && b.trackId !== trackId && trackById(b.trackId)) throw new RepoError('invalid', 'already linked')
+      if (b.trackId !== trackId) {
+        b.trackId = trackId
+        b.linkedAt = now().toISOString()
+        b.updatedAt = b.linkedAt
+      }
+      persist()
     },
   }
   return repo

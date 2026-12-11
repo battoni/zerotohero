@@ -311,3 +311,34 @@ export interface CollabBadges {
   invites: number
   suggestions: number
 }
+
+/** A file attached to a saved build (docs/spec-ai-builds.md, B2). */
+export interface AiBuildFile {
+  id: string
+  buildId: string
+  name: string
+  mimeType: string
+  size: number
+  createdAt: string
+}
+
+/** A saved "Build with AI" (docs/spec-ai-builds.md, B5): open until a trail is linked to it. */
+export interface AiBuild {
+  id: string
+  goal: string
+  research: string
+  /** The trail made from it; null while the build is open (B11). */
+  trackId: string | null
+  /** Where that trail lives now; null when open or not visible. */
+  trackPath: string | null
+  linkedAt: string | null
+  createdAt: string
+  updatedAt: string
+  files: AiBuildFile[]
+}
+
+export interface AiBuildInput {
+  id: string
+  goal: string
+  research: string
+}

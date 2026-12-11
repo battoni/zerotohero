@@ -16,11 +16,15 @@ export interface FakeDb {
   rpc: Record<string, (args: Record<string, unknown>) => Result | Promise<Result>>
   /** Force an error for the next query on this table. */
   failNext: Record<string, PgError | undefined>
-  calls: { kind: 'rpc' | 'insert' | 'update' | 'delete' | 'upsert', name: string, payload: unknown }[]
+  calls: { kind: 'rpc' | 'insert' | 'update' | 'delete' | 'upsert' | 'upload' | 'remove' | 'sign', name: string, payload: unknown }[]
+  /** Storage objects by `bucket/path`. */
+  objects: Map<string, Blob>
+  /** Force the next storage call of this kind to fail. */
+  storageFail: Partial<Record<'upload' | 'remove' | 'download' | 'sign', string>>
 }
 
 export function fakeDb(tables: Record<string, Row[]> = {}): FakeDb {
-  return { tables: { profiles: [], tracks: [], phases: [], milestones: [], evidences: [], track_follows: [], friendships: [], ai_activity: [], ...tables }, rpc: {}, failNext: {}, calls: [] }
+  return { tables: { profiles: [], tracks: [], phases: [], milestones: [], evidences: [], track_follows: [], friendships: [], ai_activity: [], ...tables }, rpc: {}, failNext: {}, calls: [], objects: new Map(), storageFail: {} }
 }
 
 function progressView(db: FakeDb): Row[] {
@@ -44,7 +48,7 @@ class Query implements PromiseLike<Result> {
   private op: 'select' | 'insert' | 'update' | 'delete' | 'upsert' = 'select'
   private payload: unknown = null
   private joins: string[] = []
-  private single: 'one' | 'maybe' | null = null
+  private singleMode: 'one' | 'maybe' | null = null
   private max = Infinity
   private orderBy: { col: string, asc: boolean }[] = []
   private head = false
@@ -73,10 +77,11 @@ class Query implements PromiseLike<Result> {
   or() { return this }
   order(col: string, o?: { ascending?: boolean }) { this.orderBy.push({ col, asc: o?.ascending !== false }); return this }
   limit(n: number) { this.max = n; return this }
-  maybeSingle() { this.single = 'maybe'; return this }
+  maybeSingle() { this.singleMode = 'maybe'; return this }
+  single() { this.singleMode = 'one'; return this }
   insert(p: unknown) { this.op = 'insert'; this.payload = p; return this }
   update(p: unknown) { this.op = 'update'; this.payload = p; return this }
-  upsert(p: unknown) { this.op = 'upsert'; this.payload = p; return this }
+  upsert(p: unknown, _opts?: unknown) { this.op = 'upsert'; this.payload = p; return this }
   delete() { this.op = 'delete'; return this }
 
   private source(): Row[] {
@@ -93,8 +98,9 @@ class Query implements PromiseLike<Result> {
     if (this.op === 'insert' || this.op === 'upsert') {
       const rows = (Array.isArray(this.payload) ? this.payload : [this.payload]) as Row[]
       this.db.calls.push({ kind: this.op, name: this.table, payload: this.payload })
-      this.source().push(...rows.map(r => ({ id: crypto.randomUUID(), created_at: new Date().toISOString(), ...r })))
-      return { data: null, error: null }
+      const added = rows.map(r => ({ id: crypto.randomUUID(), created_at: new Date().toISOString(), ...r }))
+      this.source().push(...added)
+      return { data: this.singleMode ? added[0] ?? null : added, error: null }
     }
     const rows = this.source()
       .map((r) => {
@@ -109,6 +115,10 @@ class Query implements PromiseLike<Result> {
       .filter(r => this.filters.every(f => f(r)))
     if (this.op === 'update' || this.op === 'delete') {
       this.db.calls.push({ kind: this.op, name: this.table, payload: this.payload })
+      const ids = new Set(rows.map(r => r.id))
+      const table = this.source()
+      if (this.op === 'delete') this.db.tables[this.table] = table.filter(r => !ids.has(r.id))
+      else for (const r of table) if (ids.has(r.id)) Object.assign(r, this.payload as Row)
       return { data: rows, error: null }
     }
     for (const { col, asc } of [...this.orderBy].reverse()) {
@@ -116,7 +126,7 @@ class Query implements PromiseLike<Result> {
     }
     const limited = rows.slice(0, this.max)
     if (this.head) return { data: null, error: null, count: limited.length }
-    if (this.single) return { data: limited[0] ?? null, error: null }
+    if (this.singleMode) return { data: limited[0] ?? null, error: null }
     return { data: limited, error: null }
   }
 
@@ -134,7 +144,39 @@ export function fakeClient(db: FakeDb) {
       if (!fn) return { data: null, error: { code: '42883', message: `function ${name} does not exist` } }
       return fn(args)
     },
-    storage: { from: () => ({ remove: async () => ({ data: null, error: null }) }) },
+    storage: {
+      from: (bucket: string) => {
+        const failed = (kind: keyof FakeDb['storageFail']) => {
+          const message = db.storageFail[kind]
+          if (message) db.storageFail[kind] = undefined
+          return message ? { message } : null
+        }
+        return {
+          upload: async (path: string, body: Blob) => {
+            db.calls.push({ kind: 'upload', name: bucket, payload: path })
+            const error = failed('upload')
+            if (!error) db.objects.set(`${bucket}/${path}`, body)
+            return { data: error ? null : { path }, error }
+          },
+          remove: async (paths: string[]) => {
+            db.calls.push({ kind: 'remove', name: bucket, payload: paths })
+            const error = failed('remove')
+            if (!error) for (const p of paths) db.objects.delete(`${bucket}/${p}`)
+            return { data: null, error }
+          },
+          download: async (path: string) => {
+            const error = failed('download')
+            const blob = db.objects.get(`${bucket}/${path}`)
+            return blob && !error ? { data: blob, error: null } : { data: null, error: error ?? { message: 'Object not found' } }
+          },
+          createSignedUrl: async (path: string, ttl: number, opts?: { download?: string }) => {
+            db.calls.push({ kind: 'sign', name: bucket, payload: { path, ttl, ...opts } })
+            const error = failed('sign')
+            return error ? { data: null, error } : { data: { signedUrl: `https://storage.test/${bucket}/${path}?ttl=${ttl}` }, error: null }
+          },
+        }
+      },
+    },
     auth: {
       getUser: async () => ({ data: { user: null }, error: null }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
