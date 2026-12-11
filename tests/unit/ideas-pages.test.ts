@@ -126,4 +126,49 @@ describe('the idea page and the board', () => {
     await flushPromises()
     expect(r.find('[data-testid="ideas-tab-bug"]').text()).toBe('My bug reports')
   })
+
+  it('the board shows a page at a time; "Load more" appends the next one in the same order', async () => {
+    // Alex runs the board, so the throttle does not stop the setup.
+    for (let k = 1; k <= 31; k++) await demo.createIdea({ type: 'idea', title: `Extra idea ${String(k).padStart(2, '0')}`, description: '', area: null })
+    const total = (await demo.listIdeas({ type: 'idea', sort: 'new', status: 'all', limit: 100 })).length
+    expect(total).toBeGreaterThan(30)
+    const w = await mountSuspended(BoardPage, { route: '/ideas?sort=new&status=all' })
+    await flushPromises()
+    expect(w.findAll('[data-testid^="idea-card-"][data-type]')).toHaveLength(30)
+    await w.find('[data-testid="ideas-more"]').trigger('click')
+    await flushPromises()
+    const ids = w.findAll('[data-testid^="idea-card-"][data-type]').map(c => c.attributes('data-testid'))
+    expect(ids).toHaveLength(total)
+    expect(new Set(ids).size).toBe(total)
+    expect(w.find('[data-testid="ideas-more"]').exists()).toBe(false)
+  })
+
+  it('the admin finds the merge target by title', async () => {
+    const w = await mountSuspended(IdeaPage, { route: '/ideas/i-notion' })
+    await flushPromises()
+    await w.find('[data-testid="idea-admin-merge-search"]').setValue('weekly')
+    await new Promise(r => setTimeout(r, 300))
+    await flushPromises()
+    await w.find('[data-testid="idea-admin-merge-target"]').trigger('click')
+    await flushPromises()
+    const options = w.findAll('[data-testid^="idea-admin-merge-target-option-"]').map(o => o.attributes('data-testid'))
+    // The merged duplicate is never a target.
+    expect(options).toEqual(['idea-admin-merge-target-option-i-weekly'])
+    await w.find('[data-testid="idea-admin-merge-search"]').setValue('nothing like this')
+    await new Promise(r => setTimeout(r, 300))
+    await flushPromises()
+    expect(w.find('[data-testid="idea-admin-merge-target"]').exists()).toBe(false)
+    expect(w.find('[data-testid="idea-admin-merge-none"]').exists()).toBe(true)
+  })
+
+  it('a bug merged into one its reporter cannot read says so, instead of a dead end', async () => {
+    demo.switchUser('u-rafa')
+    const mine = await demo.createIdea({ type: 'bug', title: 'Bell count is wrong', description: '', area: null })
+    demo.switchUser(DEMO_ME)
+    await demo.mergeIdea(mine, 'i-bug-bell')
+    demo.switchUser('u-rafa')
+    const w = await mountSuspended(IdeaPage, { route: `/ideas/${mine}` })
+    await flushPromises()
+    expect(w.find('[data-testid="idea-merged"]').text()).toMatch(/another report of the same problem/)
+  })
 })

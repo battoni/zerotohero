@@ -42,7 +42,7 @@
               >
                 ↪ {{ $t('ideas.mergedInto', { title: idea.mergedIntoTitle }) }}
               </NuxtLink>
-              <p v-else class="rounded-2xl bg-surface-2 px-4 py-2.5 text-sm font-semibold" data-testid="idea-merged">↪ {{ $t('ideas.mergedIntoUnknown') }}</p>
+              <p v-else class="rounded-2xl bg-surface-2 px-4 py-2.5 text-sm font-semibold" data-testid="idea-merged">↪ {{ $t(idea.type === 'bug' ? 'ideas.mergedBug' : 'ideas.mergedIntoUnknown') }}</p>
             </template>
 
             <div v-if="idea.adminNote" class="flex flex-col gap-1 rounded-2xl border-l-4 border-violet bg-violet-soft/60 px-4 py-3" data-testid="idea-note">

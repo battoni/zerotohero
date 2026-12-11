@@ -23,11 +23,18 @@
       </div>
     </form>
 
-    <div v-if="idea.status !== 'merged' && targets.length" class="flex flex-col gap-2">
+    <div v-if="idea.status !== 'merged'" class="flex flex-col gap-2" role="group" :aria-labelledby="mergeLabelId">
+      <span :id="mergeLabelId" class="text-[13px] font-bold text-ink">{{ $t('ideas.admin.merge') }}</span>
+      <!-- The board can outgrow one list: search by title, the menu shows the newest matches. -->
       <label class="label">
-        <span class="text-ink">{{ $t('ideas.admin.merge') }}</span>
-        <UiSelect v-model="mergeInto" :options="targets.map(x => ({ value: x.id, label: x.title }))" :placeholder="$t('ideas.admin.mergeNone')" data-testid="idea-admin-merge-target" />
+        <span>{{ $t('ideas.admin.mergeSearch') }}</span>
+        <input v-model="search" type="search" class="field" :placeholder="$t('ideas.admin.mergeSearchPlaceholder')" data-testid="idea-admin-merge-search">
       </label>
+      <UiSelect
+        v-if="targets.length" v-model="mergeInto" :aria-labelledby="mergeLabelId"
+        :options="targets.map(x => ({ value: x.id, label: x.title }))" :placeholder="$t('ideas.admin.mergeNone')" data-testid="idea-admin-merge-target"
+      />
+      <p v-else-if="searched" class="text-[13px] text-muted" data-testid="idea-admin-merge-none">{{ $t('ideas.admin.mergeNoMatch') }}</p>
       <span class="text-[13px] text-muted">{{ $t('ideas.admin.mergeHint') }}</span>
       <UiBtn size="sm" class="w-fit" :disabled="busy || !mergeInto" data-testid="idea-admin-merge" @click="merge">{{ $t('ideas.admin.mergeAction') }}</UiBtn>
     </div>
@@ -44,7 +51,7 @@
 
 <script setup lang="ts">
 import type { IdeaDetail, IdeaStatus, IdeaSummary } from '~~/shared/types/domain'
-import { IDEA_LIMITS, IDEA_SETTABLE_STATUSES } from '~~/shared/utils/ideas'
+import { IDEA_LIMITS, IDEA_PAGE, IDEA_SETTABLE_STATUSES } from '~~/shared/utils/ideas'
 
 const props = defineProps<{ idea: IdeaDetail }>()
 const emit = defineEmits<{ changed: [], remove: [] }>()
@@ -90,8 +97,27 @@ async function merge() {
   if (into && await act(() => repo.mergeIdea(props.idea.id, into))) mergeInto.value = ''
 }
 
-onMounted(async () => {
-  const all = await repo.listIdeas({ type: props.idea.type, sort: 'new', status: 'all' }).catch(() => [])
-  targets.value = all.filter(x => x.id !== props.idea.id && x.status !== 'merged' && !x.hidden)
+const mergeLabelId = useId()
+const search = ref('')
+/** A search came back (so "nothing matches" means it). */
+const searched = ref(false)
+let searchSeq = 0
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+
+/** The newest ideas of the same kind whose title matches, minus this one, merged and hidden ones (the targets admin_merge_idea takes). */
+async function findTargets() {
+  const mine = ++searchSeq
+  const page = await repo.listIdeas({ type: props.idea.type, sort: 'new', status: 'all', search: search.value.trim() || undefined, limit: 50 }).catch(() => [])
+  if (mine !== searchSeq) return
+  targets.value = page.filter(x => x.id !== props.idea.id && x.status !== 'merged' && !x.hidden).slice(0, IDEA_PAGE)
+  if (!targets.value.some(x => x.id === mergeInto.value)) mergeInto.value = ''
+  searched.value = true
+}
+
+watch(search, () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(findTargets, 250)
 })
+onBeforeUnmount(() => clearTimeout(searchTimer))
+onMounted(findTargets)
 </script>

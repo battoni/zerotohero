@@ -61,18 +61,23 @@
       <p v-if="!items?.length" class="rounded-card bg-surface px-4 py-12 text-center text-muted shadow-soft" data-testid="ideas-empty">
         {{ status !== 'open' && status !== 'all' ? $t('ideas.empty.filtered') : $t(type === 'idea' ? 'ideas.empty.ideas' : 'ideas.empty.bugs') }}
       </p>
-      <ul v-else class="grid gap-3 lg:grid-cols-2" data-testid="ideas-list">
-        <li v-for="i in items" :key="i.id">
-          <IdeaCard :item="i" :busy="voting.has(i.id)" @vote="toggleVote" />
-        </li>
-      </ul>
+      <template v-else>
+        <ul class="grid gap-3 lg:grid-cols-2" data-testid="ideas-list">
+          <li v-for="i in items" :key="i.id">
+            <IdeaCard :item="i" :busy="voting.has(i.id)" @vote="toggleVote" />
+          </li>
+        </ul>
+        <div v-if="more" class="flex justify-center">
+          <UiBtn :disabled="loadingMore" data-testid="ideas-more" @click="loadMore">{{ $t('ideas.loadMore') }}</UiBtn>
+        </div>
+      </template>
     </UiState>
   </div>
 </template>
 
 <script setup lang="ts">
-import type { IdeaSort, IdeaStatusFilter, IdeaSummary, IdeaType } from '~~/shared/types/domain'
-import { IDEA_STATUSES, isStatusFilter } from '~~/shared/utils/ideas'
+import type { IdeaCursor, IdeaSort, IdeaStatusFilter, IdeaSummary, IdeaType } from '~~/shared/types/domain'
+import { IDEA_PAGE, IDEA_STATUSES, appendPage, ideaCursor, isStatusFilter } from '~~/shared/utils/ideas'
 
 const { t } = useI18n()
 useHead({ title: () => t('ideas.title') })
@@ -113,16 +118,49 @@ function setQuery(patch: Partial<{ type: IdeaType, sort: IdeaSort, status: IdeaS
   })
 }
 
+/** A full page came back: there may be more after it. */
+const more = ref(false)
+const loadingMore = ref(false)
+/** Where the last page ended, as loaded (an optimistic vote changes the item, not the cursor). */
+let cursor: IdeaCursor | null = null
+const query = () => ({ type: type.value, sort: type.value === 'bug' ? 'new' as const : sort.value, status: status.value, limit: IDEA_PAGE })
+
 async function load() {
   const mine = ++seq
   error.value = null
   items.value = null
+  more.value = false
   try {
-    const list = await repo.listIdeas({ type: type.value, sort: type.value === 'bug' ? 'new' : sort.value, status: status.value })
-    if (mine === seq) items.value = list
+    const list = await repo.listIdeas(query())
+    if (mine === seq) {
+      items.value = list
+      cursor = list.length ? ideaCursor(list.at(-1)!) : null
+      more.value = list.length >= IDEA_PAGE
+    }
   }
   catch (e) {
     if (mine === seq) error.value = e
+  }
+}
+
+/** The next page after the last item shown (keyset, in the same order). */
+async function loadMore() {
+  const after = cursor
+  if (!after || loadingMore.value) return
+  const mine = seq
+  loadingMore.value = true
+  try {
+    const page = await repo.listIdeas({ ...query(), after })
+    if (mine !== seq || !items.value) return
+    items.value = appendPage(items.value, page)
+    if (page.length) cursor = ideaCursor(page.at(-1)!)
+    more.value = page.length >= IDEA_PAGE
+  }
+  catch {
+    // The button stays; another click tries again.
+  }
+  finally {
+    loadingMore.value = false
   }
 }
 

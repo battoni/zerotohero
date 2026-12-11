@@ -1148,6 +1148,8 @@
     "hiddenFlag": "Escondida",
     "mergedInto": "Unificada com {title}",
     "mergedIntoUnknown": "Unificada com outra ideia",
+    "mergedBug": "Unificado com outro relato do mesmo problema. A equipe está acompanhando por lá.",
+    "loadMore": "Carregar mais",
     "bugPrivate": "Só você e a equipe do Zero to Hero veem este relato, imagens incluídas.",
     "form": {
       "titleIdea": "Sugerir uma ideia",
@@ -1227,6 +1229,9 @@
       "saved": "Salvo",
       "merge": "Unificar com",
       "mergeNone": "Escolha a original",
+      "mergeSearch": "Buscar pelo título",
+      "mergeSearchPlaceholder": "Digite parte do título da original",
+      "mergeNoMatch": "Nada encontrado. Tente outras palavras.",
       "mergeAction": "Unificar",
       "mergeHint": "Os votos vão para a original, e esta passa a apontar para lá.",
       "hide": "Esconder como spam",

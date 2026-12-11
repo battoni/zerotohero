@@ -1148,6 +1148,8 @@
     "hiddenFlag": "Hidden",
     "mergedInto": "Merged into {title}",
     "mergedIntoUnknown": "Merged into another idea",
+    "mergedBug": "Merged with another report of the same problem. The team is following it there.",
+    "loadMore": "Load more",
     "bugPrivate": "Only you and the Zero to Hero team see this report, screenshots included.",
     "form": {
       "titleIdea": "Suggest an idea",
@@ -1227,6 +1229,9 @@
       "saved": "Saved",
       "merge": "Merge into",
       "mergeNone": "Pick the original",
+      "mergeSearch": "Search by title",
+      "mergeSearchPlaceholder": "Type part of the original title",
+      "mergeNoMatch": "Nothing matches. Try other words.",
       "mergeAction": "Merge",
       "mergeHint": "Its votes move to the original, and it points there.",
       "hide": "Hide as spam",

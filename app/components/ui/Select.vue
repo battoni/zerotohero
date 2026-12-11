@@ -10,17 +10,19 @@
     :aria-activedescendant="open && active >= 0 ? optionId(active) : undefined"
     :disabled="disabled"
     :data-value="model ?? ''"
-    v-bind="$attrs"
+    v-bind="buttonAttrs()"
+    :aria-labelledby="labelledBy()"
     class="ui-select flex h-(--control-h) w-full max-w-[550px] min-w-0 items-center justify-between gap-2 text-left text-ink transition-[box-shadow] disabled:opacity-50"
     :class="variant === 'pill' ? 'rounded-full bg-surface-2 pl-4 pr-3 text-[13px] font-semibold' : 'rounded-xl bg-surface-2 px-3 text-sm font-medium'"
     @click="toggle"
     @keydown="onTriggerKey"
   >
-    <span class="truncate" :class="{ 'text-muted': selectedIndex < 0 }">{{ selectedIndex >= 0 ? options[selectedIndex]!.label : (placeholder ?? '') }}</span>
+    <span :id="valueId" class="truncate" :class="{ 'text-muted': selectedIndex < 0 }">{{ selectedIndex >= 0 ? options[selectedIndex]!.label : (placeholder ?? '') }}</span>
     <svg class="size-4 shrink-0 text-muted transition-transform motion-reduce:transition-none" :class="{ 'rotate-180': open }" viewBox="0 0 20 20" fill="none" aria-hidden="true">
       <path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
   </button>
+  <span v-if="ariaLabel()" :id="labelId" hidden>{{ ariaLabel() }}</span>
   <ul
     v-if="open"
     :id="listId"
@@ -28,7 +30,7 @@
     role="listbox"
     tabindex="-1"
     :popover="popoverMode"
-    :aria-labelledby="triggerId"
+    :aria-labelledby="listLabelledBy()"
     class="ui-select-list fixed z-50 m-0 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-1.5 text-ink shadow-soft"
     :style="place"
     :data-testid="testid ? `${testid}-list` : undefined"
@@ -58,8 +60,13 @@
 <script setup lang="ts" generic="T extends string | null">
 /**
  * The app's dropdown: a combobox button and a listbox (no native <select>). Attributes
- * (data-testid, aria-label, class) go on the button; each option is `${testid}-option-${value}`.
+ * (data-testid, class) go on the button; each option is `${testid}-option-${value}`.
  * The list opens in the top layer when the browser has popovers, so a sheet never clips it.
+ * An aria-label or aria-labelledby given to it never hides the value: the button is named by
+ * aria-labelledby = the label (a hidden span for an aria-label) + the visible value, so a screen
+ * reader says "Kind Video". Inside a <label>, the label names it natively, value included.
+ * Escape closes only the list: the keydown is cancelled and stopped, so a <dialog> around it
+ * (UiSheet) stays open.
  */
 defineOptions({ inheritAttrs: false })
 
@@ -77,6 +84,18 @@ const testid = computed(() => attrs['data-testid'] as string | undefined)
 const uid = useId()
 const triggerId = computed(() => (attrs.id as string | undefined) ?? `select-${uid}`)
 const listId = `select-list-${uid}`
+const labelId = `select-label-${uid}`
+const valueId = `select-value-${uid}`
+// Functions, not computeds: attrs is not reactive, but a change of attrs re-renders.
+const ariaLabel = () => attrs['aria-label'] as string | undefined
+const buttonAttrs = () => {
+  const { 'aria-label': _label, 'aria-labelledby': _labelledBy, ...rest } = attrs
+  return rest
+}
+/** The label (the ids given, or the hidden span of an aria-label), then the value. */
+const labelIds = () => (attrs['aria-labelledby'] as string | undefined) ?? (ariaLabel() ? labelId : undefined)
+const labelledBy = () => (labelIds() ? `${labelIds()} ${valueId}` : undefined)
+const listLabelledBy = () => labelIds() ?? triggerId.value
 const optionId = (i: number) => `select-${uid}-o${i}`
 
 const trigger = ref<HTMLButtonElement | null>(null)

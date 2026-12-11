@@ -39,9 +39,66 @@ describe('UiSelect', () => {
     const s = await mount()
     const t = s.trigger()
     expect(t.element.tagName).toBe('BUTTON')
-    expect(t.attributes()).toMatchObject({ 'role': 'combobox', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': 'Fruit', 'data-value': 'banana' })
+    expect(t.attributes()).toMatchObject({ 'role': 'combobox', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'data-value': 'banana' })
     expect(t.text()).toBe('Banana')
     expect(s.list()).toBeNull()
+  })
+
+  it('is named by its label and its value: an aria-label never hides the chosen option', async () => {
+    const s = await mount()
+    const t = s.trigger()
+    // aria-label on the button would replace the value in the accessible name ("Fruit" only).
+    expect(t.attributes('aria-label')).toBeUndefined()
+    const name = () => t.attributes('aria-labelledby')!.split(' ').map(id => document.getElementById(id)?.textContent?.trim()).join(' ')
+    expect(name()).toBe('Fruit Banana')
+    await s.w.setProps({ modelValue: 'cherry' })
+    expect(name()).toBe('Fruit Cherry')
+    // The list is labelled by the label alone.
+    await t.trigger('click')
+    expect(document.getElementById(s.list()!.getAttribute('aria-labelledby')!)?.textContent).toBe('Fruit')
+    // Given label ids are kept, with the value after them (a separate app: its ids restart).
+    s.w.unmount()
+    const own = await mountSuspended(UiSelect, {
+      attachTo: document.body,
+      props: { options, modelValue: 'apple' },
+      attrs: { 'data-testid': 'labelled', 'aria-labelledby': 'outside-label' },
+    })
+    const ids = own.find('[data-testid="labelled"]').attributes('aria-labelledby')!.split(' ')
+    expect(ids[0]).toBe('outside-label')
+    expect(document.getElementById(ids[1]!)?.textContent?.trim()).toBe('Apple')
+  })
+
+  it('inside a <dialog>, Escape closes only the list: the keydown is cancelled and never reaches the dialog', async () => {
+    const dialog = document.createElement('dialog')
+    document.body.appendChild(dialog)
+    const reached: string[] = []
+    dialog.addEventListener('keydown', e => reached.push(e.key))
+    dialog.addEventListener('cancel', () => reached.push('cancel'))
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '')
+    const w = await mountSuspended(UiSelect, {
+      attachTo: dialog,
+      props: { options, modelValue: 'banana' },
+      attrs: { 'data-testid': 'in-dialog', 'aria-label': 'Fruit' },
+    })
+    const t = w.find('[data-testid="in-dialog"]')
+    await t.trigger('click')
+    expect(document.querySelector('[role="listbox"]')).not.toBeNull()
+    // The browser closes a modal dialog on an Escape keydown that was not cancelled (close watcher).
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    t.element.dispatchEvent(esc)
+    await nextTick()
+    expect(esc.defaultPrevented).toBe(true)
+    expect(reached).toEqual([])
+    expect(document.querySelector('[role="listbox"]')).toBeNull()
+    expect(dialog.open).toBe(true)
+    // With the list closed, Escape is the dialog's again.
+    const again = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    t.element.dispatchEvent(again)
+    expect(again.defaultPrevented).toBe(false)
+    expect(reached).toEqual(['Escape'])
+    w.unmount()
+    dialog.remove()
   })
 
   it('opens on click with the selected option active and checked; choosing updates v-model and closes', async () => {
