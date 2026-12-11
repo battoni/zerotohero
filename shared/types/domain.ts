@@ -84,6 +84,12 @@ export interface TrackDetail extends TrackSummary {
   followers: Profile[]
   isFollowing: boolean
   isOwner: boolean
+  /**
+   * The viewer is an accepted collaborator (docs/spec-ai-trails.md, feature 3). Then the
+   * milestones' completedAt, timeSpentMinutes and evidenceCount, done, nextMilestoneTitle,
+   * lastCompletedAt and recentEvidence are the viewer's own progress, not the owner's.
+   */
+  isCollaborator: boolean
   recentEvidence: (Evidence & { milestoneTitle: string })[]
 }
 
@@ -223,4 +229,85 @@ export interface ResolvedTrail {
   id: string
   handle: string
   slug: string
+}
+
+// ---------------------------------------------------------------------------
+// Collaborative trails (docs/spec-ai-trails.md, feature 3)
+// ---------------------------------------------------------------------------
+export type CollabRole = 'owner' | 'collaborator'
+export type CollabStatus = 'pending' | 'accepted'
+export type SuggestionKind = 'add_milestone' | 'edit_milestone' | 'add_phase'
+export type SuggestionStatus = 'pending' | 'accepted' | 'rejected'
+
+/** A member of a shared trail and their own progress on it. */
+export interface CollabMember {
+  profile: Profile
+  role: CollabRole
+  /** Always 'accepted' for the owner; pending invites are listed to the owner only. */
+  status: CollabStatus
+  done: number
+  total: number
+}
+
+/**
+ * What a suggestion proposes. add_phase: title. add_milestone: title and any content.
+ * edit_milestone: only the keys that change; null clears a field.
+ */
+export interface SuggestionPayload {
+  title?: string
+  tag?: string | null
+  notes?: string | null
+  practice?: string | null
+  doneWhen?: string | null
+  resources?: Resource[] | null
+}
+
+export interface Suggestion {
+  id: string
+  trackId: string
+  kind: SuggestionKind
+  author: Profile
+  /** The phase a new milestone goes to; null when it was deleted. */
+  phaseId: string | null
+  /** The milestone an edit targets; null when it was deleted. */
+  milestoneId: string | null
+  payload: SuggestionPayload
+  /** What the owner applied after editing (edit then accept). */
+  appliedPayload: SuggestionPayload | null
+  message: string | null
+  status: SuggestionStatus
+  createdAt: string
+  decidedAt: string | null
+}
+
+export interface SuggestionInput {
+  kind: SuggestionKind
+  phaseId?: string | null
+  milestoneId?: string | null
+  payload: SuggestionPayload
+  message?: string | null
+}
+
+/** The viewer's side of a shared trail: null for anyone who is not a member. */
+export interface Collaboration {
+  role: CollabRole
+  /** Owner first. */
+  members: CollabMember[]
+  /** Owner: pending first, then the latest decided. Collaborator: their own. */
+  suggestions: Suggestion[]
+}
+
+/** An invite waiting for me: just enough of the trail to decide. */
+export interface CollabInvite {
+  trackId: string
+  title: string
+  emoji: string
+  color: TrackColor
+  owner: PublicOwner
+  invitedAt: string
+}
+
+export interface CollabBadges {
+  invites: number
+  suggestions: number
 }

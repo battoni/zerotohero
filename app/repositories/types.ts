@@ -1,6 +1,6 @@
 import type {
-  AiActivity, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile, ProfileDetail,
-  ResolvedTrail, TrackDetail, TrackInput, TrackSummary,
+  AiActivity, CollabBadges, CollabInvite, Collaboration, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile,
+  ProfileDetail, ResolvedTrail, SuggestionInput, SuggestionPayload, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 
 export type DataMode = 'demo' | 'supabase'
@@ -48,6 +48,28 @@ export interface DataRepository {
 
   /** Latest writes AI apps made for me through MCP, newest first. */
   aiActivity(limit: number): Promise<AiActivity[]>
+
+  // Collaborative trails (docs/spec-ai-trails.md, feature 3).
+  /** My side of a shared trail: members, their progress and the suggestions I may see; null when I am not a member. */
+  collaboration(trackId: string): Promise<Collaboration | null>
+  /** Owner: invite a friend (pending until they accept). */
+  inviteCollaborator(trackId: string, userId: string): Promise<void>
+  /** Owner removes anyone (or cancels an invite); a collaborator passes their own id to leave. */
+  removeCollaborator(trackId: string, userId: string): Promise<void>
+  /** Owner: everyone out, pending suggestions gone. */
+  endCollaboration(trackId: string): Promise<void>
+  myInvites(): Promise<CollabInvite[]>
+  respondInvite(trackId: string, accept: boolean): Promise<void>
+  /** Trails I collaborate on, with my own progress. */
+  listSharedTracks(): Promise<TrackSummary[]>
+  suggestChange(trackId: string, input: SuggestionInput): Promise<string>
+  withdrawSuggestion(id: string): Promise<void>
+  /** Owner: accept (optionally with an edited payload) or reject. */
+  decideSuggestion(id: string, accept: boolean, edited?: SuggestionPayload): Promise<void>
+  /** A collaborator's own progress: link or note evidence, no file. */
+  completeSharedMilestone(milestoneId: string, input?: CompleteInput): Promise<void>
+  reopenSharedMilestone(milestoneId: string): Promise<void>
+  collabBadges(): Promise<CollabBadges>
 }
 
 export class RepoError extends Error {

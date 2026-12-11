@@ -4,9 +4,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~~/shared/types/database'
 import type {
-  CompleteInput, Evidence, FeedItem, FriendState, Friends, Milestone, MilestoneInput, Phase, Profile, ProfileDetail,
-  Track, TrackDetail, TrackInput, TrackSummary,
+  CollabMember, CompleteInput, Evidence, FeedItem, FriendState, Friends, Milestone, MilestoneInput, Phase, Profile, ProfileDetail,
+  Suggestion, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
+import { fromDbPayload, normalizeSuggestion, overlayOwnProgress, toDbPayload, type OwnProgress } from '~~/shared/utils/collab'
 import { trailPath } from '~~/shared/utils/slug'
 import { asResources, normalizeNotes } from '~~/shared/utils/track-list'
 import { RepoError, type DataRepository } from './types'
@@ -20,6 +21,8 @@ type TrackRow = Tables['tracks']['Row']
 type MilestoneRow = Tables['milestones']['Row']
 type EvidenceRow = Tables['evidences']['Row']
 type ProgressRow = Database['public']['Views']['track_progress']['Row']
+type SuggestionRow = Tables['track_suggestions']['Row']
+type CollabProgressRow = Tables['collab_progress']['Row']
 
 interface PgError { code?: string, message: string }
 
@@ -87,6 +90,43 @@ const toEvidence = (r: EvidenceRow): Evidence => ({
   hasFile: r.storage_path !== null,
   createdAt: r.created_at,
 })
+
+/** A collaborator's own completion, shown as evidence on their view of the trail. */
+export const collabEvidence = (r: CollabProgressRow): Evidence | null => (r.evidence_kind
+  ? {
+      id: `cp-${r.milestone_id}`,
+      milestoneId: r.milestone_id,
+      kind: r.evidence_kind,
+      url: r.evidence_url,
+      body: r.evidence_body,
+      learned: r.learned,
+      fileName: null,
+      hasFile: false,
+      createdAt: r.completed_at,
+    }
+  : null)
+
+export const toSuggestion = (r: SuggestionRow, author: Profile): Suggestion => ({
+  id: r.id,
+  trackId: r.track_id,
+  kind: r.kind,
+  author,
+  phaseId: r.phase_id,
+  milestoneId: r.milestone_id,
+  payload: fromDbPayload(r.payload),
+  appliedPayload: r.applied_payload ? fromDbPayload(r.applied_payload) : null,
+  message: r.message,
+  status: r.status,
+  createdAt: r.created_at,
+  decidedAt: r.decided_at,
+})
+
+const ownProgress = (rows: CollabProgressRow[]): OwnProgress[] => rows.map(r => ({
+  milestoneId: r.milestone_id,
+  completedAt: r.completed_at,
+  timeSpentMinutes: r.time_spent_minutes,
+  hasEvidence: r.evidence_kind !== null,
+}))
 
 /** Content keys only when the input has them: an absent key keeps the stored value (update_track). */
 export function contentPayload(m: MilestoneInput) {
@@ -211,10 +251,16 @@ export function createSupabaseRepository(client: Client): DataRepository {
 
     async myCompletionsSince(since) {
       const me = await uid()
-      const { data, error } = await client.from('milestones').select('completed_at, tracks!inner(owner_id)')
-        .eq('tracks.owner_id', me).gte('completed_at', since.toISOString())
+      const [{ data, error }, shared] = await Promise.all([
+        client.from('milestones').select('completed_at, tracks!inner(owner_id)')
+          .eq('tracks.owner_id', me).gte('completed_at', since.toISOString()),
+        // My own progress on trails I collaborate on counts as my week too.
+        client.from('collab_progress').select('completed_at').eq('user_id', me).gte('completed_at', since.toISOString()),
+      ])
       fail(error)
-      return (data ?? []).map(r => r.completed_at).filter((c): c is string => !!c)
+      fail(shared.error)
+      return [...(data ?? []).map(r => r.completed_at), ...(shared.data ?? []).map(r => r.completed_at)]
+        .filter((c): c is string => !!c)
     },
 
     async listMyTracks() {
@@ -233,15 +279,21 @@ export function createSupabaseRepository(client: Client): DataRepository {
       const { data: row, error } = await client.from('tracks').select('*').eq('id', id).maybeSingle()
       fail(error)
       if (!row) return null
-      const [[summary], phasesRes, msRes, followsRes] = await Promise.all([
+      const isOwner = row.owner_id === me
+      const [[summary], phasesRes, msRes, followsRes, memberRes] = await Promise.all([
         summaries([row]),
         client.from('phases').select('*').eq('track_id', id).order('position'),
         client.from('milestones').select('*').eq('track_id', id).order('position'),
         client.from('track_follows').select('*').eq('track_id', id),
+        isOwner
+          ? Promise.resolve({ data: null, error: null })
+          : client.from('track_collaborators').select('status').eq('track_id', id).eq('user_id', me).eq('status', 'accepted').maybeSingle(),
       ])
       fail(phasesRes.error)
       fail(msRes.error)
       fail(followsRes.error)
+      fail(memberRes.error)
+      const isCollaborator = !!memberRes.data
       const milestones = (msRes.data ?? []).map(toMilestone)
       const phases: Phase[] = (phasesRes.data ?? []).map(p => ({
         id: p.id,
@@ -253,6 +305,22 @@ export function createSupabaseRepository(client: Client): DataRepository {
       const followers = await profilesByIds(followerIds)
 
       let recentEvidence: TrackDetail['recentEvidence'] = []
+      if (isCollaborator) {
+        const { data: own, error: ownError } = await client.from('collab_progress').select('*').eq('track_id', id).eq('user_id', me)
+        fail(ownError)
+        const detail = overlayOwnProgress({ ...summary!, phases }, ownProgress(own ?? []))
+        recentEvidence = (own ?? []).sort((a, b) => b.completed_at.localeCompare(a.completed_at))
+          .map(r => collabEvidence(r)).filter((e): e is Evidence => !!e).slice(0, 5)
+          .map(e => ({ ...e, milestoneTitle: milestones.find(m => m.id === e.milestoneId)?.title ?? '' }))
+        return {
+          ...detail,
+          followers: followerIds.map(fid => followers.get(fid)).filter((p): p is Profile => !!p),
+          isFollowing: followerIds.includes(me),
+          isOwner: false,
+          isCollaborator: true,
+          recentEvidence,
+        }
+      }
       if (milestones.length) {
         // Filter through the milestone join: a long trail would overflow an id list in the URL.
         const { data: ev, error: evError } = await client.from('evidences').select('*, milestones!inner(track_id)')
@@ -273,7 +341,8 @@ export function createSupabaseRepository(client: Client): DataRepository {
         phases,
         followers: followerIds.map(fid => followers.get(fid)).filter((p): p is Profile => !!p),
         isFollowing: followerIds.includes(me),
-        isOwner: row.owner_id === me,
+        isOwner,
+        isCollaborator: false,
         recentEvidence,
       }
     },
@@ -604,6 +673,163 @@ export function createSupabaseRepository(client: Client): DataRepository {
         targetTitle: r.target_title,
         createdAt: r.created_at,
       }))
+    },
+    async collaboration(trackId) {
+      if (!UUID.test(trackId)) return null
+      const me = await uid()
+      const { data: t, error } = await client.from('tracks').select('id, owner_id').eq('id', trackId).maybeSingle()
+      fail(error)
+      if (!t) return null
+      const [rowsRes, progressRes, suggestionsRes] = await Promise.all([
+        client.from('track_collaborators').select('*').eq('track_id', trackId).order('created_at'),
+        client.rpc('track_members_progress', { p_track: trackId }),
+        client.from('track_suggestions').select('*').eq('track_id', trackId).order('created_at', { ascending: false }).limit(100),
+      ])
+      fail(rowsRes.error)
+      fail(progressRes.error)
+      fail(suggestionsRes.error)
+      const role = t.owner_id === me ? 'owner' : (rowsRes.data ?? []).some(r => r.user_id === me && r.status === 'accepted') ? 'collaborator' : null
+      if (!role) return null
+      const progress = new Map((progressRes.data ?? []).map(p => [p.user_id, p]))
+      const total = progressRes.data?.[0]?.total ?? 0
+      // A collaborator sees the accepted members (the RLS hides pending invites from them).
+      const collabRows = (rowsRes.data ?? []).filter(r => role === 'owner' || r.status === 'accepted')
+      const suggestionRows = suggestionsRes.data ?? []
+      const people = await profilesByIds([t.owner_id, ...collabRows.map(r => r.user_id), ...suggestionRows.map(r => r.author_id)])
+      const owner = people.get(t.owner_id)
+      const members: CollabMember[] = [
+        ...(owner ? [{ profile: owner, role: 'owner' as const, status: 'accepted' as const, done: progress.get(t.owner_id)?.done ?? 0, total }] : []),
+        ...collabRows.flatMap((r) => {
+          const p = people.get(r.user_id)
+          return p ? [{ profile: p, role: 'collaborator' as const, status: r.status, done: progress.get(r.user_id)?.done ?? 0, total }] : []
+        }),
+      ]
+      const pending = suggestionRows.filter(r => r.status === 'pending').reverse()
+      const decided = suggestionRows.filter(r => r.status !== 'pending').slice(0, role === 'owner' ? 10 : 100)
+      const suggestions = [...pending, ...decided].flatMap((r) => {
+        const author = people.get(r.author_id)
+        return author ? [toSuggestion(r, author)] : []
+      })
+      return { role, members, suggestions }
+    },
+
+    async inviteCollaborator(trackId, userId) {
+      const { error } = await client.rpc('invite_collaborator', { p_track: trackId, p_user: userId })
+      fail(error)
+    },
+
+    async removeCollaborator(trackId, userId) {
+      const { error } = await client.rpc('remove_collaborator', { p_track: trackId, p_user: userId })
+      fail(error)
+    },
+
+    async endCollaboration(trackId) {
+      const { error } = await client.rpc('end_collaboration', { p_track: trackId })
+      fail(error)
+    },
+
+    async myInvites() {
+      const { data, error } = await client.rpc('my_collab_invites', {})
+      fail(error)
+      return (data ?? []).map(r => ({
+        trackId: r.track_id,
+        title: r.title,
+        emoji: r.emoji,
+        color: r.color,
+        owner: { handle: r.owner_handle, displayName: r.owner_name, avatarUrl: r.owner_avatar },
+        invitedAt: r.invited_at,
+      }))
+    },
+
+    async respondInvite(trackId, accept) {
+      const { error } = await client.rpc('respond_collab_invite', { p_track: trackId, p_accept: accept })
+      fail(error)
+    },
+
+    async listSharedTracks() {
+      const me = await uid()
+      const { data: memberships, error } = await client.from('track_collaborators').select('track_id').eq('user_id', me).eq('status', 'accepted')
+      fail(error)
+      const ids = (memberships ?? []).map(r => r.track_id)
+      if (!ids.length) return []
+      const [tracksRes, phasesRes, msRes, ownRes] = await Promise.all([
+        client.from('tracks').select('*').in('id', ids).is('archived_at', null),
+        client.from('phases').select('id, track_id, position').in('track_id', ids),
+        client.from('milestones').select('id, track_id, phase_id, title, position').in('track_id', ids),
+        client.from('collab_progress').select('*').eq('user_id', me).in('track_id', ids),
+      ])
+      fail(tracksRes.error)
+      fail(phasesRes.error)
+      fail(msRes.error)
+      fail(ownRes.error)
+      const list = await summaries(tracksRes.data ?? [])
+      return list.map((t) => {
+        const phases: Phase[] = (phasesRes.data ?? []).filter(p => p.track_id === t.id).map(p => ({
+          id: p.id,
+          title: '',
+          position: p.position,
+          milestones: (msRes.data ?? []).filter(m => m.phase_id === p.id).map(m => ({
+            id: m.id, phaseId: m.phase_id, title: m.title, tag: null, position: m.position, dueDate: null, completedAt: null,
+            timeSpentMinutes: null, evidenceCount: 0, notes: null, practice: null, doneWhen: null, resources: [],
+          })),
+        }))
+        const { phases: _phases, ...mine } = overlayOwnProgress({ ...t, phases }, ownProgress((ownRes.data ?? []).filter(r => r.track_id === t.id)))
+        return mine
+      }).sort((a, b) => (b.lastCompletedAt ?? b.createdAt).localeCompare(a.lastCompletedAt ?? a.createdAt))
+    },
+
+    async suggestChange(trackId, input) {
+      const payload = normalizeSuggestion(input.kind, input.payload)
+      const { data, error } = await client.rpc('suggest_change', {
+        p_track: trackId,
+        p_kind: input.kind,
+        p_phase: input.kind === 'add_milestone' ? (input.phaseId ?? null) : null,
+        p_milestone: input.kind === 'edit_milestone' ? (input.milestoneId ?? null) : null,
+        p_payload: toDbPayload(payload),
+        p_message: input.message?.trim() || null,
+      })
+      fail(error)
+      return data as string
+    },
+
+    async withdrawSuggestion(id) {
+      const { error } = await client.rpc('withdraw_suggestion', { p_id: id })
+      fail(error)
+    },
+
+    async decideSuggestion(id, accept, edited) {
+      let payload: ReturnType<typeof toDbPayload> | null = null
+      if (accept && edited) {
+        const { data: row, error } = await client.from('track_suggestions').select('kind').eq('id', id).maybeSingle()
+        fail(error)
+        if (!row) throw new RepoError('not_found')
+        payload = toDbPayload(normalizeSuggestion(row.kind, edited))
+      }
+      const { error } = await client.rpc('decide_suggestion', { p_id: id, p_accept: accept, p_payload: payload })
+      fail(error)
+    },
+
+    async completeSharedMilestone(milestoneId, input?: CompleteInput) {
+      const ev = input?.evidence
+      if (ev && ev.kind !== 'link' && ev.kind !== 'note') throw new RepoError('invalid', 'evidence_kind')
+      const { error } = await client.rpc('complete_shared_milestone', {
+        p_milestone: milestoneId,
+        p_completed_at: input?.completedAt ?? null,
+        p_minutes: input?.timeSpentMinutes ?? null,
+        p_evidence: ev ? { kind: ev.kind, url: ev.url?.trim() || null, body: ev.body?.trim() || null, learned: ev.learned?.trim() || null } : null,
+      })
+      fail(error)
+    },
+
+    async reopenSharedMilestone(milestoneId) {
+      const { error } = await client.rpc('reopen_shared_milestone', { p_milestone: milestoneId })
+      fail(error)
+    },
+
+    async collabBadges() {
+      const { data, error } = await client.rpc('collab_badges', {})
+      fail(error)
+      return { invites: data?.[0]?.invites ?? 0, suggestions: data?.[0]?.suggestions ?? 0 }
     },
   }
 }

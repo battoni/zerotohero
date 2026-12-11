@@ -3,15 +3,43 @@
 // Pure: no Nuxt imports, so unit tests can load it directly.
 import { LIMITS, contentIssues, normalizeNotes, parseTrackList, type Resource } from '~~/shared/utils/track-list'
 import { slugify, trailPath, uniqueSlug } from '~~/shared/utils/slug'
+import { COLLAB_LIMITS, normalizeSuggestion, overlayOwnProgress, suggestionIssue } from '~~/shared/utils/collab'
 import type {
-  Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
-  ProfileDetail, Track, TrackDetail, TrackInput, TrackSummary,
+  CollabMember, CollabStatus, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
+  ProfileDetail, Suggestion, SuggestionKind, SuggestionPayload, SuggestionStatus, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 import { RepoError, type DataRepository } from './types'
 
 interface Friendship { requesterId: string, addresseeId: string, status: 'pending' | 'accepted' }
 interface Activity { id: string, type: FeedItem['type'], actorId: string, trackId: string, milestoneId: string | null, createdAt: string }
 interface StoredTrack extends Track { phases: Phase[] }
+interface Collaborator { trackId: string, userId: string, invitedBy: string, status: CollabStatus, createdAt: string }
+interface StoredSuggestion {
+  id: string
+  trackId: string
+  kind: SuggestionKind
+  authorId: string
+  phaseId: string | null
+  milestoneId: string | null
+  payload: SuggestionPayload
+  appliedPayload: SuggestionPayload | null
+  message: string | null
+  status: SuggestionStatus
+  decidedBy: string | null
+  decidedAt: string | null
+  createdAt: string
+}
+interface CollabProgress {
+  trackId: string
+  milestoneId: string
+  userId: string
+  completedAt: string
+  timeSpentMinutes: number | null
+  evidenceKind: 'link' | 'note' | null
+  evidenceUrl: string | null
+  evidenceBody: string | null
+  learned: string | null
+}
 
 export interface DemoState {
   version: typeof DEMO_STATE_VERSION
@@ -26,6 +54,10 @@ export interface DemoState {
   /** Previous slugs and handles, as track_slugs_old / profile_handles_old. */
   slugHistory: { ownerId: string, slug: string, trackId: string }[]
   handleHistory: { handle: string, profileId: string }[]
+  /** Collaborative trails (docs/spec-ai-trails.md, feature 3), as the three tables. */
+  collaborators: Collaborator[]
+  suggestions: StoredSuggestion[]
+  collabProgress: CollabProgress[]
 }
 
 export interface DemoStorage {
@@ -46,7 +78,7 @@ const PEOPLE: Profile[] = [
 
 const DAY = 86_400_000
 /** Bump whenever the stored shape or its rules change: older browser state is then re-seeded. */
-export const DEMO_STATE_VERSION = 5
+export const DEMO_STATE_VERSION = 6
 
 let seq = 0
 function newId(prefix: string): string {
@@ -83,6 +115,9 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
     kudos: [],
     slugHistory: [],
     handleHistory: [],
+    collaborators: [],
+    suggestions: [],
+    collabProgress: [],
   }
 
   const parsed = Object.entries(files)
@@ -178,8 +213,98 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
       learned: 'Writing the edge cases first changed the data model.', createdAt: spec.completedAt!,
     })
   }
+
+  seedCollaboration(state, now)
   return state
 }
+
+/**
+ * A collaborative world for the demo (decision C20): Ana studies Alex's portfolio trail
+ * with him (her own progress, two suggestions waiting), Alex studies Lu's Vue trail
+ * (his progress, one suggestion waiting, one declined) and Rafa invites Alex to his.
+ */
+function seedCollaboration(state: DemoState, now: Date) {
+  const ago = (days: number) => new Date(now.getTime() - days * DAY).toISOString()
+  const track = (id: string) => state.tracks.find(t => t.id === id)
+  const portfolio = track('t-alex.first-portfolio')
+  const vue = track('t-luiza.vue-zero-to-senior')
+  const aws = track('t-rafa.aws-developer-8-weeks')
+  const progress = (t: StoredTrack, userId: string, count: number, startDaysAgo: number, evidence?: Partial<CollabProgress>) => {
+    const ms = t.phases.flatMap(p => p.milestones).slice(0, count)
+    ms.forEach((m, i) => {
+      const at = ago(startDaysAgo - i)
+      state.collabProgress.push({
+        trackId: t.id, milestoneId: m.id, userId, completedAt: at, timeSpentMinutes: 45,
+        evidenceKind: null, evidenceUrl: null, evidenceBody: null, learned: null,
+        ...(i === count - 1 ? evidence : {}),
+      })
+      state.activities.push({ id: `a-cp-${m.id}-${userId}`, type: 'milestone_completed', actorId: userId, trackId: t.id, milestoneId: m.id, createdAt: at })
+    })
+  }
+
+  if (portfolio) {
+    state.collaborators.push({ trackId: portfolio.id, userId: 'u-ana', invitedBy: DEMO_ME, status: 'accepted', createdAt: ago(9) })
+    progress(portfolio, 'u-ana', 2, 6, { evidenceKind: 'note', evidenceBody: 'Mine: a reading log, a budget app and a bot for my study group.', learned: 'Small projects are easier to explain in an interview.' })
+    const build = portfolio.phases.find(p => p.title === 'Build')
+    const api = build?.milestones.find(m => m.title.startsWith('Project two'))
+    if (build) {
+      state.suggestions.push({
+        id: 's-demo-deploy', trackId: portfolio.id, kind: 'add_milestone', authorId: 'u-ana', phaseId: build.id, milestoneId: null,
+        payload: {
+          title: 'Deploy every project with CI', tag: 'project',
+          notes: 'A live link beats a screenshot. Set up **one pipeline** and reuse it for the three projects.',
+          practice: 'Make a push to main run the tests and publish the site.',
+          doneWhen: 'Each project has a public URL that updates on every push.',
+          resources: [{ title: 'GitHub Actions quickstart', url: 'https://docs.github.com/en/actions/writing-workflows/quickstart', kind: 'docs', cost: 'free' }],
+        },
+        appliedPayload: null, message: 'Recruiters always ask how you ship. This answers it.', status: 'pending', decidedBy: null, decidedAt: null, createdAt: ago(1),
+      })
+    }
+    if (api) {
+      state.suggestions.push({
+        id: 's-demo-api', trackId: portfolio.id, kind: 'edit_milestone', authorId: 'u-ana', phaseId: null, milestoneId: api.id,
+        payload: {
+          practice: 'Add sign-up, login with sessions and one route only a signed-in user can open.',
+          resources: [{ title: 'OWASP Authentication Cheat Sheet', url: 'https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html', kind: 'docs', cost: 'free' }],
+        },
+        appliedPayload: null, message: null, status: 'pending', decidedBy: null, decidedAt: null, createdAt: ago(0.5),
+      })
+    }
+  }
+
+  if (vue) {
+    state.collaborators.push({ trackId: vue.id, userId: DEMO_ME, invitedBy: 'u-luiza', status: 'accepted', createdAt: ago(20) })
+    progress(vue, DEMO_ME, 2, 10, { evidenceKind: 'link', evidenceUrl: 'https://github.com/alex/vue-product-card' })
+    const state_ = vue.phases.find(p => p.title === 'State')
+    if (state_) {
+      state.suggestions.push({
+        id: 's-demo-composable', trackId: vue.id, kind: 'add_milestone', authorId: DEMO_ME, phaseId: state_.id, milestoneId: null,
+        payload: { title: 'Write a composable with tests', tag: 'project', practice: 'useFetch with loading, error and abort, tested with Vitest.' },
+        appliedPayload: null, message: 'Testing one made composables click for me.', status: 'pending', decidedBy: null, decidedAt: null, createdAt: ago(2),
+      })
+    }
+    state.suggestions.push({
+      id: 's-demo-declined', trackId: vue.id, kind: 'add_phase', authorId: DEMO_ME, phaseId: null, milestoneId: null,
+      payload: { title: 'Nuxt' }, appliedPayload: null, message: null, status: 'rejected', decidedBy: 'u-luiza', decidedAt: ago(4), createdAt: ago(6),
+    })
+  }
+
+  if (aws) state.collaborators.push({ trackId: aws.id, userId: DEMO_ME, invitedBy: 'u-rafa', status: 'pending', createdAt: ago(0.2) })
+}
+
+const ownOf = (r: CollabProgress) => ({ milestoneId: r.milestoneId, completedAt: r.completedAt, timeSpentMinutes: r.timeSpentMinutes, hasEvidence: r.evidenceKind !== null })
+
+const collabEvidence = (r: CollabProgress): Evidence => ({
+  id: `cp-${r.milestoneId}`,
+  milestoneId: r.milestoneId,
+  kind: r.evidenceKind ?? 'note',
+  url: r.evidenceUrl,
+  body: r.evidenceBody,
+  learned: r.learned,
+  fileName: null,
+  hasFile: false,
+  createdAt: r.completedAt,
+})
 
 export function localStorageDemo(key = `zth_demo_v${DEMO_STATE_VERSION}`): DemoStorage {
   return {
@@ -191,7 +316,7 @@ export function localStorageDemo(key = `zth_demo_v${DEMO_STATE_VERSION}`): DemoS
         if (!raw) return null
         const parsed = JSON.parse(raw) as DemoState
         // Anything older or malformed starts over from the seed.
-        const lists = [parsed?.tracks, parsed?.activities, parsed?.profiles, parsed?.evidences, parsed?.friendships, parsed?.follows, parsed?.kudos, parsed?.slugHistory, parsed?.handleHistory]
+        const lists = [parsed?.tracks, parsed?.activities, parsed?.profiles, parsed?.evidences, parsed?.friendships, parsed?.follows, parsed?.kudos, parsed?.slugHistory, parsed?.handleHistory, parsed?.collaborators, parsed?.suggestions, parsed?.collabProgress]
         const ok = parsed?.version === DEMO_STATE_VERSION && lists.every(Array.isArray)
           && parsed.profiles.some(p => p.id === parsed.meId)
         return ok ? parsed : null
@@ -211,7 +336,7 @@ export function localStorageDemo(key = `zth_demo_v${DEMO_STATE_VERSION}`): DemoS
   }
 }
 
-export function createDemoRepository(opts: { files: Record<string, string>, now?: () => Date, storage?: DemoStorage }): DataRepository & { reset(): void } {
+export function createDemoRepository(opts: { files: Record<string, string>, now?: () => Date, storage?: DemoStorage }): DataRepository & { reset(): void, switchUser(id: string): void } {
   const now = opts.now ?? (() => new Date())
   let state: DemoState = opts.storage?.load() ?? buildDemoState(opts.files, now())
   const persist = () => opts.storage?.save(state)
@@ -220,8 +345,15 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
   const profileOf = (id: string) => state.profiles.find(p => p.id === id)!
   const areFriends = (a: string, b: string) => state.friendships.some(f => f.status === 'accepted'
     && ((f.requesterId === a && f.addresseeId === b) || (f.requesterId === b && f.addresseeId === a)))
-  const canView = (t: StoredTrack) => t.ownerId === state.meId
+  // Accepted collaborators read the trail whatever its visibility (C2).
+  const isCollaborator = (trackId: string, userId = state.meId) =>
+    state.collaborators.some(c => c.trackId === trackId && c.userId === userId && c.status === 'accepted')
+  const isMember = (t: StoredTrack, userId = state.meId) => t.ownerId === userId || isCollaborator(t.id, userId)
+  const canView = (t: StoredTrack) => t.ownerId === state.meId || isCollaborator(t.id)
     || (!t.archived && (t.visibility === 'public' || (t.visibility === 'friends' && areFriends(t.ownerId, state.meId))))
+  const canSeeActivity = (a: Activity, t: StoredTrack) => a.actorId === state.meId
+    || (areFriends(a.actorId, state.meId) && canView(t))
+    || (isMember(t) && isMember(t, a.actorId))
   const pathOfTrack = (t: StoredTrack) => trailPath({ id: t.id, slug: t.slug, ownerHandle: profileOf(t.ownerId).handle, visibility: t.visibility, archived: t.archived })
 
   // Mirrors the tracks_slug trigger: a slug follows the title; only exposed trails (public,
@@ -302,6 +434,14 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     state.kudos = state.kudos.filter(k => !gone.has(k.activityId))
   }
 
+  /** Mirrors collab_drop_member: progress, pending suggestions and completion activities go (C9). */
+  const dropMember = (trackId: string, userId: string) => {
+    state.collabProgress = state.collabProgress.filter(r => !(r.trackId === trackId && r.userId === userId))
+    state.suggestions = state.suggestions.filter(x => !(x.trackId === trackId && x.authorId === userId && x.status === 'pending'))
+    dropActivities(a => a.trackId === trackId && a.actorId === userId && a.type === 'milestone_completed')
+    state.collaborators = state.collaborators.filter(c => !(c.trackId === trackId && c.userId === userId))
+  }
+
   /** As update_track: an absent key keeps the kept milestone's value; null or blank clears it. */
   const content = (m: MilestoneInput, prev?: Milestone) => ({
     notes: m.notes !== undefined ? normalizeNotes(m.notes) : (prev?.notes ?? null),
@@ -329,11 +469,18 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     }
   }
 
-  const repo: DataRepository & { reset(): void } = {
+  const repo: DataRepository & { reset(): void, switchUser(id: string): void } = {
     mode: 'demo',
 
     reset() {
       state = buildDemoState(opts.files, now())
+      persist()
+    },
+
+    /** Demo only (C20): see the demo as another person, to play both sides of a shared trail. */
+    switchUser(id) {
+      if (!state.profiles.some(p => p.id === id)) throw new RepoError('not_found')
+      state.meId = id
       persist()
     },
 
@@ -364,9 +511,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
 
     async myCompletionsSince(since) {
       const from = since.toISOString()
-      return state.tracks.filter(t => t.ownerId === state.meId)
-        .flatMap(milestonesOf)
-        .map(m => m.completedAt)
+      const shared = state.collabProgress.filter(r => r.userId === state.meId).map(r => r.completedAt)
+      return [...state.tracks.filter(t => t.ownerId === state.meId).flatMap(milestonesOf).map(m => m.completedAt), ...shared]
         .filter((c): c is string => !!c && c >= from)
     },
 
@@ -388,6 +534,19 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         .map(e => ({ ...clone(e), milestoneTitle: ms.find(m => m.id === e.milestoneId)!.title }))
       const counts = new Map<string, number>()
       for (const e of state.evidences) counts.set(e.milestoneId, (counts.get(e.milestoneId) ?? 0) + 1)
+      if (t.ownerId !== state.meId && isCollaborator(t.id)) {
+        const own = state.collabProgress.filter(r => r.trackId === t.id && r.userId === state.meId)
+        const detail = overlayOwnProgress({ ...summary(t), phases: clone([...t.phases].sort((a, b) => a.position - b.position).map(p => ({ ...p, milestones: [...p.milestones].sort((a, b) => a.position - b.position) }))) }, own.map(ownOf))
+        return {
+          ...detail,
+          followers,
+          isFollowing: state.follows.some(f => f.trackId === id && f.userId === state.meId),
+          isOwner: false,
+          isCollaborator: true,
+          recentEvidence: own.filter(r => r.evidenceKind).sort((a, b) => b.completedAt.localeCompare(a.completedAt)).slice(0, 5)
+            .map(r => ({ ...collabEvidence(r), milestoneTitle: ms.find(m => m.id === r.milestoneId)?.title ?? '' })),
+        } satisfies TrackDetail
+      }
       return {
         ...summary(t),
         phases: clone([...t.phases].sort((a, b) => a.position - b.position)
@@ -399,6 +558,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         followers,
         isFollowing: state.follows.some(f => f.trackId === id && f.userId === state.meId),
         isOwner: t.ownerId === state.meId,
+        isCollaborator: false,
         recentEvidence,
       } satisfies TrackDetail
     },
@@ -513,6 +673,13 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       const removed = [...existing.keys()].filter(k => !kept.has(k))
       dropActivities(a => a.milestoneId !== null && removed.includes(a.milestoneId))
       state.evidences = state.evidences.filter(e => !removed.includes(e.milestoneId))
+      // As the foreign keys: progress goes with its milestone; a suggestion loses its target (set null).
+      state.collabProgress = state.collabProgress.filter(r => !removed.includes(r.milestoneId))
+      const phasesNow = new Set(t.phases.map(p => p.id))
+      for (const sg of state.suggestions.filter(x => x.trackId === t.id)) {
+        if (sg.milestoneId && removed.includes(sg.milestoneId)) sg.milestoneId = null
+        if (sg.phaseId && !phasesNow.has(sg.phaseId)) sg.phaseId = null
+      }
       syncCompleted(t)
       persist()
     },
@@ -525,6 +692,9 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       state.slugHistory = state.slugHistory.filter(h => h.trackId !== id)
       state.follows = state.follows.filter(f => f.trackId !== id)
       state.evidences = state.evidences.filter(e => !ms.has(e.milestoneId))
+      state.collaborators = state.collaborators.filter(c => c.trackId !== id)
+      state.suggestions = state.suggestions.filter(x => x.trackId !== id)
+      state.collabProgress = state.collabProgress.filter(r => r.trackId !== id)
       dropActivities(a => a.trackId === id)
       for (const other of state.tracks) if (other.sourceTrackId === id) other.sourceTrackId = null
       persist()
@@ -563,7 +733,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       milestone.completedAt = null
       milestone.timeSpentMinutes = null
       state.evidences = state.evidences.filter(e => e.milestoneId !== milestoneId)
-      dropActivities(a => a.type === 'milestone_completed' && a.milestoneId === milestoneId)
+      // Only the owner's completion: a collaborator's on the same milestone stays (C10).
+      dropActivities(a => a.type === 'milestone_completed' && a.milestoneId === milestoneId && a.actorId === track.ownerId)
       syncCompleted(track)
       persist()
     },
@@ -687,7 +858,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         .filter((a) => {
           const t = trackById(a.trackId)
           if (!t) return false
-          return a.actorId === state.meId || (areFriends(a.actorId, state.meId) && canView(t))
+          return canSeeActivity(a, t)
         })
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 50)
@@ -713,6 +884,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     async setKudos(activityId, on) {
       const a = state.activities.find(x => x.id === activityId)
       const t = a && trackById(a.trackId)
+      // Cheering follows the friends rule (C10); members who are not friends only see.
       if (!a || !t || !(a.actorId === state.meId || (areFriends(a.actorId, state.meId) && canView(t)))) throw new RepoError('not_found')
       if (a.actorId === state.meId) throw new RepoError('forbidden')
       const has = state.kudos.some(k => k.activityId === activityId && k.userId === state.meId)
@@ -746,6 +918,205 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         finishedTracks: summaries.filter(s => s.total > 0 && s.done === s.total).length,
         tracks: summaries,
       } satisfies ProfileDetail
+    },
+
+    // ---- Collaborative trails: the same rules as the RPCs of 20261210000900 ----
+    async collaboration(trackId) {
+      const t = trackById(trackId)
+      if (!t || !isMember(t)) return null
+      const role = t.ownerId === state.meId ? 'owner' as const : 'collaborator' as const
+      const total = milestonesOf(t).length
+      const doneBy = (userId: string) => userId === t.ownerId
+        ? milestonesOf(t).filter(m => m.completedAt).length
+        : state.collabProgress.filter(r => r.trackId === t.id && r.userId === userId).length
+      const rows = state.collaborators.filter(c => c.trackId === t.id && (role === 'owner' || c.status === 'accepted'))
+      const members: CollabMember[] = [
+        { profile: clone(profileOf(t.ownerId)), role: 'owner', status: 'accepted', done: doneBy(t.ownerId), total },
+        ...rows.map(c => ({ profile: clone(profileOf(c.userId)), role: 'collaborator' as const, status: c.status, done: c.status === 'accepted' ? doneBy(c.userId) : 0, total })),
+      ]
+      const visible = state.suggestions.filter(x => x.trackId === t.id && (role === 'owner' || x.authorId === state.meId))
+      const pending = visible.filter(x => x.status === 'pending').sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      const decided = visible.filter(x => x.status !== 'pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, role === 'owner' ? 10 : 100)
+      const suggestions: Suggestion[] = [...pending, ...decided].map(x => ({
+        id: x.id, trackId: x.trackId, kind: x.kind, author: clone(profileOf(x.authorId)), phaseId: x.phaseId, milestoneId: x.milestoneId,
+        payload: clone(x.payload), appliedPayload: x.appliedPayload ? clone(x.appliedPayload) : null, message: x.message,
+        status: x.status, createdAt: x.createdAt, decidedAt: x.decidedAt,
+      }))
+      return { role, members, suggestions }
+    },
+
+    async inviteCollaborator(trackId, userId) {
+      const t = trackById(trackId)
+      if (!t || t.ownerId !== state.meId) throw new RepoError('not_found')
+      if (userId === state.meId) throw new RepoError('invalid', 'self')
+      if (state.collaborators.some(c => c.trackId === trackId && c.userId === userId)) return
+      if (!areFriends(state.meId, userId)) throw new RepoError('forbidden', 'only friends')
+      if (state.collaborators.filter(c => c.trackId === trackId).length >= COLLAB_LIMITS.members) throw new RepoError('invalid', 'members')
+      state.collaborators.push({ trackId, userId, invitedBy: state.meId, status: 'pending', createdAt: now().toISOString() })
+      persist()
+    },
+
+    async removeCollaborator(trackId, userId) {
+      const t = trackById(trackId)
+      if (!t || (t.ownerId !== state.meId && userId !== state.meId) || !state.collaborators.some(c => c.trackId === trackId && c.userId === userId)) {
+        throw new RepoError('not_found')
+      }
+      dropMember(trackId, userId)
+      persist()
+    },
+
+    async endCollaboration(trackId) {
+      const t = trackById(trackId)
+      if (!t || t.ownerId !== state.meId) throw new RepoError('not_found')
+      for (const c of state.collaborators.filter(x => x.trackId === trackId)) dropMember(trackId, c.userId)
+      state.suggestions = state.suggestions.filter(x => !(x.trackId === trackId && x.status === 'pending'))
+      persist()
+    },
+
+    async myInvites() {
+      return state.collaborators.filter(c => c.userId === state.meId && c.status === 'pending')
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .flatMap((c) => {
+          const t = trackById(c.trackId)
+          if (!t) return []
+          const o = profileOf(t.ownerId)
+          return [{ trackId: t.id, title: t.title, emoji: t.emoji, color: t.color, owner: { handle: o.handle, displayName: o.displayName, avatarUrl: o.avatarUrl }, invitedAt: c.createdAt }]
+        })
+    },
+
+    async respondInvite(trackId, accept) {
+      const c = state.collaborators.find(x => x.trackId === trackId && x.userId === state.meId && x.status === 'pending')
+      const t = trackById(trackId)
+      if (!c || !t) throw new RepoError('not_found')
+      if (!accept) state.collaborators = state.collaborators.filter(x => x !== c)
+      else {
+        if (!areFriends(t.ownerId, state.meId)) throw new RepoError('forbidden', 'only friends')
+        c.status = 'accepted'
+      }
+      persist()
+    },
+
+    async listSharedTracks() {
+      return state.tracks.filter(t => t.ownerId !== state.meId && !t.archived && isCollaborator(t.id))
+        .map((t) => {
+          const own = state.collabProgress.filter(r => r.trackId === t.id && r.userId === state.meId)
+          const { phases: _phases, ...mine } = overlayOwnProgress({ ...summary(t), phases: clone(t.phases) }, own.map(ownOf))
+          return mine
+        })
+        .sort((a, b) => (b.lastCompletedAt ?? b.createdAt).localeCompare(a.lastCompletedAt ?? a.createdAt))
+    },
+
+    async suggestChange(trackId, input) {
+      const t = trackById(trackId)
+      if (!t || t.ownerId === state.meId || !isCollaborator(trackId)) throw new RepoError('not_found')
+      const payload = normalizeSuggestion(input.kind, input.payload)
+      const issue = suggestionIssue(input.kind, payload, input.message)
+      if (issue) throw new RepoError('invalid', issue)
+      const phaseId = input.kind === 'add_milestone' ? (input.phaseId ?? null) : null
+      const milestoneId = input.kind === 'edit_milestone' ? (input.milestoneId ?? null) : null
+      if (input.kind === 'add_milestone' && !t.phases.some(p => p.id === phaseId)) throw new RepoError('not_found', 'phase')
+      if (input.kind === 'edit_milestone' && !milestonesOf(t).some(m => m.id === milestoneId)) throw new RepoError('not_found', 'milestone')
+      if (state.suggestions.filter(x => x.trackId === trackId && x.status === 'pending').length >= COLLAB_LIMITS.pendingSuggestions) {
+        throw new RepoError('invalid', 'pending_suggestions')
+      }
+      const id = newId('s')
+      state.suggestions.push({
+        id, trackId, kind: input.kind, authorId: state.meId, phaseId, milestoneId, payload, appliedPayload: null,
+        message: input.message?.trim() || null, status: 'pending', decidedBy: null, decidedAt: null, createdAt: now().toISOString(),
+      })
+      persist()
+      return id
+    },
+
+    async withdrawSuggestion(id) {
+      const x = state.suggestions.find(s => s.id === id && s.authorId === state.meId && s.status === 'pending')
+      if (!x || !isCollaborator(x.trackId)) throw new RepoError('not_found')
+      state.suggestions = state.suggestions.filter(s => s !== x)
+      persist()
+    },
+
+    async decideSuggestion(id, accept, edited) {
+      const x = state.suggestions.find(s => s.id === id)
+      const t = x && trackById(x.trackId)
+      if (!x || !t || t.ownerId !== state.meId) throw new RepoError('not_found')
+      if (x.status !== 'pending') throw new RepoError('invalid', 'decided')
+      const at = now().toISOString()
+      if (!accept) {
+        Object.assign(x, { status: 'rejected', decidedBy: state.meId, decidedAt: at })
+        persist()
+        return
+      }
+      const v = edited ? normalizeSuggestion(x.kind, edited) : x.payload
+      const issue = suggestionIssue(x.kind, v)
+      if (issue) throw new RepoError('invalid', issue)
+      if (x.kind === 'add_phase') {
+        if (t.phases.length >= LIMITS.phases) throw new RepoError('invalid', 'phases')
+        t.phases.push({ id: newId('p'), title: v.title!.trim(), position: Math.max(-1, ...t.phases.map(p => p.position)) + 1, milestones: [] })
+      }
+      else if (x.kind === 'add_milestone') {
+        const phase = t.phases.find(p => p.id === x.phaseId)
+        if (!phase) throw new RepoError('not_found', 'the phase of this suggestion no longer exists')
+        if (milestonesOf(t).length >= LIMITS.milestones) throw new RepoError('invalid', 'milestones')
+        phase.milestones.push({
+          id: newId('m'), phaseId: phase.id, title: v.title!.trim(), tag: v.tag?.trim() || null,
+          position: Math.max(-1, ...phase.milestones.map(m => m.position)) + 1,
+          dueDate: null, completedAt: null, timeSpentMinutes: null, evidenceCount: 0,
+          notes: normalizeNotes(v.notes), practice: v.practice?.trim() || null, doneWhen: v.doneWhen?.trim() || null,
+          resources: clone(v.resources ?? []),
+        })
+        // Adding an open milestone can make a finished trail unfinished, as the insert trigger does.
+        syncCompleted(t)
+      }
+      else {
+        const m = milestonesOf(t).find(y => y.id === x.milestoneId)
+        if (!m) throw new RepoError('not_found', 'the milestone of this suggestion no longer exists')
+        if (v.title !== undefined) m.title = v.title!.trim()
+        if (v.tag !== undefined) m.tag = v.tag?.trim() || null
+        if (v.notes !== undefined) m.notes = normalizeNotes(v.notes)
+        if (v.practice !== undefined) m.practice = v.practice?.trim() || null
+        if (v.doneWhen !== undefined) m.doneWhen = v.doneWhen?.trim() || null
+        if (v.resources !== undefined) m.resources = clone(v.resources ?? [])
+      }
+      Object.assign(x, { status: 'accepted', appliedPayload: edited ? clone(v) : null, decidedBy: state.meId, decidedAt: at })
+      persist()
+    },
+
+    async completeSharedMilestone(milestoneId, input) {
+      const found = findMilestone(milestoneId)
+      if (!found || found.track.ownerId === state.meId || !isCollaborator(found.track.id)) throw new RepoError('not_found')
+      const ev = input?.evidence
+      if (ev && ev.kind !== 'link' && ev.kind !== 'note') throw new RepoError('invalid', 'evidence_kind')
+      if (ev?.kind === 'link' && !/^https?:\/\/\S+$/i.test(ev.url?.trim() ?? '')) throw new RepoError('invalid', 'url')
+      if (ev?.kind === 'note' && !ev.body?.trim()) throw new RepoError('invalid', 'note')
+      const minutes = input?.timeSpentMinutes
+      if (minutes != null && !(Number.isInteger(minutes) && minutes >= 0 && minutes <= 100_000)) throw new RepoError('invalid', 'minutes')
+      if (input?.completedAt && new Date(input.completedAt).getTime() > now().getTime() + DAY) throw new RepoError('invalid', 'completed_at')
+      if (state.collabProgress.some(r => r.milestoneId === milestoneId && r.userId === state.meId)) return
+      const at = input?.completedAt ?? now().toISOString()
+      state.collabProgress.push({
+        trackId: found.track.id, milestoneId, userId: state.meId, completedAt: at, timeSpentMinutes: minutes ?? null,
+        evidenceKind: ev ? ev.kind as 'link' | 'note' : null,
+        evidenceUrl: ev?.kind === 'link' ? (ev.url?.trim() || null) : null,
+        evidenceBody: ev ? (ev.body?.trim() || null) : null,
+        learned: ev ? (ev.learned?.trim() || null) : null,
+      })
+      state.activities.push({ id: newId('a'), type: 'milestone_completed', actorId: state.meId, trackId: found.track.id, milestoneId, createdAt: at })
+      persist()
+    },
+
+    async reopenSharedMilestone(milestoneId) {
+      const found = findMilestone(milestoneId)
+      if (!found || found.track.ownerId === state.meId || !isCollaborator(found.track.id)) throw new RepoError('not_found')
+      state.collabProgress = state.collabProgress.filter(r => !(r.milestoneId === milestoneId && r.userId === state.meId))
+      dropActivities(a => a.type === 'milestone_completed' && a.milestoneId === milestoneId && a.actorId === state.meId)
+      persist()
+    },
+
+    async collabBadges() {
+      return {
+        invites: state.collaborators.filter(c => c.userId === state.meId && c.status === 'pending').length,
+        suggestions: state.suggestions.filter(x => x.status === 'pending' && trackById(x.trackId)?.ownerId === state.meId).length,
+      }
     },
 
     // AI apps connect only to the real backend.
