@@ -143,7 +143,8 @@
     "tabs": {
       "trails": "Trilhas",
       "courses": "Cursos"
-    }
+    },
+    "followingCourses": "Cursos que você segue"
   },
   "track": {
     "next": "Próximo marco",
@@ -1002,6 +1003,53 @@
       "hint": "Recusar é discreto: a pessoa não fica sabendo.",
       "acceptedNotice": "{name} entrou. Agora acompanha o próprio progresso aqui.",
       "declinedNotice": "Recusado. {name} não fica sabendo."
+    },
+    "course": {
+      "titleFriend": "{name} compartilhou um curso com você",
+      "titleOther": "Um curso de {name}",
+      "lede": "Escolha como quer usar. Dá para mudar depois em \"Formas de participar\", no curso.",
+      "legend": "Como você quer usar este curso?",
+      "cards": {
+        "follow": {
+          "body": "Acompanhe o progresso de {name} no curso e em cada trilha dele que você vê. As trilhas que {name} acrescentar depois também passam a ser seguidas."
+        },
+        "template": {
+          "body": "Ganhe sua própria cópia privada do curso e de cada trilha dele que você vê, na mesma ordem, com seu próprio progresso. As edições futuras de {name} não chegam até você."
+        },
+        "collaborate": {
+          "body": "Peça uma vez para entrar em todas as trilhas do curso de {name}: seu progresso lado a lado e sugestões para aprovação. O curso em si continua sendo de {name}."
+        }
+      },
+      "hiddenNote": "{count} trilha que você não vê fica fora da sua cópia. | {count} trilha que você não vê fica fora da sua cópia. | {count} trilhas que você não vê ficam fora da sua cópia.",
+      "state": {
+        "collaborator": "Você está em todas as trilhas"
+      },
+      "confirm": {
+        "full": "Nada mais para entrar",
+        "collaborator": "Você já está dentro"
+      },
+      "limitError": "Não dá para pedir agora: você tem pedidos abertos demais. Tente mais tarde.",
+      "done": {
+        "follow": "Você está seguindo o curso de {name} e as trilhas dele que você vê.",
+        "requested": "Pedido enviado. {name} decide; quando aceitar, as trilhas do curso aparecem em \"Compartilhadas comigo\"."
+      },
+      "copied": "Sua cópia está pronta, com {count} trilha. Deixe do seu jeito. | Sua cópia está pronta, com {count} trilha. Deixe do seu jeito. | Sua cópia está pronta, com {count} trilhas. Deixe do seu jeito.",
+      "skipped": "{count} trilha que você não via ficou de fora. | {count} trilha que você não via ficou de fora. | {count} trilhas que você não via ficaram de fora.",
+      "following": "Seguindo",
+      "unfollow": {
+        "title": "Deixar de seguir este curso?",
+        "body": "Você passou a seguir as trilhas dele pelo curso. Deixar de seguir também, ou manter no seu feed?",
+        "all": "Deixar de seguir o curso e as trilhas",
+        "onlyCourse": "Só o curso",
+        "cancel": "Continuar seguindo",
+        "done": "Você não segue mais este curso."
+      },
+      "requests": {
+        "asks": "pede para colaborar neste curso",
+        "asksOn": "pede para colaborar no curso",
+        "acceptedNotice": "{name} entrou: agora colabora em {count} trilha. | {name} entrou: agora colabora em {count} trilha. | {name} entrou: agora colabora em {count} trilhas.",
+        "hint": "Aceitar põe a pessoa em todas as trilhas do curso agora. Trilhas que você acrescentar depois não entram sozinhas; dá para convidar."
+      }
     }
   },
   "notifications": {
@@ -1053,7 +1101,10 @@
       "idea_commentBug": "{actor} comentou no relato de bug {track}",
       "idea_commentHidden": "{actor} comentou numa ideia",
       "bug_report": "{actor} relatou um bug: {track}",
-      "bug_reportHidden": "{actor} relatou um bug"
+      "bug_reportHidden": "{actor} relatou um bug",
+      "course_followed": "{actor} começou a seguir o curso {track}",
+      "course_join_request": "{actor} pediu para colaborar no curso {track}",
+      "course_join_accepted": "{actor} aceitou você no curso {track}. Agora você colabora nas trilhas dele"
     },
     "aCourse": "um curso"
   },

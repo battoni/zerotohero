@@ -9,22 +9,28 @@
     <ul class="flex flex-col gap-2">
       <li
         v-for="r in requests"
-        :key="`${r.trackId ?? ''}:${r.profile.id}`"
+        :key="`${r.courseId ? `c:${r.courseId}` : (r.trackId ?? '')}:${r.profile.id}`"
         class="join-request flex flex-col gap-2.5 rounded-2xl bg-surface-2 p-3 sm:flex-row sm:items-center"
-        :data-testid="`join-request-${r.profile.handle}`"
+        :data-testid="`${prefix(r)}join-request-${r.profile.handle}`"
       >
         <div class="flex min-w-0 flex-1 items-center gap-2.5">
           <UiAvatar :profile="r.profile" :size="40" />
           <span class="flex min-w-0 flex-col leading-tight">
             <span class="text-sm">
               <NuxtLink :to="localePath(`/u/${r.profile.handle}`)" class="font-bold hover:underline">{{ r.profile.displayName || r.profile.handle }}</NuxtLink>
-              <template v-if="r.trackTitle">
+              <template v-if="r.courseTitle">
+                {{ ` ${$t('join.course.requests.asksOn')} ` }}
+                <NuxtLink :to="localePath(`/courses/${r.courseId}`)" class="font-bold hover:underline" :data-testid="`course-join-request-course-${r.profile.handle}`">
+                  <span aria-hidden="true">{{ r.courseEmoji }}</span> {{ r.courseTitle }}
+                </NuxtLink>
+              </template>
+              <template v-else-if="r.trackTitle">
                 {{ ` ${$t('join.requests.asksOn')} ` }}
                 <NuxtLink :to="localePath(`/tracks/${r.trackId}`)" class="font-bold hover:underline" :data-testid="`join-request-trail-${r.profile.handle}`">
                   <span aria-hidden="true">{{ r.trackEmoji }}</span> {{ r.trackTitle }}
                 </NuxtLink>
               </template>
-              <template v-else>{{ ` ${$t('join.requests.asks')}` }}</template>
+              <template v-else>{{ ` ${$t(kind === 'course' ? 'join.course.requests.asks' : 'join.requests.asks')}` }}</template>
             </span>
             <span class="text-xs text-muted">
               @{{ r.profile.handle }} · {{ r.friends ? $t('join.requests.friend') : $t('join.requests.notFriend') }}
@@ -32,21 +38,25 @@
           </span>
         </div>
         <div class="flex gap-2">
-          <UiBtn size="sm" variant="primary" :disabled="busy" :data-testid="`join-accept-${r.profile.handle}`" @click="emit('decide', r, true)">{{ $t('join.requests.accept') }}</UiBtn>
-          <UiBtn size="sm" :disabled="busy" :data-testid="`join-decline-${r.profile.handle}`" @click="emit('decide', r, false)">{{ $t('join.requests.decline') }}</UiBtn>
+          <UiBtn size="sm" variant="primary" :disabled="busy" :data-testid="`${prefix(r)}join-accept-${r.profile.handle}`" @click="emit('decide', r, true)">{{ $t('join.requests.accept') }}</UiBtn>
+          <UiBtn size="sm" :disabled="busy" :data-testid="`${prefix(r)}join-decline-${r.profile.handle}`" @click="emit('decide', r, false)">{{ $t('join.requests.decline') }}</UiBtn>
         </div>
       </li>
     </ul>
     <p class="text-[12px] text-muted">{{ $t('join.requests.hint') }}</p>
+    <p v-if="kind === 'course' || requests.some(r => r.courseId)" class="text-[12px] text-muted" data-testid="course-join-hint">{{ $t('join.course.requests.hint') }}</p>
   </section>
 </template>
 
 <script setup lang="ts">
 import type { JoinRequest } from '~~/shared/types/domain'
 
-type Row = JoinRequest & { trackId?: string, trackTitle?: string, trackEmoji?: string }
+type Row = JoinRequest & { trackId?: string, trackTitle?: string, trackEmoji?: string, courseId?: string, courseTitle?: string, courseEmoji?: string }
 
-defineProps<{ requests: Row[], busy: boolean }>()
+/** `kind`: the page the list sits on, a trail (default) or a course (docs/spec-join.md, "Cursos"). */
+const props = defineProps<{ requests: Row[], busy: boolean, kind?: 'trail' | 'course' }>()
+/** Course requests get their own test ids: one person may ask on a trail and on a course. */
+const prefix = (r: Row) => (r.courseId || props.kind === 'course' ? 'course-' : '')
 const emit = defineEmits<{ decide: [request: Row, accept: boolean] }>()
 const localePath = useLocalePath()
 </script>

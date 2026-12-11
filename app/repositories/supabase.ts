@@ -1409,6 +1409,96 @@ export function createSupabaseRepository(client: Client): DataRepository {
       const { error } = await client.rpc('admin_set_comment_hidden', { p_comment: id, p_hidden: hidden })
       fail(error)
     },
+
+    // ---- The course choice screen (docs/spec-join.md, "Cursos") ----
+
+    async courseJoinOptions(courseId) {
+      if (!UUID.test(courseId)) return null
+      const { data, error } = await client.rpc('course_join_options', { p_course: courseId })
+      fail(error)
+      const r = data?.[0]
+      if (!r) return null
+      return {
+        choice: r.choice, following: r.following, copyId: r.copy_id, requested: r.requested, invited: false,
+        collaborator: r.collaborator, friends: r.friends, full: r.full, trails: r.trails, hidden: r.hidden,
+      }
+    },
+
+    async setCourseJoinChoice(courseId, choice) {
+      const { error } = await client.rpc('set_course_join_choice', { p_course: courseId, p_choice: choice })
+      fail(error)
+    },
+
+    async followCourse(courseId) {
+      const { error } = await client.rpc('follow_course', { p_course: courseId })
+      fail(error)
+    },
+
+    async unfollowCourse(courseId, trails) {
+      const { error } = await client.rpc('unfollow_course', { p_course: courseId, p_trails: trails })
+      fail(error)
+    },
+
+    async listFollowedCourses() {
+      const me = await uid()
+      const { data: follows, error } = await client.from('course_follows').select('course_id, created_at').eq('user_id', me).order('created_at', { ascending: false })
+      fail(error)
+      const ids = (follows ?? []).map(f => f.course_id)
+      if (!ids.length) return []
+      // RLS keeps only the courses I may still see.
+      const { data, error: cError } = await client.from('courses').select('*').in('id', ids)
+      fail(cError)
+      const order = new Map(ids.map((id, i) => [id, i]))
+      const rows = (data ?? []).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+      return (await toCourses(rows)).map(({ trails: _trails, isOwner: _owner, ...c }) => c)
+    },
+
+    async copyCourse(courseId) {
+      const { data, error } = await client.rpc('copy_course', { p_course: courseId })
+      fail(error)
+      const r = data?.[0]
+      if (!r) throw new RepoError('not_found')
+      return { id: r.course_id, copied: r.copied, skipped: r.skipped }
+    },
+
+    async askToJoinCourse(courseId) {
+      const { error } = await client.rpc('ask_to_join_course', { p_course: courseId })
+      fail(error)
+    },
+
+    async withdrawCourseJoinRequest(courseId) {
+      const { error } = await client.rpc('withdraw_course_join_request', { p_course: courseId })
+      fail(error)
+    },
+
+    async incomingCourseJoinRequests() {
+      const me = await uid()
+      // RLS shows the owner only the open requests on their own courses.
+      const { data, error } = await client.from('course_join_requests').select('course_id, user_id, asked_at').order('asked_at')
+      fail(error)
+      const rows = data ?? []
+      if (!rows.length) return []
+      const [coursesRes, friendsRes, people] = await Promise.all([
+        client.from('courses').select('id, title, emoji').in('id', [...new Set(rows.map(r => r.course_id))]),
+        client.from('friendships').select('requester_id, addressee_id').eq('status', 'accepted'),
+        profilesByIds(rows.map(r => r.user_id)),
+      ])
+      fail(coursesRes.error)
+      fail(friendsRes.error)
+      const courses = new Map((coursesRes.data ?? []).map(c => [c.id, c]))
+      const friendIds = new Set((friendsRes.data ?? []).map(f => (f.requester_id === me ? f.addressee_id : f.requester_id)))
+      return rows.flatMap((r) => {
+        const c = courses.get(r.course_id)
+        const p = people.get(r.user_id)
+        return c && p ? [{ courseId: c.id, courseTitle: c.title, courseEmoji: c.emoji, profile: p, askedAt: r.asked_at, friends: friendIds.has(r.user_id) }] : []
+      })
+    },
+
+    async decideCourseJoinRequest(courseId, userId, accept) {
+      const { data, error } = await client.rpc('decide_course_join_request', { p_course: courseId, p_user: userId, p_accept: accept })
+      fail(error)
+      return typeof data === 'number' ? data : 0
+    },
   }
 
   /** Rows of ideas with their authors and my votes. */

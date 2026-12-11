@@ -143,7 +143,8 @@
     "tabs": {
       "trails": "Trails",
       "courses": "Courses"
-    }
+    },
+    "followingCourses": "Courses you follow"
   },
   "track": {
     "next": "Next milestone",
@@ -1002,6 +1003,53 @@
       "hint": "Declining is quiet: they aren't told.",
       "acceptedNotice": "{name} is in. They now track their own progress here.",
       "declinedNotice": "Declined. {name} isn't told."
+    },
+    "course": {
+      "titleFriend": "{name} shared a course with you",
+      "titleOther": "Here's a course by {name}",
+      "lede": "Pick how you want to use it. You can change your mind later with \"Ways to join\" on the course.",
+      "legend": "How do you want to use this course?",
+      "cards": {
+        "follow": {
+          "body": "Watch {name}'s progress on the course and each of its trails you can see. Trails {name} adds later are followed too."
+        },
+        "template": {
+          "body": "Get your own private copy of the course and of each trail in it you can see, in the same order, with your own progress. {name}'s later edits won't reach you."
+        },
+        "collaborate": {
+          "body": "Ask once to join every trail of {name}'s course: your own progress next to theirs, and suggestions they approve. The course itself stays {name}'s."
+        }
+      },
+      "hiddenNote": "{count} trail you can't see stays out of your copy. | {count} trail you can't see stays out of your copy. | {count} trails you can't see stay out of your copy.",
+      "state": {
+        "collaborator": "You're in every trail"
+      },
+      "confirm": {
+        "full": "Nothing left to join",
+        "collaborator": "You're in"
+      },
+      "limitError": "You can't ask right now: you have too many open requests. Try again later.",
+      "done": {
+        "follow": "You're following {name}'s course and its trails you can see.",
+        "requested": "Request sent. {name} decides; once they accept, the course's trails show up in \"Shared with me\"."
+      },
+      "copied": "Your copy is ready, with {count} trail. Make it yours. | Your copy is ready, with {count} trail. Make it yours. | Your copy is ready, with {count} trails. Make it yours.",
+      "skipped": "{count} trail you couldn't see stayed out. | {count} trail you couldn't see stayed out. | {count} trails you couldn't see stayed out.",
+      "following": "Following",
+      "unfollow": {
+        "title": "Stop following this course?",
+        "body": "You followed its trails through it. Stop following them too, or keep them in your feed?",
+        "all": "Stop following the course and its trails",
+        "onlyCourse": "Only the course",
+        "cancel": "Keep following",
+        "done": "You no longer follow this course."
+      },
+      "requests": {
+        "asks": "asks to collaborate on this course",
+        "asksOn": "asks to collaborate on the course",
+        "acceptedNotice": "{name} is in: collaborating on {count} trail now. | {name} is in: collaborating on {count} trail now. | {name} is in: collaborating on {count} trails now.",
+        "hint": "Accepting lets them into every trail of the course right now. Trails you add later are not joined; you can invite them."
+      }
     }
   },
   "notifications": {
@@ -1053,7 +1101,10 @@
       "idea_commentBug": "{actor} commented on the bug report {track}",
       "idea_commentHidden": "{actor} commented on an idea",
       "bug_report": "{actor} reported a bug: {track}",
-      "bug_reportHidden": "{actor} reported a bug"
+      "bug_reportHidden": "{actor} reported a bug",
+      "course_followed": "{actor} started following the course {track}",
+      "course_join_request": "{actor} asked to collaborate on the course {track}",
+      "course_join_accepted": "{actor} let you into the course {track}. You're collaborating on its trails now"
     },
     "aCourse": "a course"
   },

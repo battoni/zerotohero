@@ -336,9 +336,32 @@ export interface Database {
         visibility: TrackVisibility
         /** Set by trigger from the title (K8). */
         slug: string
+        /** The course this one was copied from (copy_course, 20261211000900); never written by the API. */
+        source_course_id: string | null
         created_at: string
         updated_at: string
       }, 'title'>
+      // The course choice screen (20261211000900, docs/spec-join.md "Cursos"): written only by
+      // the RPCs below; course_follow_trails is not readable at all.
+      course_follows: Table<{
+        user_id: string
+        course_id: string
+        created_at: string
+      }, 'user_id' | 'course_id'>
+      course_join_requests: Table<{
+        course_id: string
+        user_id: string
+        status: 'pending' | 'declined' | 'accepting'
+        asked_at: string
+        decided_at: string | null
+        withdrawn_at: string | null
+      }, 'course_id' | 'user_id'>
+      course_join_choices: Table<{
+        user_id: string
+        course_id: string
+        choice: 'follow' | 'template' | 'collaborate' | 'look'
+        chosen_at: string
+      }, 'user_id' | 'course_id' | 'choice'>
       // The API reads only course_id and track_id; the order comes from course_trails() (K19).
       course_tracks: Table<{
         course_id: string
@@ -441,6 +464,15 @@ export interface Database {
       /** The trails of these courses the caller sees, numbered 1..n per course (K19). */
       course_trails: { Args: { p_courses: string[] }, Returns: { course_id: string, track_id: string, position: number }[] }
       course_slug_base: { Args: { p_title: string }, Returns: string }
+      // The course choice screen (20261211000900).
+      follow_course: { Args: { p_course: string }, Returns: undefined }
+      unfollow_course: { Args: { p_course: string, p_trails?: boolean }, Returns: undefined }
+      copy_course: { Args: { p_course: string }, Returns: { course_id: string, copied: number, skipped: number }[] }
+      ask_to_join_course: { Args: { p_course: string }, Returns: undefined }
+      withdraw_course_join_request: { Args: { p_course: string }, Returns: undefined }
+      decide_course_join_request: { Args: { p_course: string, p_user: string, p_accept: boolean }, Returns: number }
+      set_course_join_choice: { Args: { p_course: string, p_choice: 'follow' | 'template' | 'collaborate' | 'look' }, Returns: undefined }
+      course_join_options: { Args: { p_course: string }, Returns: { choice: 'follow' | 'template' | 'collaborate' | 'look' | null, following: boolean, copy_id: string | null, requested: boolean, collaborator: boolean, friends: boolean, full: boolean, trails: number, hidden: number }[] }
     }
     Enums: {
       track_color: TrackColor

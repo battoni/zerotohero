@@ -25,7 +25,8 @@
       <span class="mt-auto text-[13px] text-muted">
         <span class="num">{{ $t('track.progress', { done: course.done, total: course.total }) }}</span>
         ·
-        {{ $t(`course.visibility.${course.visibility}`) }}
+        <template v-if="showOwner"><span :data-testid="`course-card-owner-${course.id}`">{{ $t('track.by', { name: course.owner.displayName || course.owner.handle }) }}</span></template>
+        <template v-else>{{ $t(`course.visibility.${course.visibility}`) }}</template>
       </span>
     </div>
     <NuxtLink
@@ -42,7 +43,8 @@ import type { CourseSummary } from '~~/shared/types/domain'
 import { coursePathOf } from '~~/shared/utils/course'
 import { percent } from '~~/shared/utils/progress'
 
-const props = defineProps<{ course: CourseSummary }>()
+/** showOwner: someone else's course (the ones I follow): the owner's name instead of the visibility. */
+const props = defineProps<{ course: CourseSummary, showOwner?: boolean }>()
 const localePath = useLocalePath()
 const titleId = useId()
 const pct = computed(() => percent(props.course.done, props.course.total))

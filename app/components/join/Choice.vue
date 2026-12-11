@@ -1,6 +1,6 @@
 <template>
   <UiSheet :open="open" :title="heading" @close="emit('close')">
-    <div class="flex flex-col gap-4" data-testid="join-choice" :data-friends="options?.friends ? 'true' : 'false'">
+    <div class="flex flex-col gap-4" data-testid="join-choice" :data-kind="kind" :data-friends="options?.friends ? 'true' : 'false'">
       <!-- The trail, as its header shows it. -->
       <div class="relative flex items-center gap-3 overflow-hidden rounded-[20px] p-4 text-white" :class="`cover-${trail.color}`" data-testid="join-trail">
         <span class="absolute -right-8 -top-10 size-32 rounded-full bg-white/12" aria-hidden="true" />
@@ -16,10 +16,10 @@
         <span class="num relative hidden shrink-0 text-[13px] font-semibold opacity-90 sm:block">{{ $t('public.progress', { done: trail.done, total: trail.total }) }}</span>
       </div>
 
-      <p class="text-sm text-muted">{{ $t('join.lede') }}</p>
+      <p class="text-sm text-muted">{{ $t(key('lede')) }}</p>
 
       <fieldset class="flex flex-col gap-2.5" :disabled="busy">
-        <legend class="sr-only">{{ $t('join.legend') }}</legend>
+        <legend class="sr-only">{{ $t(key('legend')) }}</legend>
         <label
           v-for="card in JOIN_CARDS"
           :key="card"
@@ -35,10 +35,13 @@
             <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
               <b class="font-extrabold">{{ $t(`join.cards.${card}.title`) }}</b>
               <span v-if="stateOf(card)" class="rounded-full bg-mint-soft px-2 py-0.5 text-[12px] font-bold text-mint" :data-testid="`join-state-${card}`">
-                {{ $t(`join.state.${stateOf(card)}`, { name: ownerName }) }}
+                {{ $t(stateKey(stateOf(card)!), { name: ownerName }) }}
               </span>
             </span>
-            <span class="text-[13px] leading-snug text-muted">{{ $t(`join.cards.${card}.body`, { name: ownerName }) }}</span>
+            <span class="text-[13px] leading-snug text-muted">{{ $t(key(`cards.${card}.body`), { name: ownerName }) }}</span>
+            <span v-if="card === 'template' && kind === 'course' && hidden > 0" class="mt-1 text-[12px] font-semibold text-muted" data-testid="join-hidden-note">
+              {{ $t('join.course.hiddenNote', { count: hidden }, hidden) }}
+            </span>
             <span v-if="card === 'collaborate' && !options?.collaborator" class="mt-1 text-[12px] font-semibold text-muted">
               {{ options?.friends ? $t('join.ownerDecides', { name: ownerName }) : $t('join.ownerDecidesFriends', { name: ownerName }) }}
             </span>
@@ -88,13 +91,21 @@ const props = defineProps<{
   error?: string | null
   /** The card picked when it opens, over the remembered one (a `?join=` waiting for a confirm, J19). */
   preselect?: Card | null
+  /** A trail (the default) or a course (docs/spec-join.md, "Cursos"): only the texts change. */
+  kind?: 'trail' | 'course'
 }>()
 const emit = defineEmits<{ choose: [card: Card], look: [], withdraw: [], close: [] }>()
 const { t } = useI18n()
 
+const kind = computed(() => props.kind ?? 'trail')
+/** The course texts live under join.course; everything else is shared. */
+const key = (path: string) => (kind.value === 'course' ? `join.course.${path}` : `join.${path}`)
+/** Trails of a course the viewer cannot see: the template card says how many (CJ-a). */
+const hidden = computed(() => (props.options && 'hidden' in props.options ? Number(props.options.hidden) : 0))
+
 const ownerName = computed(() => props.trail.owner.displayName || props.trail.owner.handle)
 // "<Name> shared a trail with you" for a friend; the generic line for anyone else (J9).
-const heading = computed(() => (props.options?.friends ? t('join.titleFriend', { name: ownerName.value }) : t('join.titleOther', { name: ownerName.value })))
+const heading = computed(() => (props.options?.friends ? t(key('titleFriend'), { name: ownerName.value }) : t(key('titleOther'), { name: ownerName.value })))
 
 const picked = ref<Card | null>(null)
 watch(() => [props.open, props.options, props.preselect] as const, ([open]) => {
@@ -110,14 +121,21 @@ function stateOf(card: Card): string | null {
   if (!o) return null
   if (card === 'follow') return o.following ? 'following' : null
   if (card === 'template') return o.copyId ? 'copied' : null
+  if (kind.value === 'course' && o.collaborator) return 'collaborator'
   if (o.invited) return 'invited'
   if (o.requested) return 'requested'
-  if (o.full) return 'full'
+  if (o.full) return kind.value === 'course' ? 'courseFull' : 'full'
   return null
+}
+const stateKey = (state: string) => {
+  if (state === 'collaborator') return 'join.course.state.collaborator'
+  if (state === 'courseFull') return 'join.course.confirm.full'
+  return `join.state.${state}`
 }
 
 /** Nothing to confirm: the request is out already, or the trail is full. */
-const blocked = computed(() => picked.value === 'collaborate' && !!props.options && !props.options.invited && (props.options.requested || props.options.full))
+const blocked = computed(() => picked.value === 'collaborate' && !!props.options && !props.options.invited
+  && (props.options.requested || props.options.full || (kind.value === 'course' && props.options.collaborator)))
 
 const confirmLabel = computed(() => {
   const card = picked.value
@@ -127,8 +145,9 @@ const confirmLabel = computed(() => {
   if (card === 'follow') return o?.following ? t('join.confirm.keepFollowing') : t('join.confirm.follow')
   if (card === 'template') return o?.copyId ? t('join.confirm.openCopy') : t('join.confirm.template')
   if (o?.invited) return t('join.confirm.acceptInvite')
+  if (kind.value === 'course' && o?.collaborator) return t('join.course.confirm.collaborator')
   if (o?.requested) return t('join.confirm.requested')
-  if (o?.full) return t('join.confirm.full')
+  if (o?.full) return t(kind.value === 'course' ? 'join.course.confirm.full' : 'join.confirm.full')
   return t('join.confirm.collaborate')
 })
 </script>

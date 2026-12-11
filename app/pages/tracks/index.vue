@@ -69,6 +69,13 @@
         </div>
         <p v-if="!courses?.length" class="mt-4 text-muted" data-testid="courses-empty">{{ $t('course.empty') }}</p>
       </UiState>
+      <!-- Courses I follow, with the owner's progress (docs/spec-join.md, CJ-c). -->
+      <section v-if="following?.length" class="mt-6 flex flex-col gap-3" aria-labelledby="following-courses-title" data-testid="home-following-courses">
+        <h2 id="following-courses-title" class="flex items-center gap-2 text-lg font-extrabold"><span aria-hidden="true">👀</span> {{ $t('home.followingCourses') }}</h2>
+        <div class="grid gap-3.5 [grid-template-columns:repeat(auto-fill,minmax(240px,1fr))]">
+          <CourseCard v-for="c in following" :key="c.id" :course="c" show-owner />
+        </div>
+      </section>
     </div>
 
     <div v-show="tab === 'trails'" id="home-panel-trails" role="tabpanel" aria-labelledby="home-tab-trails" data-testid="home-panel-trails">
@@ -125,19 +132,23 @@ const today = computed(() => formatDate(new Date(), locale.value, { weekday: 'lo
 const { data, error, refresh } = useAsyncData('home', async () => {
   // The feed is capped, so this week's count comes from my own completions.
   const since = new Date(Date.now() - 7 * 86_400_000)
-  const [tracks, feed, completedAt, shared, invites, builds, requests] = await Promise.all([
+  const [tracks, feed, completedAt, shared, invites, builds, requests, courseRequests] = await Promise.all([
     repo.listMyTracks(), repo.feed(), repo.myCompletionsSince(since),
     repo.listSharedTracks().catch(() => []), repo.myInvites().catch(() => []),
     // "In progress with AI" (docs/spec-ai-builds.md, B12): a failure only hides the section.
     repo.listBuilds().catch(() => []),
     // Requests to join (docs/spec-join.md): a failure only hides the section.
-    repo.incomingJoinRequests().catch(() => []), loadMe(),
+    repo.incomingJoinRequests().catch(() => []),
+    // Requests on my courses (docs/spec-join.md, CJ-b) sit in the same queue.
+    repo.incomingCourseJoinRequests().catch(() => []), loadMe(),
   ])
-  return { tracks, feed, completedAt, shared, invites, builds, requests }
+  return { tracks, feed, completedAt, shared, invites, builds, requests, courseRequests }
 }, { server: false })
 
 // Courses load on their own: a failure there never hides the trails.
 const { data: courses, error: coursesError, refresh: refreshCourses } = useAsyncData('home-courses', () => repo.listMyCourses(), { server: false })
+// Courses I follow (CJ-c): a failure only hides the section.
+const { data: following } = useAsyncData('home-following-courses', () => repo.listFollowedCourses().catch(() => []), { server: false })
 
 const TABS = ['trails', 'courses'] as const
 type Tab = typeof TABS[number]
@@ -160,7 +171,9 @@ const tracks = computed(() => data.value?.tracks ?? [])
 const shared = computed(() => data.value?.shared ?? [])
 const invites = computed(() => data.value?.invites ?? [])
 const builds = computed(() => data.value?.builds ?? [])
-const requests = computed(() => data.value?.requests ?? [])
+type RequestRow = JoinRequest & { trackId?: string, trackTitle?: string, trackEmoji?: string, courseId?: string, courseTitle?: string, courseEmoji?: string }
+const requests = computed<RequestRow[]>(() => [...(data.value?.requests ?? []), ...(data.value?.courseRequests ?? [])]
+  .sort((a, b) => a.askedAt.localeCompare(b.askedAt)))
 
 // Invites to collaborate (docs/spec-ai-trails.md, C17): accept opens the trail.
 const collabBadges = useCollabBadges()
@@ -185,15 +198,22 @@ async function respond(trackId: string, accept: boolean) {
 // Accept or decline a request to join one of my trails, right here (J11).
 const decideNotice = ref('')
 const decideError = ref(false)
-async function decide(r: JoinRequest & { trackId?: string }, accept: boolean) {
-  if (!r.trackId) return
+async function decide(r: RequestRow, accept: boolean) {
+  if (!r.trackId && !r.courseId) return
   responding.value = true
   decideError.value = false
   decideNotice.value = ''
   try {
-    await repo.decideJoinRequest(r.trackId, r.profile.id, accept)
     const name = r.profile.displayName || r.profile.handle
-    decideNotice.value = t(accept ? 'join.requests.acceptedNotice' : 'join.requests.declinedNotice', { name })
+    if (r.courseId) {
+      // A course request: one decision, every trail of the course (CJ-b).
+      const joined = await repo.decideCourseJoinRequest(r.courseId, r.profile.id, accept)
+      decideNotice.value = accept ? t('join.course.requests.acceptedNotice', { name, count: joined }, joined) : t('join.requests.declinedNotice', { name })
+    }
+    else {
+      await repo.decideJoinRequest(r.trackId!, r.profile.id, accept)
+      decideNotice.value = t(accept ? 'join.requests.acceptedNotice' : 'join.requests.declinedNotice', { name })
+    }
     collabBadges.refresh()
     await refresh()
   }

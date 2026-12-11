@@ -1,6 +1,6 @@
 import type {
   AiActivity, AiBuild, AppNotification, NotificationCursor, ShareKind, ShareTarget, AiBuildFile, AiBuildInput, CollabBadges, CourseDetail, CourseInput, CourseSummary, ResolvedCourse, CollabInvite, Collaboration, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile,
-  IdeaAttachment, IdeaDetail, IdeaInput, IdeaQuery, IdeaStatus, IdeaSummary, IncomingJoinRequest, JoinChoice, JoinOptions, ProfileDetail, ResolvedTrail, SuggestionInput, SuggestionPayload, TrackDetail, TrackInput, TrackSummary,
+  IdeaAttachment, IdeaDetail, IdeaInput, IdeaQuery, IdeaStatus, IdeaSummary, CourseCopy, CourseJoinOptions, IncomingCourseJoinRequest, IncomingJoinRequest, JoinChoice, JoinOptions, ProfileDetail, ResolvedTrail, SuggestionInput, SuggestionPayload, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 
 export type DataMode = 'demo' | 'supabase'
@@ -155,6 +155,25 @@ export interface DataRepository {
   mergeIdea(id: string, into: string): Promise<void>
   setIdeaHidden(id: string, hidden: boolean): Promise<void>
   setIdeaCommentHidden(id: string, hidden: boolean): Promise<void>
+
+  // The course choice screen (docs/spec-join.md, "Cursos").
+  /** My ways into someone else's course; null for my own, a course I cannot see, or signed out. */
+  courseJoinOptions(courseId: string): Promise<CourseJoinOptions | null>
+  setCourseJoinChoice(courseId: string, choice: JoinChoice): Promise<void>
+  /** Follows the course and each of its trails I can see; later trails too (CJ-c). */
+  followCourse(courseId: string): Promise<void>
+  /** Stops following; with `trails`, also the trail follows the course made (CJ3). */
+  unfollowCourse(courseId: string, trails: boolean): Promise<void>
+  /** Courses I follow, with the owner's progress on the trails I see. */
+  listFollowedCourses(): Promise<CourseSummary[]>
+  /** A private copy of the course and of each trail in it I can see (CJ-a). */
+  copyCourse(courseId: string): Promise<CourseCopy>
+  askToJoinCourse(courseId: string): Promise<void>
+  withdrawCourseJoinRequest(courseId: string): Promise<void>
+  /** Owner: open requests on all my courses, oldest first. */
+  incomingCourseJoinRequests(): Promise<IncomingCourseJoinRequest[]>
+  /** Owner: approve (every trail of the course, and friendship) or decline, silently; returns the trails joined. */
+  decideCourseJoinRequest(courseId: string, userId: string, accept: boolean): Promise<number>
 }
 
 export class RepoError extends Error {

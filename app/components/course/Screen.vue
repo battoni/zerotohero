@@ -41,6 +41,12 @@
             <UiBtn v-if="nextTrail" size="sm" variant="ink" :to="localePath(nextTrail.path)" data-testid="course-continue">
               {{ view.isOwner ? $t('course.continue') : $t('course.open') }} →
             </UiBtn>
+            <UiBtn v-if="canJoin || publicCourse" size="sm" variant="ghost" class="bg-white/15! text-white!" :disabled="!publicCourse && !joinOpts" data-testid="course-join-open" @click="openJoin()">
+              <span aria-hidden="true">✦</span> {{ $t('join.open') }}
+            </UiBtn>
+            <UiBtn v-if="joinOpts?.following" size="sm" variant="ghost" class="bg-white/15! text-white!" data-testid="course-unfollow-open" @click="unfollowOpen = true">
+              <span aria-hidden="true">✓</span> {{ $t('join.course.following') }}
+            </UiBtn>
             <UiBtn v-if="course" size="sm" variant="ghost" class="bg-white/15! text-white!" data-testid="course-share" @click="shareOpen = true">
               <span aria-hidden="true">↗</span> {{ $t('share.open') }}
             </UiBtn>
@@ -57,6 +63,15 @@
       </header>
 
       <p v-if="actionError" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert" data-testid="course-action-error">{{ $t('track.actionError') }}</p>
+      <p v-if="notice" class="rounded-xl bg-mint-soft px-4 py-3 text-sm font-semibold text-mint" role="status" data-testid="course-notice">{{ notice }}</p>
+      <!-- A copy just made from someone else's course (CJ-a): how many trails came, how many stayed out. -->
+      <div v-if="copied" class="course-copied flex flex-col gap-1 rounded-[18px] bg-mint-soft p-4" role="status" data-testid="course-copied">
+        <b class="font-extrabold text-mint">🎉 {{ $t('join.course.copied', { count: copied.copied }, copied.copied) }}</b>
+        <span v-if="copied.skipped" class="text-[13px] font-semibold text-muted" data-testid="course-copied-skipped">{{ $t('join.course.skipped', { count: copied.skipped }, copied.skipped) }}</span>
+      </div>
+
+      <!-- Requests to collaborate on this course (CJ-b): the owner decides once for every trail. -->
+      <CollabRequests v-if="view.isOwner && ownerRequests?.length" kind="course" :requests="ownerRequests" :busy="busy" @decide="decideRequest" />
 
       <div v-if="view.next" class="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-violet-soft p-4" data-testid="course-next">
         <div class="flex min-w-0 flex-col">
@@ -125,6 +140,31 @@
         :edit-path="`/courses/${course.id}/edit`"
         @close="shareOpen = false"
       />
+      <JoinChoice
+        v-if="canJoin || publicCourse"
+        kind="course"
+        :open="joinOpen"
+        :trail="{ title: view.title, emoji: view.emoji, color: view.color, goal: view.goal, owner: view.owner, done: view.done, total: view.total }"
+        :options="joinOpts ?? null"
+        :visitor="!!publicCourse"
+        :busy="joinBusy"
+        :error="joinError"
+        :preselect="joinPreselect"
+        @choose="choose"
+        @look="publicCourse ? visitorLook() : runJoin('look')"
+        @withdraw="withdrawRequest"
+        @close="onJoinClose"
+      />
+      <UiSheet :open="unfollowOpen" :title="$t('join.course.unfollow.title')" @close="unfollowOpen = false">
+        <div class="flex flex-col gap-4" data-testid="course-unfollow">
+          <p class="text-sm text-muted">{{ $t('join.course.unfollow.body') }}</p>
+          <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+            <UiBtn variant="ghost" :disabled="joinBusy" data-testid="course-unfollow-cancel" @click="unfollowOpen = false">{{ $t('join.course.unfollow.cancel') }}</UiBtn>
+            <UiBtn :disabled="joinBusy" data-testid="course-unfollow-only" @click="unfollow(false)">{{ $t('join.course.unfollow.onlyCourse') }}</UiBtn>
+            <UiBtn variant="primary" :disabled="joinBusy" data-testid="course-unfollow-all" @click="unfollow(true)">{{ $t('join.course.unfollow.all') }}</UiBtn>
+          </div>
+        </div>
+      </UiSheet>
       <UiConfirm
         :open="confirmDelete"
         :title="$t('course.deleteConfirm')"
@@ -139,7 +179,9 @@
 </template>
 
 <script setup lang="ts">
-import type { PublicCourseData, PublicOwner } from '~~/shared/types/domain'
+import type { CourseCopy, IncomingCourseJoinRequest, JoinChoice, PublicCourseData, PublicOwner } from '~~/shared/types/domain'
+import { RepoError } from '~/repositories/types'
+import { joinFromQuery, joinReturnPath, markPendingJoin, opensByItself, takePendingJoin, visitorChoiceKey } from '~~/shared/utils/join'
 import type { TrackColor, TrackVisibility } from '~~/shared/utils/track-list'
 import { coursePathOf, courseProgress } from '~~/shared/utils/course'
 import { percent } from '~~/shared/utils/progress'
@@ -238,7 +280,7 @@ const mounted = ref(false)
 onMounted(() => (mounted.value = true))
 watch([address, mounted], ([to, ready]) => {
   if (!ready || !to || to === unlocalizedPath(route.path)) return
-  navigateTo({ path: localePath(to), query: route.query, hash: route.hash }, { replace: true })
+  navigateTo({ path: localePath(to), query: queryWithoutJoin(), hash: route.hash }, { replace: true })
 })
 
 const busy = ref(false)
@@ -259,6 +301,254 @@ async function remove() {
   catch {
     actionError.value = true
     confirmDelete.value = false
+  }
+  finally {
+    busy.value = false
+  }
+}
+
+// ---- The shared-link choice screen for a course (docs/spec-join.md, "Cursos") ----
+// Someone else's course: follow it, use it as a template, or ask to collaborate on its trails.
+type Card = Exclude<JoinChoice, 'look'>
+/** Keys of the visitor's choice and of the J19 marker: a course id, kept apart from trail ids. */
+const joinKey = (id: string) => `course:${id}`
+
+const { data: joinOpts, refresh: refreshJoin } = useAsyncData(
+  () => `course-join-${props.courseId}`,
+  () => (loggedIn.value && props.courseId ? repo.courseJoinOptions(props.courseId) : Promise.resolve(null)),
+  { server: false, watch: [() => props.courseId] },
+)
+const canJoin = computed(() => !!course.value && !course.value.isOwner)
+const joinOpen = ref(false)
+const joinBusy = ref(false)
+const joinError = ref<string | null>(null)
+/** A card from `?join=` waiting for the person to confirm it (J19). */
+const joinPreselect = ref<Card | null>(null)
+const unfollowOpen = ref(false)
+let joinHandled = false
+watch(() => props.courseId, () => {
+  joinHandled = false
+  joinOpen.value = false
+})
+
+function queryWithoutJoin() {
+  const { join: _join, ...rest } = route.query
+  return rest
+}
+
+const notice = ref('')
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
+function say(text: string) {
+  notice.value = text
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => (notice.value = ''), 5000)
+}
+onBeforeUnmount(() => clearTimeout(noticeTimer))
+
+// A copy made a moment ago (CJ-a): the template result shows on the copy's page once.
+const copyFlash = useState<(CourseCopy & { at: number }) | null>('course-copied', () => null)
+const copied = computed(() => (copyFlash.value && copyFlash.value.id === course.value?.id ? copyFlash.value : null))
+onBeforeUnmount(() => {
+  if (copied.value) copyFlash.value = null
+})
+
+// Opens by itself on the first visit only (J2, J3), and a `?join=` is done by itself only with
+// this tab's one-time marker (J19), as on a trail.
+watch([course, joinOpts], ([c, opts]) => {
+  if (joinHandled || !c || opts === undefined) return
+  joinHandled = true
+  const marked = takePendingJoin(joinKey(c.id))
+  const carried = joinFromQuery(route.query.join)
+  if (carried) {
+    navigateTo({ path: route.path, query: queryWithoutJoin(), hash: route.hash }, { replace: true })
+    if (!canJoin.value || !opts) return
+    const waitsForConfirm = carried === 'collaborate' && (opts.requested || opts.full || opts.collaborator)
+    if (marked === carried && !waitsForConfirm) onNuxtReady(() => runJoin(carried))
+    else openJoin(carried)
+    return
+  }
+  if (canJoin.value && opensByItself(opts)) openJoin()
+}, { immediate: true })
+
+// A signed-out visitor of a public course: the screen opens on the first visit in this browser.
+const visitorStored = (id: string) => {
+  try {
+    return globalThis.localStorage?.getItem(visitorChoiceKey(joinKey(id))) ?? null
+  }
+  catch {
+    return null
+  }
+}
+const visitorStore = (id: string, choice: JoinChoice) => {
+  try {
+    globalThis.localStorage?.setItem(visitorChoiceKey(joinKey(id)), choice)
+  }
+  catch {
+    // Private mode: the screen just opens again next time.
+  }
+}
+onMounted(() => {
+  const p = publicCourse.value
+  if (p && !visitorStored(p.id)) joinOpen.value = true
+})
+function visitorLook() {
+  const p = publicCourse.value
+  if (!joinOpen.value || !p) return
+  joinOpen.value = false
+  if (!visitorStored(p.id)) visitorStore(p.id, 'look')
+}
+
+function openJoin(preselect: Card | null = null) {
+  joinError.value = null
+  joinPreselect.value = preselect
+  joinOpen.value = true
+}
+
+/** Closing without choosing counts as "just look around" the first time (J10). */
+function onJoinClose() {
+  if (publicCourse.value) return visitorLook()
+  if (!joinOpen.value) return
+  joinOpen.value = false
+  joinPreselect.value = null
+  const c = course.value
+  if (c && !joinOpts.value?.choice) repo.setCourseJoinChoice(c.id, 'look').then(() => refreshJoin()).catch(() => {})
+}
+
+function choose(card: Card) {
+  const p = publicCourse.value
+  if (p) {
+    // Sign in first, then come back with the choice (J14, J19).
+    visitorStore(p.id, card)
+    markPendingJoin(joinKey(p.id), card)
+    return navigateTo(loginPath(joinReturnPath(`/u/${p.owner.handle}/c/${p.slug}`, card)))
+  }
+  return runJoin(card)
+}
+
+async function runJoin(card: JoinChoice) {
+  const c = course.value
+  const o = joinOpts.value
+  if (card === 'look' && !o) {
+    joinOpen.value = false
+    return
+  }
+  if (!c || !o || joinBusy.value) return
+  const name = c.owner.displayName || c.owner.handle
+  // The way in went through; the remembered choice only stops the screen from opening again.
+  const remember = (x: JoinChoice) => repo.setCourseJoinChoice(c.id, x).catch(() => {})
+  if (card === 'collaborate' && (o.requested || o.full || o.collaborator)) {
+    // Nothing to send: the screen shows "request sent", "nothing left" or "you're in" (J24).
+    openJoin()
+    return
+  }
+  joinBusy.value = true
+  joinError.value = null
+  joinPreselect.value = null
+  try {
+    if (card === 'look') {
+      if (!o.choice) await remember('look')
+      joinOpen.value = false
+      await refreshJoin()
+    }
+    else if (card === 'follow') {
+      if (!o.following) await repo.followCourse(c.id)
+      await remember('follow')
+      joinOpen.value = false
+      await Promise.all([refresh(), refreshJoin()])
+      say(t('join.course.done.follow', { name }))
+    }
+    else if (card === 'template') {
+      // A copy I already have opens instead of a second one (as J13).
+      let id = o.copyId
+      if (!id) {
+        const made = await repo.copyCourse(c.id)
+        copyFlash.value = { ...made, at: Date.now() }
+        id = made.id
+      }
+      await remember('template')
+      joinOpen.value = false
+      const path = await repo.coursePath(id).catch(() => null)
+      await navigateTo(localePath(path ?? `/courses/${id}`))
+    }
+    else {
+      await repo.askToJoinCourse(c.id)
+      await remember('collaborate')
+      joinOpen.value = false
+      await refreshJoin()
+      say(t('join.course.done.requested', { name }))
+    }
+  }
+  catch (e) {
+    joinError.value = e instanceof RepoError && e.code === 'invalid' ? t('join.course.limitError') : t('join.error')
+    joinOpen.value = true
+  }
+  finally {
+    joinBusy.value = false
+  }
+}
+
+async function withdrawRequest() {
+  const c = course.value
+  if (!c || joinBusy.value) return
+  joinBusy.value = true
+  joinError.value = null
+  try {
+    await repo.withdrawCourseJoinRequest(c.id)
+    await refreshJoin()
+  }
+  catch {
+    joinError.value = t('join.error')
+  }
+  finally {
+    joinBusy.value = false
+  }
+}
+
+/** Stops following; `trails` also takes back the trail follows the course made (CJ3). */
+async function unfollow(trails: boolean) {
+  const c = course.value
+  if (!c || joinBusy.value) return
+  joinBusy.value = true
+  try {
+    await repo.unfollowCourse(c.id, trails)
+    unfollowOpen.value = false
+    await Promise.all([refresh(), refreshJoin()])
+    say(t('join.course.unfollow.done'))
+  }
+  catch {
+    actionError.value = true
+    unfollowOpen.value = false
+  }
+  finally {
+    joinBusy.value = false
+  }
+}
+
+// The owner's queue for this course (CJ-b): the rows read as "asks to collaborate on this course".
+const { data: ownerRequests, refresh: refreshRequests } = useAsyncData(
+  () => `course-requests-${props.courseId}`,
+  async () => {
+    if (!loggedIn.value || !props.courseId) return []
+    const all = await repo.incomingCourseJoinRequests().catch(() => [] as IncomingCourseJoinRequest[])
+    return all.filter(r => r.courseId === props.courseId).map(({ courseTitle: _title, courseEmoji: _emoji, ...r }) => r)
+  },
+  { server: false, watch: [() => props.courseId] },
+)
+const collabBadges = useCollabBadges()
+async function decideRequest(r: { courseId?: string, profile: { id: string, handle: string, displayName: string | null } }, accept: boolean) {
+  const c = course.value
+  if (!c) return
+  const name = r.profile.displayName || r.profile.handle
+  busy.value = true
+  actionError.value = false
+  try {
+    const joined = await repo.decideCourseJoinRequest(c.id, r.profile.id, accept)
+    say(accept ? t('join.course.requests.acceptedNotice', { name, count: joined }, joined) : t('join.requests.declinedNotice', { name }))
+    collabBadges.refresh()
+    await Promise.all([refreshRequests(), refresh()])
+  }
+  catch {
+    actionError.value = true
   }
   finally {
     busy.value = false

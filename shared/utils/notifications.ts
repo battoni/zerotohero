@@ -28,10 +28,13 @@ export const KNOWN_KINDS: readonly NotificationKind[] = [
   'suggestion_declined', 'collab_milestone', 'milestone_overdue', 'trail_stale',
   'track_shared', 'course_shared',
   'idea_status', 'idea_reply', 'idea_comment', 'bug_report',
+  'course_followed', 'course_join_request', 'course_join_accepted',
 ]
 
 /** The idea-board kinds (docs/spec-ideas.md, I4): they name an idea or a bug report. */
 export const IDEA_KINDS: readonly NotificationKind[] = ['idea_status', 'idea_reply', 'idea_comment', 'bug_report']
+/** Kinds about a course: they name and link the course (docs/spec-join.md, "Cursos"). */
+export const COURSE_KINDS: readonly NotificationKind[] = ['course_shared', 'course_followed', 'course_join_request', 'course_join_accepted']
 
 /** Kinds whose text names a milestone or suggestion, with a plain variant when it is hidden. */
 const WITH_SUBJECT: readonly NotificationKind[] = ['kudos', 'suggestion_received', 'suggestion_accepted', 'suggestion_declined', 'collab_milestone', 'milestone_overdue']
@@ -65,6 +68,10 @@ export function notificationLink(n: Pick<AppNotification, 'kind' | 'actor' | 'tr
     case 'friend_accepted':
       return n.actor ? `/u/${encodeURIComponent(n.actor.handle)}` : '/friends'
     case 'course_shared':
+    case 'course_followed':
+    case 'course_join_request':
+    case 'course_join_accepted':
+      // The owner decides a course request on the course page.
       return n.course ? coursePath(n.course) : null
     case 'collab_invite':
       // Invites are answered in "My trails" (C17); a pending invitee may not open the trail.

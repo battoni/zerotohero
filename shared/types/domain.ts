@@ -366,6 +366,30 @@ export interface IncomingJoinRequest extends JoinRequest {
   trackEmoji: string
 }
 
+/** The viewer's ways into someone else's course (docs/spec-join.md, "Cursos"). Never invited. */
+export interface CourseJoinOptions extends JoinOptions {
+  /** How many trails of the course the viewer sees (copied by "use as template"). */
+  trails: number
+  /** How many they do not see: left out of a copy, never named (CJ-a). */
+  hidden: number
+}
+
+/** A request to collaborate on one of my courses (CJ-b). */
+export interface IncomingCourseJoinRequest extends JoinRequest {
+  courseId: string
+  courseTitle: string
+  courseEmoji: string
+}
+
+/** What "use as template" made of a course (CJ-a). */
+export interface CourseCopy {
+  id: string
+  /** Trails copied into it. */
+  copied: number
+  /** Trails left out because I could not see them. */
+  skipped: number
+}
+
 /** A file attached to a saved build (docs/spec-ai-builds.md, B2). */
 export interface AiBuildFile {
   id: string
@@ -488,6 +512,7 @@ export type NotificationKind =
   | 'collab_invite' | 'join_request' | 'join_accepted' | 'suggestion_received' | 'suggestion_accepted'
   | 'suggestion_declined' | 'collab_milestone' | 'milestone_overdue' | 'trail_stale'
   | 'track_shared' | 'course_shared'
+  | 'course_followed' | 'course_join_request' | 'course_join_accepted'
   | 'idea_status' | 'idea_reply' | 'idea_comment' | 'bug_report'
 
 export type NotificationTrail = Pick<Track, 'id' | 'title' | 'emoji' | 'color' | 'slug' | 'visibility' | 'archived'> & { ownerHandle: string }

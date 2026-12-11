@@ -31,7 +31,7 @@
 
 <script setup lang="ts">
 import type { AppNotification } from '~~/shared/types/domain'
-import { notificationKey, notificationLink } from '~~/shared/utils/notifications'
+import { COURSE_KINDS, notificationKey, notificationLink } from '~~/shared/utils/notifications'
 import { NuxtLink } from '#components'
 
 const props = defineProps<{ item: AppNotification }>()
@@ -54,6 +54,6 @@ const trackText = computed(() => {
   if (props.item.idea) return `${props.item.idea.type === 'bug' ? '🐞' : '💡'} ${props.item.idea.title}`
   const place = props.item.track ?? props.item.course
   if (place) return `${place.emoji} ${place.title}`
-  return props.item.kind === 'course_shared' ? t('notifications.aCourse') : t('notifications.aTrail')
+  return COURSE_KINDS.includes(props.item.kind) ? t('notifications.aCourse') : t('notifications.aTrail')
 })
 </script>
