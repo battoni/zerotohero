@@ -91,6 +91,25 @@
   input[type="file"], input[type="color"] { cursor: pointer; }
   :is(button, [role="button"], [type="button"], [type="submit"], select, input):disabled,
   [aria-disabled="true"] { cursor: not-allowed; }
+
+  /* Slim scrollbars in the app's colours instead of the native grey bars. scrollbar-color
+     covers Firefox and Chrome/Edge 121+; the ::-webkit rules cover Safari, which ignores it. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
+  }
+  @supports not (scrollbar-color: auto) {
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--muted) 45%, transparent);
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background-clip: padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--muted) 70%, transparent); }
+    ::-webkit-scrollbar-corner { background: transparent; }
+  }
 }
 
 @layer components {
