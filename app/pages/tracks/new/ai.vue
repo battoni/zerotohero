@@ -262,9 +262,9 @@ const ready = computed(() => !!cleanAnswer(draft.value.goal, PROMPT_LIMITS.goal)
 const connected = ref<string[] | null>(null)
 const connectedNames = computed(() => (connected.value ?? []).map(n => n || t('settings.ai.unnamed')).join(', '))
 
-/** B7: research (and the list of files) goes in the prompt by default only without a connected app. */
+/** B7 (revised 2026-12-11, B35): research and the file list go in the prompt by default, connected or not; untick for a short prompt. */
 const inlineResearch = computed({
-  get: () => draft.value.inlineResearch ?? !(connected.value?.length),
+  get: () => draft.value.inlineResearch ?? true,
   set: (v: boolean) => (draft.value.inlineResearch = v),
 })
 

@@ -458,7 +458,7 @@
     },
     "inline": {
       "label": "Incluir a minha pesquisa no prompt",
-      "hintConnected": "A IA conectada lê a pesquisa e os arquivos sozinha (get_build). Inclua para uma IA que não está conectada.",
+      "hintConnected": "A IA conectada também lê a pesquisa e os arquivos sozinha (get_build). Desmarque para um prompt mais curto se for usar só esse app.",
       "hintNotConnected": "Sem IA conectada, a pesquisa vai no prompt e você anexa os arquivos na conversa."
     },
     "attach": {

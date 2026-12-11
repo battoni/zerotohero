@@ -458,7 +458,7 @@
     },
     "inline": {
       "label": "Include my research in the prompt",
-      "hintConnected": "Your connected AI reads the research and files by itself (get_build). Include it for an AI that isn't connected.",
+      "hintConnected": "Your connected AI can also read the research and files by itself (get_build). Untick for a shorter prompt if you'll only use that app.",
       "hintNotConnected": "Without a connected AI, the research goes in the prompt and you attach the files in the chat."
     },
     "attach": {

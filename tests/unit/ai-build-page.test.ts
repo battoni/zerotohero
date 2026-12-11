@@ -156,17 +156,18 @@ describe('research inline (B7)', () => {
     expect(w.find('[data-testid="ai-attach-f-1"]').exists()).toBe(true)
   })
 
-  it('with a connected app they stay out until the box is ticked', async () => {
+  it('with a connected app they still go in by default (the prompt may be opened in an AI that is not connected), and unticking leaves them out', async () => {
     h.listGrants = async () => ({ data: [{ client: { name: 'Claude' } }], error: null })
     const b = build()
     h.builds.set(b.id, b)
     const w = await mount({ build: b.id })
-    expect((w.find('[data-testid="ai-inline"]').element as HTMLInputElement).checked).toBe(false)
-    expect(preview(w)).not.toContain('Compared three books.')
-    expect(preview(w)).toContain(b.id)
-    expect(w.find('[data-testid="ai-attach-list"]').exists()).toBe(false)
-    await w.find('[data-testid="ai-inline"]').setValue(true)
+    expect((w.find('[data-testid="ai-inline"]').element as HTMLInputElement).checked).toBe(true)
     expect(preview(w)).toContain('Compared three books.')
+    expect(preview(w)).toContain(b.id)
+    expect(w.find('[data-testid="ai-attach-list"]').exists()).toBe(true)
+    await w.find('[data-testid="ai-inline"]').setValue(false)
+    expect(preview(w)).not.toContain('Compared three books.')
+    expect(w.find('[data-testid="ai-attach-list"]').exists()).toBe(false)
   })
 })
 
