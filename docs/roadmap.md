@@ -116,6 +116,7 @@ Um desenho só para os itens 3.1–3.3: uma migration coerente, o formato de lis
 
 ### 6.0d Tela de escolha do link compartilhado — construída (`docs/spec-join.md`)
 - Quem abre a trilha de outra pessoa escolhe, na primeira visita, entre Seguir, Usar como modelo e Colaborar (pedido que a dona aprova; aceitar um não amigo também cria a amizade), ou só olha. A escolha fica guardada; "Formas de participar" no cabeçalho reabre. Visitante escolhe, entra e volta com a escolha feita.
+- Cursos (seção "Cursos" da spec): a mesma tela para o link de um curso. Seguir o curso segue as trilhas visíveis e as acrescentadas depois; usar como modelo copia o curso e as trilhas visíveis; colaborar é um pedido só, que põe a pessoa em todas as trilhas do curso.
 
 ### 6.1 Gerador de perguntas
 - Gera perguntas de revisão ou de simulado a partir dos marcos, das notas e do checklist de uma trilha.

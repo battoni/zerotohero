@@ -73,6 +73,9 @@ Um sininho no cabeçalho, ao lado do avatar, conta o que há de novo para a pess
 - **Funções recriadas** com a mesma assinatura, a partir da definição mais nova (0500 ou 0600): `notify` (N27, N28), `notify_retract` (N28), `notifications_tick` (N30), `share_targets` (N26; agora plpgsql) e `share_with_friends` (N26). **Não recriadas**: `my_notifications`, `notifications_unread`, `mark_notifications_read`, `share_visible_to` e os triggers de evento da 0500.
 - Quem chamar `notify()` (a 0800 do quadro de ideias, por exemplo) recebe a regra N27: um tipo novo é de estado, a não ser que entre na lista de aditivos.
 
+## Banco (`20261211000900_course_join.sql`, docs/spec-join.md "Cursos")
+- Tipos novos no CHECK: `course_followed`, `course_join_request`, `course_join_accepted` (CJ8), todos com `course_id`; `notify_course()` chama `notify()` e põe o curso na linha. `notify_follow` e `notify_membership` recriadas para não avisar por trilha o que foi um gesto no curso. `notify`, `notify_retract`, `my_notifications` e `notifications_tick` não mudaram.
+
 ## Telas e código
 - `app/components/notif/Bell.vue` (sino, contador, painel), `app/components/notif/Item.vue` (uma notificação: avatar ou ícone, texto com `i18n-t`, tempo relativo, ponto de não lida), `app/pages/notifications.vue`, `app/composables/useNotifications.ts` (estado do contador). O layout põe o sino antes do avatar e atualiza os dois contadores juntos.
 - Regras puras em `shared/utils/notifications.ts` (`notificationKey`, `notificationLink`, `badgeText`, `nextCursor`, `NOTIFICATION_LIMITS`).
