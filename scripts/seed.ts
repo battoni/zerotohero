@@ -93,6 +93,10 @@ function rowsFor(seed: SeedTrack, ownerId: string) {
       due_date: m.done ? null : m.date,
       completed_at: completedAt,
       time_spent_minutes: m.done ? 60 : null,
+      notes: m.notes ?? null,
+      practice: m.practice ?? null,
+      done_when: m.doneWhen ?? null,
+      resources: m.resources ?? [],
     }
   }))
   return { track, phases, milestones }

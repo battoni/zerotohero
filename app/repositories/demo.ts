@@ -1,10 +1,10 @@
 // In-memory repository for demo mode. Mirrors the Supabase rules (visibility,
 // ownership, activities, kudos) so the product behaves the same without a backend.
 // Pure: no Nuxt imports, so unit tests can load it directly.
-import { LIMITS, parseTrackList } from '~~/shared/utils/track-list'
+import { LIMITS, contentIssues, normalizeNotes, parseTrackList, type Resource } from '~~/shared/utils/track-list'
 import { slugify, trailPath, uniqueSlug } from '~~/shared/utils/slug'
 import type {
-  Evidence, FeedItem, FriendState, Friends, Locale, Milestone, Phase, Profile,
+  Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
   ProfileDetail, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 import { RepoError, type DataRepository } from './types'
@@ -46,7 +46,7 @@ const PEOPLE: Profile[] = [
 
 const DAY = 86_400_000
 /** Bump whenever the stored shape or its rules change: older browser state is then re-seeded. */
-export const DEMO_STATE_VERSION = 4
+export const DEMO_STATE_VERSION = 5
 
 let seq = 0
 function newId(prefix: string): string {
@@ -117,6 +117,10 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
           completedAt: m.done ? (shifted ?? new Date(now.getTime() - 3 * DAY).toISOString()) : null,
           timeSpentMinutes: m.done ? 60 : null,
           evidenceCount: 0,
+          notes: m.notes ?? null,
+          practice: m.practice ?? null,
+          doneWhen: m.doneWhen ?? null,
+          resources: m.resources ?? [],
         }
       }),
     }))
@@ -298,6 +302,16 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     state.kudos = state.kudos.filter(k => !gone.has(k.activityId))
   }
 
+  /** As update_track: an absent key keeps the kept milestone's value; null or blank clears it. */
+  const content = (m: MilestoneInput, prev?: Milestone) => ({
+    notes: m.notes !== undefined ? normalizeNotes(m.notes) : (prev?.notes ?? null),
+    practice: m.practice !== undefined ? (m.practice?.trim() || null) : (prev?.practice ?? null),
+    doneWhen: m.doneWhen !== undefined ? (m.doneWhen?.trim() || null) : (prev?.doneWhen ?? null),
+    resources: m.resources !== undefined
+      ? m.resources.map((r): Resource => ({ title: r.title.trim(), url: r.url.trim(), kind: r.kind, cost: r.cost }))
+      : clone(prev?.resources ?? []),
+  })
+
   const validate = (input: TrackInput) => {
     const latest = now().getTime() + DAY
     if (!input.title.trim() || [...input.title].length > 80) throw new RepoError('invalid', 'title')
@@ -309,6 +323,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       for (const m of p.milestones) {
         if (!m.title.trim()) throw new RepoError('invalid', 'milestone_title')
         if (m.completedAt && new Date(m.completedAt).getTime() > latest) throw new RepoError('invalid', 'completed_at')
+        const issue = contentIssues({ notes: m.notes, practice: m.practice, doneWhen: m.doneWhen, resources: m.resources })[0]
+        if (issue) throw new RepoError('invalid', issue)
       }
     }
   }
@@ -437,6 +453,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
             milestones: p.milestones.map((m, mi) => ({
               id: newId('m'), phaseId, title: m.title.trim(), tag: m.tag, position: mi,
               dueDate: m.dueDate, completedAt: m.completedAt ?? null, timeSpentMinutes: null, evidenceCount: 0,
+              ...content(m),
             })),
           }
         }),
@@ -486,6 +503,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
               completedAt: prev ? prev.completedAt : (m.completedAt ?? null),
               timeSpentMinutes: prev?.timeSpentMinutes ?? null,
               evidenceCount: 0,
+              ...content(m, prev),
             }
           }),
         }

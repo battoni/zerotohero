@@ -1,5 +1,5 @@
 // Domain types the screens work with, independent of where data comes from.
-import type { TrackColor, TrackVisibility } from '../utils/track-list'
+import type { Resource, TrackColor, TrackVisibility } from '../utils/track-list'
 
 export type EvidenceKind = 'link' | 'note' | 'file' | 'certificate'
 export type ActivityType = 'milestone_completed' | 'track_completed' | 'track_started' | 'track_followed'
@@ -25,6 +25,11 @@ export interface Milestone {
   timeSpentMinutes: number | null
   /** Evidence attached to this milestone (0 when unknown to the viewer). */
   evidenceCount: number
+  /** Study content (docs/spec-ai-trails.md, feature 1): Markdown notes, "How to practice", "Done when", links. */
+  notes: string | null
+  practice: string | null
+  doneWhen: string | null
+  resources: Resource[]
 }
 
 export interface Phase {
@@ -95,8 +100,24 @@ export interface TrackInput {
   phases: {
     id?: string
     title: string
-    milestones: { id?: string, title: string, tag: string | null, dueDate: string | null, completedAt?: string | null }[]
+    milestones: MilestoneInput[]
   }[]
+}
+
+/**
+ * One milestone in a whole-list write. Content keys left undefined keep what an existing
+ * milestone has (update_track only touches a field whose key is present); null or blank clears it.
+ */
+export interface MilestoneInput {
+  id?: string
+  title: string
+  tag: string | null
+  dueDate: string | null
+  completedAt?: string | null
+  notes?: string | null
+  practice?: string | null
+  doneWhen?: string | null
+  resources?: Resource[]
 }
 
 export interface EvidenceInput {

@@ -93,6 +93,7 @@ activity_type    : milestone_completed | track_completed | track_started | track
 - `id`, `track_id` (cascade), `phase_id` (cascade), `title` (1–140), `tag` (≤ 24, nulo), `position`
 - `due_date` (nulo), `completed_at` (nulo), `time_spent_minutes` (nulo, ≥ 0)
 - `created_at`, `updated_at`
+- Conteúdo de estudo (`docs/spec-ai-trails.md`, feature 1): `notes` (Markdown, 1–4000, nulo), `practice` ("Como praticar", 1–500, nulo), `done_when` ("Pronto quando", 1–500, nulo) e `resources` (jsonb, padrão `[]`): até 10 `{ title (1–120), url (só https, ≤ 2048), kind, cost }`, na ordem de exibição, validados por `milestone_resources_valid()`. `kind` ∈ article, video, course, book, repo, docs, certification, community, tool; `cost` ∈ free, paid, freemium.
 
 **`evidences`**
 - `id`, `milestone_id` (cascade), `owner_id`, `kind`
@@ -186,9 +187,25 @@ emoji: 🤖 | color: violet | due: 2026-10-31 | visibility: public
 - **Tag e data:** `#tag` é a primeira hashtag que começa com letra, e sai do título (`#42` fica no título). `@AAAA-MM-DD` é a data do marco (`due_date`).
   - Em marco já concluído, essa data vira `completed_at`. Data de conclusão depois de hoje (no calendário local) gera `future_date` e é trocada pela de hoje.
 - **Colar texto simples:** sem título, fase, item de lista ou `>`, cada linha não vazia vira marco (tag e data continuam valendo).
-- **Limites:** até 20 fases e 200 marcos. Textos: título 80, objetivo 280, fase 60, marco 140, tag 24 (acima disso, cortado com `too_long`); emoji cortado em 8.
+- **Conteúdo do marco** (logo abaixo dele; ver `docs/spec-ai-trails.md`):
+  - **Notas:** linhas mais indentadas que a linha do marco, em Markdown (parágrafos separados por linha em branco, listas, código). A indentação da primeira linha é removida de todas. Uma linha de nota que começaria com `>`, `\` ou `practice:`/`done when:` sai com `\` na frente, e o parser tira essa barra.
+  - **Recurso:** `> [tipo, custo] Título — https://…`, em qualquer indentação. Dentro dos colchetes, tipo e custo em qualquer ordem, separados por `,`, `|`, `/` ou `;`; também em português (`vídeo`, `curso`, `livro`, `grátis`, `pago`…). Entre título e link vale `—`, `–`, `-`, `|` ou `:`; também `[Título](https://…)` ou só o link (o título vira o endereço). Só `https://`; até 10 por marco (`too_many_resources`); tipo ou custo desconhecido ou sem link gera `invalid_resource`; link que não é https gera `invalid_url`.
+  - **Campos:** `practice: …` (ou `how to practice:`, `praticar:`, `como praticar:`) e `done when: …` (ou `pronto quando:`), sem diferenciar maiúsculas, em qualquer indentação abaixo de um marco (uma linha solta `Praticar: …` deixou de virar marco). Repetidos, juntam-se com espaço.
+  - Sem um marco antes, `> [` continua sendo o objetivo, como sempre. Lista antiga sem essas linhas lê exatamente igual; o que muda é que um item mais indentado embaixo de um marco (sublista) agora é nota dele, não outro marco.
+  ```md
+  - [ ] Componentes e props #estudo
+    Leia o **guia oficial** primeiro.
+
+    - props descem
+    - eventos sobem
+    > [docs, free] Guia do Vue — https://vuejs.org/guide/
+    > [video, freemium] Curso introdutório — https://www.vuemastery.com/courses/
+    practice: Monte um contador com dois componentes.
+    done when: Você explica props × emits sem consultar.
+  ```
+- **Limites:** até 20 fases e 200 marcos. Textos: título 80, objetivo 280, fase 60, marco 140, tag 24, notas 4000, "como praticar" 500, "pronto quando" 500, título de recurso 120 (acima disso, cortado com `too_long`); emoji cortado em 8.
 - **Erros:** voltam como uma lista `{ line, code, value? }`, com códigos i18n.
-- **Serializador inverso:** `toTrackList(track)`, testado em ida e volta; nenhuma tela exporta ainda.
+- **Serializador inverso:** `toTrackList(track)`, testado em ida e volta (conteúdo do marco incluído: notas com 2 espaços, depois recursos, `practice:` e `done when:`); `get_trail_as_list` do MCP usa ele.
 
 ---
 

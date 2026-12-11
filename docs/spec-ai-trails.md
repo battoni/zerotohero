@@ -1,6 +1,6 @@
 # Spec — Marcos com conteúdo, "Montar com IA" e trilhas colaborativas
 
-Atualizado: 2026-12-10 · status: **rascunho** (decisões D1–D4 tomadas pelo dono em 2026-12-10)
+Atualizado: 2026-12-10 · status: feature 1 **implementada** (ver "Notas de implementação"); features 2 e 3 em **rascunho** (decisões D1–D4 tomadas pelo dono em 2026-12-10)
 
 ## Por quê
 Hoje um marco é uma linha de checklist: título, tag, data. O dono quer que cada marco carregue **informação de estudo** (notas, links, como praticar), que uma IA monte uma trilha detalhada sob medida para quem quer aprender algo, e que amigos possam colaborar numa trilha, com o dono aprovando.
@@ -14,9 +14,9 @@ São três features, nesta ordem, porque cada uma depende da anterior:
 
 ## 1. Marcos com conteúdo
 
-**Proposta (a confirmar):**
+**Implementado** (as divergências estão em "Notas de implementação", no fim):
 - `milestones.notes text` (até ~4.000 caracteres), em Markdown simples (negrito, itálico, listas, links, código). Renderizado com sanitização; nada de HTML cru.
-- `milestone_resources`: `title`, `url` (só `https://`), `kind` (`article`, `video`, `course`, `book`, `repo`, `docs`, `certification`, `community`, `tool`), `cost` (`free`, `paid`, `freemium`), `position`. Até 10 por marco.
+- Recursos (`milestones.resources`, jsonb; ver N1): `title`, `url` (só `https://`), `kind` (`article`, `video`, `course`, `book`, `repo`, `docs`, `certification`, `community`, `tool`), `cost` (`free`, `paid`, `freemium`), `position`. Até 10 por marco.
 - `milestones.practice` (como praticar) e `milestones.done_when` (como saber que terminei), texto curto cada um (D2).
 - Tela da trilha: o marco abre num painel com as notas e os recursos (ícone por tipo, selo grátis/pago). Editor: área de notas e lista de recursos por marco.
 - Formato de lista: linhas indentadas sob o marco viram notas; `> [video, free] Título — https://…` vira recurso. Assim "Colar lista", `get_trail_as_list`, `create_trail` e `update_trail` carregam tudo sem ferramenta nova.
@@ -109,3 +109,19 @@ Talk to me in {{language}}. Be honest about trade-offs; no affiliate links; bala
 | D2 | O marco tem **notas (Markdown), até 10 links (tipo, grátis/pago) e dois campos próprios: "Como praticar" e "Pronto quando"**, cada um com sua seção na tela. |
 | D3 | Colaborador **sugere**; o dono aceita, edita antes de aceitar ou recusa. |
 | D4 | Colaboração **inclui estudar junto**: cada colaborador acompanha o próprio progresso na trilha compartilhada (evidências e conclusões são de cada um). |
+
+---
+
+## Notas de implementação (feature 1, 2026-12-10)
+
+Migration `supabase/migrations/20261210000800_milestone_content.sql`. Ordem de deploy: **migration primeiro, depois o código** (o código novo lê e grava colunas que só existem depois dela; o código antigo continua funcionando com a migration aplicada, porque `update_track` mantém o conteúdo quando a chave não vem).
+
+- **N1 — Recursos numa coluna jsonb, não numa tabela `milestone_resources`.** A proposta falava em tabela. A coluna `milestones.resources jsonb not null default '[]'` anda junto com a linha do marco, então herda sem nada novo: a RLS de `milestones`, as policies restritivas do token de IA (escrita só pelas RPCs), o `grant select` por coluna para `anon` (leitura pública), a cópia em `copy_track` e o cascade. Uma tabela pediria outro conjunto de policies (dono, leitura, anon, IA), outro `grant`, outro laço em `create_track`/`update_track`/`copy_track` e mais um ponto para esquecer numa RPC futura. A forma fica garantida por um CHECK com `public.milestone_resources_valid(jsonb)` (imutável, sem `set_config`): array de até 10 objetos com exatamente `title` (1–120, não vazio), `url` (só `https://`, com host, sem espaço nem caractere de controle nem `@`, ≤ 2048), `kind` e `cost` das listas fechadas. A ordem é a do array (não há `position`).
+- **N2 — Chave ausente mantém, presente define.** Em `update_track`, cada um dos quatro campos de um marco mantido só muda se a chave vier no payload (`null` ou vazio limpa), como `share_text`. Cliente antigo, ou quem não conhece os campos, nunca apaga conteúdo. `create_track` e marcos novos gravam o que vier (ausente = vazio). As RPCs fazem `btrim` de espaços e quebras de linha e gravam vazio como `null`.
+- **N3 — MCP pelo formato de lista.** As ferramentas `create_trail` e `update_trail` não recebem marcos estruturados (só `list`), então o conteúdo entra pelo formato de lista (`docs/spec-mvp.md` §4), sem campo estruturado novo; `get_trail` devolve `notes`, `practice`, `done_when` e `resources` por marco e `get_trail_as_list` escreve tudo. Em `update_trail` com lista, um campo que a lista não traz para um marco mantido (casado pelo título) **fica como está**; a lista só substitui o que traz (os recursos de um marco são substituídos como um conjunto quando a lista traz pelo menos um). Assim uma IA que reescreve a lista resumida não apaga o conteúdo de ninguém (o mesmo espírito do "nunca apagar" do spec-mcp); limpar um campo é coisa da pessoa, no app.
+- **N4 — Formato de lista: sublistas viram nota.** "Linhas indentadas sob o marco viram notas" quer dizer: linhas **mais** indentadas que a linha do marco. Itens na mesma indentação continuam sendo marcos irmãos, então listas antigas inteiras indentadas leem igual. O que muda numa lista antiga: um item mais indentado embaixo de um marco (sublista) e uma linha solta `practice:`/`done when:` logo abaixo de um marco agora são conteúdo dele. Sintaxe completa em `docs/spec-mvp.md` §4.
+- **N5 — Markdown próprio, sem dependência.** `shared/utils/markdown.ts` transforma as notas numa árvore de tokens (parágrafos, quebras, `**negrito**`, `*itálico*`, `` `código` ``, blocos cercados, listas `-`/`1.` com um nível de aninhamento, `[texto](https://…)` e URLs soltas). `app/utils/markdown.ts` e `UiMarkdown` renderizam essa árvore com `h()`: todo texto entra como nó de texto, nada de `v-html`. Só links http(s), com `target="_blank"` e `rel="noopener noreferrer nofollow"`; o resto (HTML, `javascript:`, `data:`, caminhos relativos) aparece como texto.
+- **N6 — Tela.** Cada marco abre um painel (o mesmo `UiSheet` da conclusão) com as seções Notas, Recursos (ícone por tipo, selo grátis/pago/freemium, abre em nova aba), Como praticar e Pronto quando; seção vazia não aparece. A linha do marco mostra pequenos indicadores quando há conteúdo. Na trilha pública (visitante sem login) e na de outra pessoa, o painel é só leitura. Para o dono, o painel tem "Concluir com evidência", que abre o fluxo de conclusão de sempre.
+- **N7 — Preview.** O cartão de link (OG) não mudou: continua título, texto do cartão e progresso. As notas e os recursos aparecem na página pública, que é o que a visita abre.
+- **N8 — Demo.** O estado guardado do modo demo mudou de forma (`DEMO_STATE_VERSION` 5); duas trilhas do seed (`luiza.vue-zero-to-senior`, `alex.first-portfolio`) têm notas, recursos e os dois campos.
+

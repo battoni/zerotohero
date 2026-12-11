@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~~/shared/types/database'
 import type { Phase, PublicProfileData, PublicShowcaseTrail, PublicTrackData } from '~~/shared/types/domain'
 import { SHOWCASE_LIMIT, shapeShowcase } from '~~/shared/utils/showcase'
+import { asResources } from '~~/shared/utils/track-list'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const HANDLE = /^[a-z0-9_]{3,20}$/
@@ -40,7 +41,7 @@ export async function readPublicTrack(id: string): Promise<PublicTrackData | nul
   const [owner, phases, milestones] = await Promise.all([
     db.from('profiles').select('handle, display_name, avatar_url').eq('id', t!.owner_id).maybeSingle(),
     db.from('phases').select('id, title, position').eq('track_id', id).order('position'),
-    db.from('milestones').select('id, phase_id, title, tag, position, due_date, completed_at').eq('track_id', id).order('position'),
+    db.from('milestones').select('id, phase_id, title, tag, position, due_date, completed_at, notes, practice, done_when, resources').eq('track_id', id).order('position'),
   ])
   if (!logged('owner', owner.error, owner.data) || !logged('phases', phases.error, phases.data) || !logged('milestones', milestones.error, milestones.data)) return null
   const ms = milestones.data!
@@ -58,6 +59,10 @@ export async function readPublicTrack(id: string): Promise<PublicTrackData | nul
       completedAt: m.completed_at,
       timeSpentMinutes: null,
       evidenceCount: 0,
+      notes: m.notes,
+      practice: m.practice,
+      doneWhen: m.done_when,
+      resources: asResources(m.resources),
     })),
   }))
   return {

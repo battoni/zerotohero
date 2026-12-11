@@ -4,10 +4,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~~/shared/types/database'
 import type {
-  CompleteInput, Evidence, FeedItem, FriendState, Friends, Milestone, Phase, Profile, ProfileDetail,
+  CompleteInput, Evidence, FeedItem, FriendState, Friends, Milestone, MilestoneInput, Phase, Profile, ProfileDetail,
   Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 import { trailPath } from '~~/shared/utils/slug'
+import { asResources, normalizeNotes } from '~~/shared/utils/track-list'
 import { RepoError, type DataRepository } from './types'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -69,6 +70,10 @@ const toMilestone = (r: MilestoneRow): Milestone => ({
   completedAt: r.completed_at,
   timeSpentMinutes: r.time_spent_minutes,
   evidenceCount: 0,
+  notes: r.notes ?? null,
+  practice: r.practice ?? null,
+  doneWhen: r.done_when ?? null,
+  resources: asResources(r.resources),
 })
 
 const toEvidence = (r: EvidenceRow): Evidence => ({
@@ -82,6 +87,16 @@ const toEvidence = (r: EvidenceRow): Evidence => ({
   hasFile: r.storage_path !== null,
   createdAt: r.created_at,
 })
+
+/** Content keys only when the input has them: an absent key keeps the stored value (update_track). */
+export function contentPayload(m: MilestoneInput) {
+  return {
+    ...(m.notes !== undefined ? { notes: normalizeNotes(m.notes) } : {}),
+    ...(m.practice !== undefined ? { practice: m.practice?.trim() || null } : {}),
+    ...(m.doneWhen !== undefined ? { done_when: m.doneWhen?.trim() || null } : {}),
+    ...(m.resources !== undefined ? { resources: m.resources.map(r => ({ title: r.title.trim(), url: r.url.trim(), kind: r.kind, cost: r.cost })) } : {}),
+  }
+}
 
 const toPayload = (input: TrackInput) => ({
   title: input.title.trim(),
@@ -100,6 +115,7 @@ const toPayload = (input: TrackInput) => ({
       tag: m.tag,
       due_date: m.dueDate,
       ...(m.completedAt ? { completed_at: m.completedAt } : {}),
+      ...contentPayload(m),
     })),
   })),
 })

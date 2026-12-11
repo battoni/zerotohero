@@ -176,3 +176,168 @@ describe('toTrackList', () => {
     expect(parseTrackList(toTrackList(track)).track).toEqual(track)
   })
 })
+
+describe('milestone content in the list (docs/spec-mvp.md §4)', () => {
+  const RICH = `# Learn Vue
+## Basics
+- [ ] Components and props #study
+  Read the **official guide** first.
+  - props down
+  - events up
+
+  Then build something small.
+  > [docs, free] Vue guide — https://vuejs.org/guide/
+  > [video | freemium] Vue Mastery intro - https://www.vuemastery.com/courses/intro
+  > [curso, pago] [Vue 3 course](https://example.com/vue3)
+  practice: Build a counter with two components.
+  done when: You can explain props vs emits.
+- [ ] Routing
+  praticar: Add two pages.
+  pronto quando: Navigation works without reloads.
+`
+
+  it('reads notes, resources, practice and done when under a milestone', () => {
+    const { track, errors } = parseTrackList(RICH)
+    expect(errors).toEqual([])
+    const [a, b] = track.phases[0]!.milestones
+    expect(a).toEqual({
+      title: 'Components and props',
+      tag: 'study',
+      date: null,
+      done: false,
+      notes: 'Read the **official guide** first.\n- props down\n- events up\n\nThen build something small.',
+      resources: [
+        { title: 'Vue guide', url: 'https://vuejs.org/guide/', kind: 'docs', cost: 'free' },
+        { title: 'Vue Mastery intro', url: 'https://www.vuemastery.com/courses/intro', kind: 'video', cost: 'freemium' },
+        { title: 'Vue 3 course', url: 'https://example.com/vue3', kind: 'course', cost: 'paid' },
+      ],
+      practice: 'Build a counter with two components.',
+      doneWhen: 'You can explain props vs emits.',
+    })
+    expect(b).toEqual({ title: 'Routing', tag: null, date: null, done: false, practice: 'Add two pages.', doneWhen: 'Navigation works without reloads.' })
+  })
+
+  it('parses an old list exactly as before (no content keys at all)', () => {
+    const { track } = parseTrackList(FULL)
+    for (const m of track.phases.flatMap(p => p.milestones)) {
+      expect(Object.keys(m).sort()).toEqual(['date', 'done', 'tag', 'title'])
+    }
+  })
+
+  it('keeps sibling bullets at the same indentation as milestones', () => {
+    const { track } = parseTrackList('## P\n  - one\n  - two\n    detail of two')
+    expect(track.phases[0]!.milestones.map(m => [m.title, m.notes])).toEqual([['one', undefined], ['two', 'detail of two']])
+  })
+
+  it('keeps a "> goal" line without brackets as the goal, and a resource before any milestone is the goal too', () => {
+    const { track } = parseTrackList('# T\n> [video, free] not a resource — https://a.dev\n- a\n> more goal')
+    expect(track.goal).toBe('[video, free] not a resource — https://a.dev more goal')
+    expect(track.phases[0]!.milestones[0]!.resources).toBeUndefined()
+  })
+
+  it('accepts a resource with only a URL and uses the address as title', () => {
+    const { track } = parseTrackList('- a\n  > [repo, free] https://github.com/vuejs/core')
+    expect(track.phases[0]!.milestones[0]!.resources).toEqual([{ title: 'github.com/vuejs/core', url: 'https://github.com/vuejs/core', kind: 'repo', cost: 'free' }])
+  })
+
+  it('reports bad resources: unknown kind or cost, no link, http, javascript', () => {
+    const { track, errors } = parseTrackList([
+      '- a',
+      '  > [podcast, free] Show — https://a.dev',
+      '  > [video] No cost — https://a.dev',
+      '  > [video, free] No link',
+      '  > [video, free] Plain http — http://a.dev',
+      '  > [video, free] Script — javascript:alert(1)',
+    ].join('\n'))
+    expect(track.phases[0]!.milestones[0]!.resources).toBeUndefined()
+    expect(errors.map(e => [e.line, e.code])).toEqual([
+      [2, 'invalid_resource'], [3, 'invalid_resource'], [4, 'invalid_resource'], [5, 'invalid_url'], [6, 'invalid_resource'],
+    ])
+  })
+
+  it('keeps at most 10 resources per milestone and reports the rest once', () => {
+    const lines = ['- a', ...Array.from({ length: LIMITS.resources + 2 }, (_, i) => `  > [article, free] R${i} — https://a.dev/${i}`)]
+    const { track, errors } = parseTrackList(lines.join('\n'))
+    expect(track.phases[0]!.milestones[0]!.resources).toHaveLength(LIMITS.resources)
+    expect(errors).toEqual([{ line: LIMITS.resources + 2, code: 'too_many_resources' }])
+  })
+
+  it('clips notes, practice, done when and resource titles at the limits', () => {
+    const list = [
+      '- a',
+      `  ${'n'.repeat(LIMITS.notes + 5)}`,
+      `  > [article, free] ${'t'.repeat(LIMITS.resourceTitle + 5)} — https://a.dev`,
+      `  practice: ${'p'.repeat(LIMITS.practice + 5)}`,
+      `  done when: ${'d'.repeat(LIMITS.doneWhen + 5)}`,
+    ].join('\n')
+    const { track, errors } = parseTrackList(list)
+    const m = track.phases[0]!.milestones[0]!
+    expect(m.notes).toHaveLength(LIMITS.notes)
+    expect(m.resources![0]!.title).toHaveLength(LIMITS.resourceTitle)
+    expect(m.practice).toHaveLength(LIMITS.practice)
+    expect(m.doneWhen).toHaveLength(LIMITS.doneWhen)
+    expect(errors.map(e => [e.line, e.code])).toEqual([[3, 'too_long'], [4, 'too_long'], [5, 'too_long'], [2, 'too_long']])
+  })
+
+  it('drops the content of a milestone over the limit instead of making milestones of it', () => {
+    const many = [...Array.from({ length: LIMITS.milestones }, (_, i) => `- m${i}`), '- extra', '  its notes', '  practice: x'].join('\n')
+    const { track } = parseTrackList(many)
+    const ms = track.phases[0]!.milestones
+    expect(ms).toHaveLength(LIMITS.milestones)
+    expect(ms.at(-1)).toEqual({ title: `m${LIMITS.milestones - 1}`, tag: null, date: null, done: false })
+  })
+
+  it('round-trips content, including note lines that look like content', () => {
+    const track = {
+      title: 'T', goal: 'G', emoji: null, color: null, due: null, visibility: null,
+      phases: [{ title: 'P', milestones: [
+        {
+          title: 'a', tag: 't', date: null, done: false,
+          notes: 'Para one\nline two\n\n> a quote\n> [video, free] not a resource — https://a.dev\npractice: not the field\n\\ backslash\n```\n# code\n  indented\n```\n- item\n  - nested',
+          resources: [
+            { title: 'Doc — with dash', url: 'https://a.dev/x?y=1#z', kind: 'docs' as const, cost: 'free' as const },
+            { title: 'Book', url: 'https://b.dev', kind: 'book' as const, cost: 'paid' as const },
+          ],
+          practice: 'Do it',
+          doneWhen: 'It works',
+        },
+        { title: 'b', tag: null, date: '2026-01-02', done: true, doneWhen: 'Only this' },
+      ] }],
+    }
+    const text = toTrackList(track)
+    expect(text).toContain('  > [docs, free] Doc — with dash — https://a.dev/x?y=1#z')
+    expect(text).toContain('  practice: Do it')
+    expect(text).toContain('  done when: Only this')
+    expect(parseTrackList(text).track).toEqual(track)
+  })
+
+  it('round-trips the rich example', () => {
+    const { track } = parseTrackList(RICH)
+    expect(parseTrackList(toTrackList(track)).track).toEqual(track)
+  })
+})
+
+describe('contentIssues and isResourceUrl', () => {
+  it('accepts https links with a host and refuses the rest', async () => {
+    const { isResourceUrl } = await import('../../shared/utils/track-list')
+    expect(isResourceUrl('https://vuejs.org/guide/')).toBe(true)
+    expect(isResourceUrl('https://a.dev/x?y=1#z')).toBe(true)
+    for (const bad of ['http://a.dev', 'javascript:alert(1)', 'https://', 'https:///path', 'https://a b.dev', 'https://a.dev/\n', 'https://user@a.dev', 'data:text/html,x', `https://a.dev/${'x'.repeat(LIMITS.resourceUrl)}`]) {
+      expect(isResourceUrl(bad), bad).toBe(false)
+    }
+  })
+
+  it('reports each limit the database would refuse', async () => {
+    const { contentIssues } = await import('../../shared/utils/track-list')
+    const r = { title: 'x', url: 'https://a.dev', kind: 'video' as const, cost: 'free' as const }
+    expect(contentIssues({ notes: 'ok', practice: 'ok', doneWhen: 'ok', resources: [r] })).toEqual([])
+    expect(contentIssues({
+      notes: 'n'.repeat(LIMITS.notes + 1),
+      practice: 'p'.repeat(LIMITS.practice + 1),
+      doneWhen: 'd'.repeat(LIMITS.doneWhen + 1),
+      resources: [...Array.from({ length: LIMITS.resources }, () => r), { ...r, title: ' ', url: 'http://a.dev' }],
+    })).toEqual(['notes', 'practice', 'done_when', 'too_many_resources', 'resource_title', 'resource_url'])
+    // Characters, not UTF-16 units: 4000 emoji fit.
+    expect(contentIssues({ notes: '🎯'.repeat(LIMITS.notes) })).toEqual([])
+  })
+})

@@ -99,6 +99,14 @@ export interface Database {
         time_spent_minutes: number | null
         created_at: string
         updated_at: string
+        /** Markdown, 1–4000 characters; the RPCs store blank as null. */
+        notes: string | null
+        /** "How to practice", 1–500 characters. */
+        practice: string | null
+        /** "Done when", 1–500 characters. */
+        done_when: string | null
+        /** At most 10 `{ title, url, kind, cost }`, checked by milestone_resources_valid(). */
+        resources: Json
       }, 'track_id' | 'phase_id' | 'title', [Rel<'milestones_track_id_fkey', 'track_id', 'tracks'>]>
       evidences: Table<{
         id: string
@@ -162,6 +170,7 @@ export interface Database {
       can_view_activity: { Args: { p_activity_id: string }, Returns: boolean }
       record_track_completed: { Args: { p_track: string }, Returns: undefined }
       slugify: { Args: { p_title: string }, Returns: string }
+      milestone_resources_valid: { Args: { p: Json }, Returns: boolean }
       resolve_track: { Args: { p_handle: string, p_slug: string }, Returns: { track_id: string, handle: string, slug: string }[] }
     }
     Enums: {

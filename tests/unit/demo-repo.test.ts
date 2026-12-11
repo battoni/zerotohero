@@ -204,6 +204,60 @@ describe('trails', () => {
   })
 })
 
+describe('milestone content (docs/spec-ai-trails.md, feature 1)', () => {
+  const VIDEO = { title: 'Intro', url: 'https://www.youtube.com/watch?v=abc', kind: 'video' as const, cost: 'free' as const }
+  const rich: TrackInput = {
+    ...input,
+    phases: [{ title: 'Start', milestones: [
+      { title: 'Ownership', tag: null, dueDate: null, notes: '  **Read** ch. 4\n\n', practice: ' Fight the borrow checker ', doneWhen: 'It compiles', resources: [{ ...VIDEO, title: ' Intro ' }] },
+      { title: 'Plain', tag: null, dueDate: null },
+    ] }],
+  }
+
+  it('seeds notes, resources, practice and done when from the list files', async () => {
+    const vue = (await repo.getTrack('t-luiza.vue-zero-to-senior'))!
+    const composables = vue.phases.flatMap(p => p.milestones).find(m => m.title === 'Composables that return refs')!
+    expect(composables.notes).toMatch(/^A composable is a function/)
+    expect(composables.resources.map(r => r.kind)).toEqual(['docs', 'repo', 'book'])
+    expect(composables.practice).toMatch(/useFetch/)
+    expect(composables.doneWhen).toMatch(/pass their tests/)
+  })
+
+  it('stores content trimmed, blank as null, like create_track', async () => {
+    const id = await repo.createTrack(rich)
+    const [a, b] = (await repo.getTrack(id))!.phases[0]!.milestones
+    expect(a).toMatchObject({ notes: '**Read** ch. 4', practice: 'Fight the borrow checker', doneWhen: 'It compiles', resources: [VIDEO] })
+    expect(b).toMatchObject({ notes: null, practice: null, doneWhen: null, resources: [] })
+  })
+
+  it('keeps content when an update leaves the keys out, and sets or clears it when present (as update_track)', async () => {
+    const id = await repo.createTrack(rich)
+    const [a] = (await repo.getTrack(id))!.phases[0]!.milestones
+    const phaseId = (await repo.getTrack(id))!.phases[0]!.id
+    await repo.updateTrack(id, { ...input, phases: [{ id: phaseId, title: 'Start', milestones: [{ id: a!.id, title: 'Ownership', tag: null, dueDate: null }] }] })
+    expect((await repo.getTrack(id))!.phases[0]!.milestones[0]).toMatchObject({ notes: '**Read** ch. 4', practice: 'Fight the borrow checker', resources: [VIDEO] })
+    await repo.updateTrack(id, { ...input, phases: [{ id: phaseId, title: 'Start', milestones: [{ id: a!.id, title: 'Ownership', tag: null, dueDate: null, notes: null, practice: ' ', resources: [] }] }] })
+    expect((await repo.getTrack(id))!.phases[0]!.milestones[0]).toMatchObject({ notes: null, practice: null, doneWhen: 'It compiles', resources: [] })
+  })
+
+  it('refuses what the database refuses: long notes, 11 resources, non-https links', async () => {
+    const one = (m: Partial<TrackInput['phases'][number]['milestones'][number]>) => ({ ...input, phases: [{ title: 'S', milestones: [{ title: 'x', tag: null, dueDate: null, ...m }] }] })
+    await expect(repo.createTrack(one({ notes: 'n'.repeat(4001) }))).rejects.toMatchObject({ code: 'invalid', message: 'notes' })
+    await expect(repo.createTrack(one({ practice: 'p'.repeat(501) }))).rejects.toMatchObject({ message: 'practice' })
+    await expect(repo.createTrack(one({ doneWhen: 'd'.repeat(501) }))).rejects.toMatchObject({ message: 'done_when' })
+    await expect(repo.createTrack(one({ resources: Array.from({ length: 11 }, () => VIDEO) }))).rejects.toMatchObject({ message: 'too_many_resources' })
+    await expect(repo.createTrack(one({ resources: [{ ...VIDEO, url: 'http://a.dev' }] }))).rejects.toMatchObject({ message: 'resource_url' })
+    await expect(repo.createTrack(one({ resources: [{ ...VIDEO, url: 'javascript:alert(1)' }] }))).rejects.toMatchObject({ message: 'resource_url' })
+  })
+
+  it('copies content with a template (as copy_track)', async () => {
+    const id = await repo.copyTrack('t-luiza.vue-zero-to-senior')
+    const ms = (await repo.getTrack(id))!.phases.flatMap(p => p.milestones)
+    expect(ms.find(m => m.title === 'Composables that return refs')!.resources).toHaveLength(3)
+    expect(ms.every(m => !m.completedAt)).toBe(true)
+  })
+})
+
 describe('social', () => {
   it('handles friend requests both ways', async () => {
     const [carla] = await repo.searchProfiles('@car')
