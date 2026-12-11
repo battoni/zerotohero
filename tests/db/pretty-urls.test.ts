@@ -52,18 +52,23 @@ beforeAll(async () => {
 }, 60_000)
 
 describe('slugs', () => {
-  it('are generated from the title on insert, unique per owner', async () => {
+  it('are generated from the title on insert, unique per owner among public trails', async () => {
     expect(await slugOf(pub)).toBe('learn-rust')
-    const again = await create(ana, 'Learn Rust!')
-    const third = await create(ana, '🦀 learn rust')
+    const again = await create(ana, 'Learn Rust!', 'public')
+    const third = await create(ana, '🦀 learn rust', 'public')
     expect(await slugOf(again)).toBe('learn-rust-2')
     expect(await slugOf(third)).toBe('learn-rust-3')
+    // A hidden trail keeps the plain title slug, even when it repeats.
+    expect(await slugOf(await create(ana, 'Learn Rust', 'private'))).toBe('learn-rust')
+    expect(await slugOf(await create(ana, 'Learn Rust', 'friends'))).toBe('learn-rust')
     // Another owner may use the same slug.
     expect(await slugOf(await create(rafa, 'Learn Rust'))).toBe('learn-rust')
   })
 
   it('skip the reserved word and fall back for emoji-only titles', async () => {
     expect(await slugOf(await create(lu, 'Edit'))).toBe('edit-2')
+    expect(await slugOf(await create(lu, 'Edit', 'public'))).toBe('edit-2')
+    expect(await slugOf(await create(lu, 'Edit!', 'public'))).toBe('edit-3')
     expect(await slugOf(await create(lu, '🚀🔥'))).toBe('trilha')
   })
 
@@ -92,17 +97,75 @@ describe('backfill', () => {
     const old = await createDb({ before: '20261210000600' })
     const u = await createUser(old, 'zed')
     const v = await createUser(old, 'yan')
-    await old.query(`insert into public.tracks (owner_id, title, created_at, updated_at) values
-      ($1, 'Ação', '2026-01-03', '2026-02-01'), ($1, 'acao', '2026-01-01', '2026-02-01'), ($1, 'Edit', '2026-01-02', '2026-02-01'),
-      ($2, 'Ação', '2026-01-05', '2026-02-01')`, [u, v])
+    await old.query(`insert into public.tracks (owner_id, title, visibility, archived_at, created_at, updated_at) values
+      ($1, 'Ação', 'public', null, '2026-01-03', '2026-02-01'), ($1, 'acao', 'public', null, '2026-01-01', '2026-02-01'),
+      ($1, 'Edit', 'private', null, '2026-01-02', '2026-02-01'), ($1, 'ACAO', 'private', null, '2026-01-02 12:00', '2026-02-01'),
+      ($1, 'Ação!', 'public', '2026-01-20', '2026-01-04', '2026-02-01'), ($1, 'ação?', 'public', null, '2026-01-04 12:00', '2026-02-01'),
+      ($2, 'Ação', 'public', null, '2026-01-05', '2026-02-01')`, [u, v])
     await applyMigrationsFrom(old, '20261210000600')
     const r = await rows<{ owner_id: string, title: string, slug: string, updated_at: string }>(old,
       'select owner_id, title, slug, updated_at::date::text as updated_at from public.tracks order by created_at')
+    // Only public, non-archived trails compete for a slug; hidden ones keep the plain one.
     expect(r.map(x => [x.owner_id === u ? 'zed' : 'yan', x.title, x.slug])).toEqual([
-      ['zed', 'acao', 'acao'], ['zed', 'Edit', 'edit-2'], ['zed', 'Ação', 'acao-2'], ['yan', 'Ação', 'acao'],
+      ['zed', 'acao', 'acao'], ['zed', 'Edit', 'edit-2'], ['zed', 'ACAO', 'acao'], ['zed', 'Ação', 'acao-2'],
+      ['zed', 'Ação!', 'acao'], ['zed', 'ação?', 'acao-3'], ['yan', 'Ação', 'acao'],
     ])
     expect(new Set(r.map(x => x.updated_at))).toEqual(new Set(['2026-02-01']))
   }, 60_000)
+})
+
+describe('slugs never depend on hidden trails (U4)', () => {
+  it('a private trail does not push a new public one with the same title to a suffix', async () => {
+    const u = await createUser(db, 'quiet1')
+    await create(u, 'Same Title', 'private')
+    await create(u, 'Same Title', 'friends')
+    expect(await slugOf(await create(u, 'Same Title', 'public'))).toBe('same-title')
+  })
+
+  it('two public trails with the same title get x and x-2', async () => {
+    const u = await createUser(db, 'quiet2')
+    expect(await slugOf(await create(u, 'Twin', 'public'))).toBe('twin')
+    expect(await slugOf(await create(u, 'Twin', 'public'))).toBe('twin-2')
+  })
+
+  it('a trail made public takes a suffix only against public trails', async () => {
+    const u = await createUser(db, 'quiet3')
+    const a = await create(u, 'Notes', 'private')
+    const b = await create(u, 'Notes', 'private')
+    expect([await slugOf(a), await slugOf(b)]).toEqual(['notes', 'notes'])
+    await rename(u, a, 'Notes', 'public')
+    expect(await slugOf(a)).toBe('notes')
+    await rename(u, b, 'Notes', 'public')
+    expect(await slugOf(b)).toBe('notes-2')
+    // Back to private: the plain slug again, and the public one is free.
+    await rename(u, a, 'Notes', 'private')
+    expect(await slugOf(a)).toBe('notes')
+    expect((await resolve(null, 'quiet3', 'notes'))).toEqual([])
+    const c = await create(u, 'Notes', 'public')
+    expect(await slugOf(c)).toBe('notes')
+  })
+
+  it('an archived public trail does not block the slug', async () => {
+    const u = await createUser(db, 'quiet4')
+    const old = await create(u, 'Archive Me', 'public')
+    await asUser(db, u, tx => tx.query('update public.tracks set archived_at = now() where id = $1', [old]))
+    const fresh = await create(u, 'Archive Me', 'public')
+    expect(await slugOf(fresh)).toBe('archive-me')
+    // Unarchived, it competes again and takes the next free one.
+    await asUser(db, u, tx => tx.query('update public.tracks set archived_at = null where id = $1', [old]))
+    expect(await slugOf(old)).toBe('archive-me-2')
+    expect((await resolve(null, 'quiet4', 'archive-me'))[0]!.track_id).toBe(fresh)
+  })
+
+  it('someone else\'s hidden trail with a public trail\'s old slug shadows nothing', async () => {
+    const u = await createUser(db, 'quiet5')
+    const p = await create(u, 'Alpha', 'public')
+    await rename(u, p, 'Beta')
+    await create(u, 'Alpha', 'private')
+    for (const who of [null, stranger]) {
+      expect(await resolve(who, 'quiet5', 'alpha')).toEqual([{ track_id: p, handle: 'quiet5', slug: 'beta' }])
+    }
+  })
 })
 
 describe('history', () => {
@@ -143,6 +206,31 @@ describe('history', () => {
     await rename(u, id, 'Second Title')
     await asUser(db, u, tx => tx.query(`update public.profiles set handle = 'moved' where id = $1`, [u]))
     expect(await resolve(null, 'mover', 'first-title')).toEqual([{ track_id: id, handle: 'moved', slug: 'second-title' }])
+  })
+
+  it('a slug used only while private is not kept; a public one is', async () => {
+    const u = await createUser(db, 'shy')
+    await asUser(db, u, tx => tx.query('insert into public.friendships (requester_id, addressee_id) values ($1, $2)', [u, rafa]))
+    await asUser(db, rafa, tx => tx.query(`update public.friendships set status = 'accepted', responded_at = now() where requester_id = $1`, [u]))
+    const id = await create(u, 'Draft Name', 'private')
+    await rename(u, id, 'Real Name', 'private')
+    await rename(u, id, 'Real Name', 'public')
+    expect(await rows(db, 'select slug from public.track_slugs_old where track_id = $1', [id])).toEqual([])
+    for (const who of [null, stranger, rafa]) expect(await resolve(who, 'shy', 'draft-name')).toEqual([])
+    // Renamed while public: the old slug keeps working.
+    await rename(u, id, 'Final Name', 'public')
+    for (const who of [null, stranger, rafa]) {
+      expect(await resolve(who, 'shy', 'real-name')).toEqual([{ track_id: id, handle: 'shy', slug: 'final-name' }])
+    }
+    expect(await rows(db, 'select slug from public.track_slugs_old where track_id = $1', [id])).toEqual([{ slug: 'real-name' }])
+  })
+
+  it('a hidden trail does not take over an old public slug', async () => {
+    const u = await createUser(db, 'keeper')
+    const p = await create(u, 'Gamma', 'public')
+    await rename(u, p, 'Delta')
+    await create(u, 'Gamma', 'private')
+    expect(await rows(db, `select slug from public.track_slugs_old where owner_id = $1`, [u])).toEqual([{ slug: 'gamma' }])
   })
 
   it('history tables are closed to direct reads and writes', async () => {
@@ -192,9 +280,14 @@ describe('resolve_track visibility', () => {
     await rename(u, f, 'Hidden Two', 'friends')
     await rename(u, p, 'Private Two', 'private')
     await asUser(db, u, tx => tx.query(`update public.profiles set handle = 'hider2' where id = $1`, [u]))
-    for (const [handle, slug] of [['hider', 'hidden-one'], ['hider2', 'hidden-one'], ['hider', 'hidden-two'], ['hider', 'private-one'], ['hider2', 'private-one']] as const) {
+    // Current slugs, by old or new handle: only the owner.
+    for (const [handle, slug] of [['hider', 'hidden-two'], ['hider2', 'hidden-two'], ['hider', 'private-two'], ['hider2', 'private-two']] as const) {
       for (const who of [null, stranger, rafa]) expect(await resolve(who, handle, slug)).toEqual([])
       expect((await resolve(u, handle, slug)).length).toBe(1)
+    }
+    // Slugs used only while hidden were never kept: nobody, not even the owner.
+    for (const [handle, slug] of [['hider', 'hidden-one'], ['hider2', 'hidden-one'], ['hider', 'private-one'], ['hider2', 'private-one']] as const) {
+      for (const who of [null, stranger, rafa, u]) expect(await resolve(who, handle, slug)).toEqual([])
     }
   })
 
@@ -205,6 +298,30 @@ describe('resolve_track visibility', () => {
     expect(await resolve(null, 'luiza', 'going-public')).toEqual([{ track_id: id, handle: 'luiza', slug: 'going-public' }])
     await rename(lu, id, 'Going Public', 'private')
     expect(await resolve(null, 'luiza', 'going-public')).toEqual([])
+  })
+
+  it('the owner reaches a hidden trail by its slug even when it repeats', async () => {
+    const u = await createUser(db, 'twins')
+    const a = await create(u, 'Same', 'private')
+    await create(u, 'Same', 'friends')
+    expect((await resolve(u, 'twins', 'same'))[0]!.track_id).toBe(a)
+    const p = await create(u, 'Same', 'public')
+    expect((await resolve(u, 'twins', 'same'))[0]!.track_id).toBe(p)
+    expect((await resolve(null, 'twins', 'same'))[0]!.track_id).toBe(p)
+  })
+
+  it('looks handles up through the citext indexes', async () => {
+    await db.query('set enable_seqscan = off')
+    try {
+      const plan = (await rows<{ 'QUERY PLAN': string }>(db,
+        `explain select p.id from public.profiles p where p.handle operator(public.=) 'Ana'::public.citext`)).map(r => r['QUERY PLAN']).join('\n')
+      expect(plan).toMatch(/Index/)
+      const body = (await rows<{ src: string }>(db, `select prosrc as src from pg_proc where proname = 'resolve_track'`))[0]!.src
+      expect(body).toContain('operator(public.=) p_handle::public.citext')
+    }
+    finally {
+      await db.query('reset enable_seqscan')
+    }
   })
 
   it('unknown handles and slugs give nothing', async () => {

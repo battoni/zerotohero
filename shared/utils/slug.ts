@@ -22,7 +22,7 @@ const SPECIAL: readonly (readonly [string, string])[] = [
  * locale (JavaScript and every Postgres collation agree).
  */
 export function slugify(title: string): string {
-  let s = title.normalize('NFD').replace(/[̀-ͯ]/g, '')
+  let s = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   for (const [from, to] of SPECIAL) s = s.split(from).join(to)
   s = s.replace(/[A-Z]/g, c => c.toLowerCase())
   s = s.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
@@ -34,7 +34,11 @@ export function slugify(title: string): string {
   return s || SLUG_FALLBACK
 }
 
-/** `base`, or `base-2`, `base-3`… : the first one that is not reserved and not taken. */
+/**
+ * `base`, or `base-2`, `base-3`… : the first one that is not reserved and not taken. Only
+ * exposed trails (public, not archived) compete; a hidden trail passes `() => false` and
+ * keeps the plain title slug (see public.track_slug_for).
+ */
 export function uniqueSlug(base: string, isTaken: (slug: string) => boolean): string {
   if (!RESERVED_SLUGS.includes(base) && !isTaken(base)) return base
   for (let n = 2; ; n++) {

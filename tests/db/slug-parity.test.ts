@@ -15,6 +15,7 @@ const TITLES = [
   'Learn Rust',
   'Inglês técnico para devs',
   'Ação, emoção & coração!',
+  'Ação Ñandú',
   'ÀÉÎÕÜ àéîõü ÇÑ çñ',
   'Straße, Æsir, Œuvre, Øresund, Łódź, Đorđe, Þór, ıstanbul',
   '🚀🔥',
@@ -43,5 +44,13 @@ describe('slug parity between SQL and TypeScript', () => {
   it.each(TITLES)('%j', async (title) => {
     const [r] = await rows<{ s: string }>(db, 'select public.slugify($1) as s', [title])
     expect(r!.s).toBe(slugify(title))
+  })
+})
+
+describe('combining marks', () => {
+  it('are dropped by the escaped range in SQL and TypeScript alike', async () => {
+    const [r] = await rows<{ s: string }>(db, `select public.slugify('Ação Ñandú') as s`)
+    expect(r!.s).toBe('acao-nandu')
+    expect(slugify('Ação Ñandú')).toBe('acao-nandu')
   })
 })

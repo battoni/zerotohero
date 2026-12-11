@@ -60,6 +60,11 @@ function clone<T>(v: T): T {
 }
 
 /** Builds the initial demo world from the seed markdown files, with dates shifted so the latest one is "yesterday". */
+/** Public and not archived: the trails that have a pretty URL and compete for a slug. */
+function exposed(t: { visibility: StoredTrack['visibility'], archived: boolean }): boolean {
+  return t.visibility === 'public' && !t.archived
+}
+
 export function buildDemoState(files: Record<string, string>, now: Date): DemoState {
   const state: DemoState = {
     version: DEMO_STATE_VERSION,
@@ -127,7 +132,9 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
       sourceTrackId: null,
       copiesCount: { 'ana': 21, 'rafa': 12, 'luiza': 7, 'alex': 4 }[handle] ?? 0,
       createdAt: new Date(now.getTime() - 150 * DAY).toISOString(),
-      slug: uniqueSlug(slugify(track.title ?? slug), s => state.tracks.some(t => t.ownerId === owner.id && t.slug === s)),
+      // Same rule as the backfill: only public trails compete for a slug.
+      slug: uniqueSlug(slugify(track.title ?? slug), s => (track.visibility ?? 'private') === 'public'
+        && state.tracks.some(t => t.ownerId === owner.id && t.slug === s && exposed(t))),
       archived: false,
       phases,
     })
@@ -212,19 +219,21 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     || (!t.archived && (t.visibility === 'public' || (t.visibility === 'friends' && areFriends(t.ownerId, state.meId))))
   const pathOfTrack = (t: StoredTrack) => trailPath({ id: t.id, slug: t.slug, ownerHandle: profileOf(t.ownerId).handle, visibility: t.visibility, archived: t.archived })
 
-  // Mirrors the tracks_slug trigger: a slug follows the title, unique per owner; the
-  // previous one stays in the history until another trail of the owner takes it.
-  const slugFor = (ownerId: string, title: string, trackId: string) =>
-    uniqueSlug(slugify(title), s => state.tracks.some(t => t.ownerId === ownerId && t.slug === s && t.id !== trackId))
-  const setSlug = (t: StoredTrack, previousTitle: string | null) => {
-    if (previousTitle !== null && slugify(previousTitle) === slugify(t.title)) return
-    const old = previousTitle === null ? null : t.slug
-    t.slug = slugFor(t.ownerId, t.title, t.id)
-    if (old !== null && old !== t.slug) {
+  // Mirrors the tracks_slug trigger: a slug follows the title; only exposed trails (public,
+  // not archived) compete for it, so a hidden trail never pushes a public one to a suffix.
+  // The previous slug of an exposed trail stays in the history until another exposed trail
+  // of the owner takes it; a slug used only while hidden is not kept.
+  const slugFor = (t: StoredTrack) => uniqueSlug(slugify(t.title), s => exposed(t)
+    && state.tracks.some(x => x.ownerId === t.ownerId && x.slug === s && x.id !== t.id && exposed(x)))
+  const setSlug = (t: StoredTrack, previous: { title: string, exposed: boolean } | null) => {
+    if (previous && previous.exposed === exposed(t) && slugify(previous.title) === slugify(t.title)) return
+    const old = t.slug
+    t.slug = slugFor(t)
+    if (previous?.exposed && old !== t.slug) {
       state.slugHistory = state.slugHistory.filter(h => !(h.ownerId === t.ownerId && h.slug === old))
       state.slugHistory.push({ ownerId: t.ownerId, slug: old, trackId: t.id })
     }
-    state.slugHistory = state.slugHistory.filter(h => !(h.ownerId === t.ownerId && h.slug === t.slug))
+    if (exposed(t)) state.slugHistory = state.slugHistory.filter(h => !(h.ownerId === t.ownerId && h.slug === t.slug))
   }
   const trackById = (id: string) => state.tracks.find(t => t.id === id)
   const findMilestone = (id: string) => {
@@ -382,10 +391,14 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       const owner = state.profiles.find(p => p.handle === h)
         ?? state.profiles.find(p => p.id === state.handleHistory.find(x => x.handle === h)?.profileId)
       if (!owner) return null
-      const t = state.tracks.find(x => x.ownerId === owner.id && x.slug === s)
-        ?? trackById(state.slugHistory.find(x => x.ownerId === owner.id && x.slug === s)?.trackId ?? '')
-      // Same rule as resolve_track: public and not archived, or my own (U5).
-      if (!t || !(t.ownerId === state.meId || (t.visibility === 'public' && !t.archived))) return null
+      // Same order as resolve_track: the exposed trail with that slug, then the history
+      // (exposed or mine), then my own hidden trail. Someone else's hidden trail never
+      // matches nor shadows anything (U4, U5).
+      const mineOrExposed = (x: StoredTrack | undefined) => x && (exposed(x) || x.ownerId === state.meId) ? x : undefined
+      const t = state.tracks.find(x => x.ownerId === owner.id && x.slug === s && exposed(x))
+        ?? mineOrExposed(trackById(state.slugHistory.find(x => x.ownerId === owner.id && x.slug === s)?.trackId ?? ''))
+        ?? state.tracks.find(x => x.ownerId === owner.id && x.slug === s && x.ownerId === state.meId)
+      if (!t) return null
       return { id: t.id, handle: owner.handle, slug: t.slug }
     },
 
@@ -439,14 +452,14 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (!t || t.ownerId !== state.meId) throw new RepoError('not_found')
       const existing = new Map(milestonesOf(t).map(m => [m.id, m]))
       const phaseIds = new Set(t.phases.map(p => p.id))
-      const previousTitle = t.title
+      const previous = { title: t.title, exposed: exposed(t) }
       t.title = input.title.trim()
-      setSlug(t, previousTitle)
       t.goal = input.goal?.trim() || null
       t.emoji = input.emoji || '🎯'
       t.color = input.color
       t.targetDate = input.targetDate
       t.visibility = input.visibility
+      setSlug(t, previous)
       const kept = new Set<string>()
       t.phases = input.phases.map((p, pi) => {
         if (p.id && !phaseIds.has(p.id)) throw new RepoError('invalid', 'phase')

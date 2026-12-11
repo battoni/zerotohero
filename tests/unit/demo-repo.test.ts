@@ -300,13 +300,34 @@ describe('stored demo state', () => {
 })
 
 describe('pretty URLs (docs/spec-pretty-urls.md)', () => {
-  it('gives seeded and new trails a slug, unique per owner', async () => {
+  it('gives seeded and new trails a slug; only public trails compete for it', async () => {
     const mine = await repo.listMyTracks()
     expect(mine.map(t => t.slug).sort()).toEqual(['my-first-portfolio', 'python-foundations'])
+    // Python foundations is friends-only: a hidden trail repeats the plain slug.
     const a = await repo.getTrack(await repo.createTrack({ ...input, title: 'Python foundations!' }))
-    expect(a!.slug).toBe('python-foundations-2')
+    expect(a!.slug).toBe('python-foundations')
     const b = await repo.getTrack(await repo.createTrack({ ...input, title: 'Edit' }))
     expect(b!.slug).toBe('edit-2')
+  })
+
+  it('a hidden trail never pushes a public one to a suffix (same rule as the database)', async () => {
+    const priv = await repo.createTrack({ ...input, title: 'Same Title', visibility: 'private' })
+    const pub = await repo.createTrack({ ...input, title: 'Same Title', visibility: 'public' })
+    expect((await repo.getTrack(pub))!.slug).toBe('same-title')
+    const pub2 = await repo.createTrack({ ...input, title: 'Same Title', visibility: 'public' })
+    expect((await repo.getTrack(pub2))!.slug).toBe('same-title-2')
+    // Made public later, it takes the next suffix among public trails only.
+    await repo.updateTrack(priv, { ...input, title: 'Same Title', visibility: 'public' })
+    expect((await repo.getTrack(priv))!.slug).toBe('same-title-3')
+  })
+
+  it('keeps no history for a slug used only while hidden', async () => {
+    const id = await repo.createTrack({ ...input, title: 'Draft Name', visibility: 'private' })
+    await repo.updateTrack(id, { ...input, title: 'Real Name', visibility: 'private' })
+    await repo.updateTrack(id, { ...input, title: 'Real Name', visibility: 'public' })
+    expect(await repo.resolveTrack('alex', 'draft-name')).toBeNull()
+    await repo.updateTrack(id, { ...input, title: 'Final Name', visibility: 'public' })
+    expect(await repo.resolveTrack('alex', 'real-name')).toEqual({ id, handle: 'alex', slug: 'final-name' })
   })
 
   it('resolves current and old slugs and handles to the current address', async () => {
