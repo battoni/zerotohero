@@ -7,6 +7,9 @@ type TrackVisibility = 'private' | 'friends' | 'public'
 type EvidenceKind = 'link' | 'note' | 'file' | 'certificate'
 type FriendStatus = 'pending' | 'accepted'
 type ActivityType = 'milestone_completed' | 'track_completed' | 'track_started' | 'track_followed'
+type CollabStatus = 'pending' | 'accepted'
+type SuggestionKind = 'add_milestone' | 'edit_milestone' | 'add_phase'
+type SuggestionStatus = 'pending' | 'accepted' | 'rejected'
 
 type Rel<Name extends string, Column extends string, Referenced extends string> = {
   foreignKeyName: Name
@@ -144,6 +147,43 @@ export interface Database {
         user_id: string
         created_at: string
       }, 'activity_id' | 'user_id'>
+      // Collaboration (20261210000900): read under RLS, written only by the RPCs below.
+      track_collaborators: Table<{
+        track_id: string
+        user_id: string
+        invited_by: string
+        status: CollabStatus
+        created_at: string
+        responded_at: string | null
+      }, 'track_id' | 'user_id' | 'invited_by'>
+      track_suggestions: Table<{
+        id: string
+        track_id: string
+        author_id: string
+        kind: SuggestionKind
+        phase_id: string | null
+        milestone_id: string | null
+        /** Checked by collab_payload_valid(kind, payload). */
+        payload: Json
+        message: string | null
+        status: SuggestionStatus
+        applied_payload: Json | null
+        decided_by: string | null
+        decided_at: string | null
+        created_at: string
+      }, 'track_id' | 'author_id' | 'kind' | 'payload'>
+      collab_progress: Table<{
+        milestone_id: string
+        user_id: string
+        track_id: string
+        completed_at: string
+        time_spent_minutes: number | null
+        evidence_kind: 'link' | 'note' | null
+        evidence_url: string | null
+        evidence_body: string | null
+        learned: string | null
+        created_at: string
+      }, 'milestone_id' | 'user_id' | 'track_id'>
     }
     Views: {
       track_progress: {
@@ -172,6 +212,21 @@ export interface Database {
       slugify: { Args: { p_title: string }, Returns: string }
       milestone_resources_valid: { Args: { p: Json }, Returns: boolean }
       resolve_track: { Args: { p_handle: string, p_slug: string }, Returns: { track_id: string, handle: string, slug: string }[] }
+      collab_payload_valid: { Args: { p_kind: string, p: Json }, Returns: boolean }
+      is_track_collaborator: { Args: { p_track_id: string }, Returns: boolean }
+      are_track_members: { Args: { p_track_id: string, p_user: string }, Returns: boolean }
+      invite_collaborator: { Args: { p_track: string, p_user: string }, Returns: undefined }
+      respond_collab_invite: { Args: { p_track: string, p_accept: boolean }, Returns: undefined }
+      remove_collaborator: { Args: { p_track: string, p_user: string }, Returns: undefined }
+      end_collaboration: { Args: { p_track: string }, Returns: undefined }
+      suggest_change: { Args: { p_track: string, p_kind: SuggestionKind, p_phase: string | null, p_milestone: string | null, p_payload: Json, p_message: string | null }, Returns: string }
+      withdraw_suggestion: { Args: { p_id: string }, Returns: undefined }
+      decide_suggestion: { Args: { p_id: string, p_accept: boolean, p_payload?: Json | null }, Returns: string | null }
+      complete_shared_milestone: { Args: { p_milestone: string, p_completed_at: string | null, p_minutes: number | null, p_evidence: Json | null }, Returns: boolean }
+      reopen_shared_milestone: { Args: { p_milestone: string }, Returns: undefined }
+      my_collab_invites: { Args: Record<string, never>, Returns: { track_id: string, title: string, emoji: string, color: TrackColor, owner_id: string, owner_handle: string, owner_name: string | null, owner_avatar: string | null, invited_at: string }[] }
+      track_members_progress: { Args: { p_track: string }, Returns: { user_id: string, role: 'owner' | 'collaborator', done: number, total: number }[] }
+      collab_badges: { Args: Record<string, never>, Returns: { invites: number, suggestions: number }[] }
     }
     Enums: {
       track_color: TrackColor
@@ -179,6 +234,7 @@ export interface Database {
       evidence_kind: EvidenceKind
       friend_status: FriendStatus
       activity_type: ActivityType
+      collab_status: CollabStatus
     }
     CompositeTypes: Record<string, never>
   }
