@@ -27,11 +27,12 @@ const vote = (user: string, id: string) => q(user, 'insert into public.idea_vote
 const unvote = (user: string, id: string) => q(user, 'delete from public.idea_votes where idea_id = $1', [id])
 const comment = (user: string, id: string, body = 'Nice', official = false) =>
   q<{ id: string }>(user, 'insert into public.idea_comments (idea_id, body, is_official) values ($1, $2, $3) returning id', [id, body, official]).then(r => r[0]!.id)
-const register = (user: string, ideaId: string, opts: { mime?: string, size?: number, path?: string } = {}) => as(user, async (tx) => {
-  const fileId = crypto.randomUUID()
-  await tx.query('insert into public.idea_attachments (id, idea_id, mime_type, size_bytes, storage_path) values ($1, $2, $3, $4, $5)',
-    [fileId, ideaId, opts.mime ?? 'image/png', opts.size ?? 1000, opts.path ?? `${ideaId}/${fileId}`])
-  return fileId
+/** Registers a screenshot: the database picks the id and writes the path {idea}/{id} (I24). */
+const register = (user: string, ideaId: string, opts: { mime?: string, size?: number } = {}) => as(user, async (tx) => {
+  const r = await rows<{ id: string, storage_path: string }>(tx, 'insert into public.idea_attachments (idea_id, mime_type, size_bytes) values ($1, $2, $3) returning id, storage_path',
+    [ideaId, opts.mime ?? 'image/png', opts.size ?? 1000])
+  expect(r[0]!.storage_path).toBe(`${ideaId}/${r[0]!.id}`)
+  return r[0]!.id
 })
 const upload = (user: string | null, path: string) => as(user, tx => tx.query(`insert into storage.objects (bucket_id, name) values ('idea-files', $1)`, [path]))
 const readObject = (user: string | null, path: string) => q(user, `select name from storage.objects where bucket_id = 'idea-files' and name = $1`, [path])
@@ -40,8 +41,17 @@ interface Notif { kind: string, actor_id: string | null, actor_count: number, hi
 const notifs = (user: string) => q<Notif>(user, 'select * from public.my_notifications(false, null, null, 50)')
 const ofKind = async (user: string, kind: string) => (await notifs(user)).filter(n => n.kind === kind)
 const clearNotifs = () => db.query('delete from public.notifications')
+/** Moves a person's throttle log back (it counts the last hour and day), and their ideas with it. */
+const ageLog = (user: string, by: string, kind?: string) =>
+  db.query(`update public.idea_rate_log set at = now() - $2::interval where user_id = $1 ${kind ? 'and kind = $3' : ''}`, kind ? [user, by, kind] : [user, by])
 /** Lets a test submit freely: the throttle counts the last hour and day. */
-const age = (user: string) => db.query(`update public.ideas set created_at = now() - interval '2 days' where author_id = $1`, [user])
+const age = async (user: string) => {
+  await db.query(`update public.ideas set created_at = now() - interval '2 days' where author_id = $1`, [user])
+  await ageLog(user, '2 days')
+}
+/** As many throttled acts as given, already in the log (as if made in the last minutes). */
+const logged = (user: string, kind: string, n: number) =>
+  db.query(`insert into public.idea_rate_log (user_id, kind, at) select $1, $2, now() - interval '1 minute' from generate_series(1, $3::int)`, [user, kind, n])
 
 beforeAll(async () => {
   db = await createDb()
@@ -104,6 +114,8 @@ describe('submitting', () => {
     await expect(q(ana, `insert into public.ideas (type, title, author_id) values ('idea', 'Spoofed', $1)`, [rafa])).rejects.toThrow(/permission denied/)
     await expect(q(ana, `insert into public.ideas (type, title, status) values ('idea', 'Planned already', 'planned')`)).rejects.toThrow(/permission denied/)
     await expect(q(ana, `insert into public.ideas (type, title, votes_count) values ('idea', 'Popular', 99)`)).rejects.toThrow(/permission denied/)
+    // The id is the database's (I24).
+    await expect(q(ana, `insert into public.ideas (id, type, title) values ($1, 'idea', 'My own id')`, [crypto.randomUUID()])).rejects.toThrow(/permission denied/)
     const i = await submit(ana, '   Trimmed title   ', 'idea', { area: 'trails' })
     expect(await rows(db, 'select author_id, title, status, votes_count from public.ideas where id = $1', [i])).toEqual([{ author_id: ana, title: 'Trimmed title', status: 'received', votes_count: 0 }])
     await expect(q(ana, `update public.ideas set title = 'Changed' where id = $1`, [i])).rejects.toThrow(/permission denied/)
@@ -122,7 +134,7 @@ describe('submitting', () => {
   it('throttles: the sixth submission within the hour is refused; the admins are not throttled', async () => {
     for (let k = 1; k <= 5; k++) await submit(carla, `Carla idea ${k}`, k % 2 ? 'idea' : 'bug')
     await expect(submit(carla, 'Carla idea 6')).rejects.toThrow(/too many ideas this hour/)
-    await db.query(`update public.ideas set created_at = now() - interval '2 hours' where author_id = $1`, [carla])
+    await ageLog(carla, '2 hours')
     await submit(carla, 'Carla after an hour')
     for (let k = 1; k <= 7; k++) await submit(owner, `Owner note ${k}`)
     await age(carla)
@@ -131,9 +143,38 @@ describe('submitting', () => {
 
   it('throttles to 20 a day', async () => {
     await age(carla)
-    await db.query(`insert into public.ideas (author_id, type, title, created_at) select $1, 'idea', 'Old ' || g, now() - interval '3 hours' from generate_series(1, 20) g`, [carla])
+    // 20 submissions earlier today (withdrawn or not: only the log counts, I21).
+    await logged(carla, 'idea', 20)
+    await ageLog(carla, '3 hours')
     await expect(submit(carla, 'One more today')).rejects.toThrow(/too many ideas today/)
-    await db.query(`delete from public.ideas where author_id = $1 and title like 'Old %'`, [carla])
+    await ageLog(carla, '25 hours')
+    await submit(carla, 'A day later')
+    await age(carla)
+  })
+
+  it('withdrawing gives no room back: submit, withdraw, submit hits the hourly limit (I21)', async () => {
+    await age(rafa)
+    for (let k = 1; k <= 5; k++) {
+      const id = await submit(rafa, `Withdrawn ${k}`)
+      expect(await as(rafa, tx => changed(tx, 'delete from public.ideas where id = $1', [id]))).toBe(1)
+    }
+    expect(await rows(db, 'select count(*)::int as n from public.ideas where author_id = $1 and title like $2', [rafa, 'Withdrawn %'])).toEqual([{ n: 0 }])
+    await expect(submit(rafa, 'Withdrawn 6')).rejects.toThrow(/too many ideas this hour/)
+    await age(rafa)
+  })
+
+  it('the throttle log is closed to clients, trimmed by the secret key only; admins are not logged', async () => {
+    await expect(q(ana, 'select * from public.idea_rate_log')).rejects.toThrow(/permission denied/)
+    await expect(q(ana, `insert into public.idea_rate_log (user_id, kind) values ($1, 'idea')`, [ana])).rejects.toThrow(/permission denied/)
+    await expect(q(ana, 'delete from public.idea_rate_log')).rejects.toThrow(/permission denied/)
+    await expect(q(owner, 'select public.idea_rate_log_trim()')).rejects.toThrow(/permission denied/)
+    await db.query(`insert into public.idea_rate_log (user_id, kind, at) values ($1, 'comment', now() - interval '3 days'), ($2, 'idea', now() - interval '3 days')`, [bruno, carla])
+    const trimmed = await asService(db, tx => rows<{ n: number }>(tx, 'select public.idea_rate_log_trim() as n'))
+    expect(trimmed[0]!.n).toBeGreaterThanOrEqual(2)
+    expect(await rows(db, `select count(*)::int as n from public.idea_rate_log where at < now() - interval '1 day'`)).toEqual([{ n: 0 }])
+    await submit(owner, 'Admin, unlogged')
+    expect(await rows(db, 'select count(*)::int as n from public.idea_rate_log where user_id = $1', [owner])).toEqual([{ n: 0 }])
+    await age(owner)
   })
 
   it('the author withdraws an untouched submission; after a vote or a comment only an admin removes it', async () => {
@@ -184,6 +225,26 @@ describe('votes', () => {
     const orig = await submit(rafa, 'Original one')
     await q(owner, 'select public.admin_merge_idea($1, $2)', [dup, orig])
     await expect(vote(bruno, dup)).rejects.toThrow(/row-level security/)
+    await age(ana)
+    await age(rafa)
+  })
+
+  it('a vote that raced a merge or a hide is refused under the row lock (I25)', async () => {
+    // The insert policy read the idea before the merge committed; sequentially, that is a vote
+    // written past the policy (as the superuser here), which the trigger still refuses.
+    const dup = await submit(ana, 'Raced duplicate')
+    const orig = await submit(rafa, 'Raced original')
+    await q(owner, 'select public.admin_merge_idea($1, $2)', [dup, orig])
+    await expect(db.query('insert into public.idea_votes (idea_id, user_id) values ($1, $2)', [dup, bruno])).rejects.toThrow(/no longer takes votes/)
+    const h = await submit(ana, 'Raced hide')
+    await q(owner, 'select public.admin_set_idea_hidden($1, true)', [h])
+    await expect(db.query('insert into public.idea_votes (idea_id, user_id) values ($1, $2)', [h, bruno])).rejects.toThrow(/no longer takes votes/)
+    expect((await idea(dup)).votes_count).toBe(0)
+    // Taking a vote back is never refused.
+    await vote(carla, orig)
+    await q(owner, 'select public.admin_set_idea_hidden($1, true)', [orig])
+    expect(await as(carla, tx => changed(tx, 'delete from public.idea_votes where idea_id = $1', [orig]))).toBe(1)
+    expect((await idea(orig)).votes_count).toBe(0)
     await age(ana)
     await age(rafa)
   })
@@ -262,6 +323,56 @@ describe('comments', () => {
     await db.query(`insert into public.idea_comments (idea_id, author_id, body) select $1, $2, 'c' || g from generate_series(1, 30) g`, [i, owner])
     await comment(owner, i, 'Still fine')
     await db.query('delete from public.idea_comments where idea_id = $1', [i])
+    // Deleted, they still count (I21).
+    await expect(comment(carla, i, 'After the cleanup')).rejects.toThrow(/too many comments this hour/)
+    await age(carla)
+    await age(ana)
+  })
+
+  it('comment, delete, comment: still counted by the throttle, and the author\'s bell does not ring again (I21, I22)', async () => {
+    const i = await submit(ana, 'Comment loop')
+    await clearNotifs()
+    const c1 = await comment(bruno, i, 'First try')
+    await db.query('update public.notifications set read_at = now() where recipient_id = $1', [ana])
+    // The deleted comment leaves the bell: the row had only it, so the row goes.
+    expect(await as(bruno, tx => changed(tx, 'delete from public.idea_comments where id = $1', [c1]))).toBe(1)
+    expect(await ofKind(ana, 'idea_comment')).toEqual([])
+    // Commenting again within the hour puts it back quietly: the same row, still read.
+    await comment(bruno, i, 'Second try')
+    const back = await ofKind(ana, 'idea_comment')
+    expect(back).toMatchObject([{ actor_id: bruno, actor_count: 1, event_count: 1 }])
+    expect(back[0]!.read_at).not.toBeNull()
+    // The loop is bounded: 28 more in the log make 30 this hour, deleted or not.
+    await logged(bruno, 'comment', 28)
+    await expect(comment(bruno, i, 'Third try')).rejects.toThrow(/too many comments this hour/)
+    await age(bruno)
+    await age(ana)
+  })
+
+  it('a deleted comment leaves the collapsed row: the count goes down, the author leaves only with no other comment there; an official reply takes its row (I22)', async () => {
+    const i = await submit(ana, 'Retract from the row')
+    await clearNotifs()
+    const r1 = await comment(rafa, i, 'One')
+    await comment(rafa, i, 'Two')
+    const b3 = await comment(bruno, i, 'Three')
+    expect(await ofKind(ana, 'idea_comment')).toMatchObject([{ actor_id: bruno, actor_count: 2, event_count: 3 }])
+    await q(rafa, 'delete from public.idea_comments where id = $1', [r1])
+    expect(await ofKind(ana, 'idea_comment')).toMatchObject([{ actor_count: 2, event_count: 2 }])
+    await q(owner, 'delete from public.idea_comments where id = $1', [b3])
+    expect(await ofKind(ana, 'idea_comment')).toMatchObject([{ actor_id: rafa, actor_count: 1, event_count: 1 }])
+    const reply = await comment(owner, i, 'Official', true)
+    expect(await ofKind(ana, 'idea_reply')).toHaveLength(1)
+    await q(owner, 'delete from public.idea_comments where id = $1', [reply])
+    expect(await ofKind(ana, 'idea_reply')).toEqual([])
+    // On a bug, the reporter's deleted comment leaves the admins' rows too.
+    const bug = await submit(ana, 'Retract on a bug', 'bug')
+    await clearNotifs()
+    const mine = await comment(ana, bug, 'Extra detail')
+    expect(await ofKind(owner, 'idea_comment')).toHaveLength(1)
+    await q(ana, 'delete from public.idea_comments where id = $1', [mine])
+    expect(await ofKind(owner, 'idea_comment')).toEqual([])
+    expect(await ofKind(admin2, 'idea_comment')).toEqual([])
+    await age(rafa)
     await age(ana)
   })
 })
@@ -310,6 +421,22 @@ describe('admin acts', () => {
     for (const u of [ana, rafa, bruno]) await age(u)
   })
 
+  it('never a chain: merging an original that has duplicates takes them along; its comments stay on it (I10, I26)', async () => {
+    const a = await submit(ana, 'Chain A')
+    const c = await submit(bruno, 'Chain C, duplicate of A')
+    const b = await submit(rafa, 'Chain B, the one to keep')
+    await vote(carla, c)
+    await q(owner, 'select public.admin_merge_idea($1, $2)', [c, a])
+    await comment(carla, a, 'A comment on A')
+    await q(owner, 'select public.admin_merge_idea($1, $2)', [a, b])
+    expect(await idea(a)).toMatchObject({ status: 'merged', merged_into: b })
+    expect(await idea(c)).toMatchObject({ status: 'merged', merged_into: b })
+    expect((await idea(b)).votes_count).toBe(1)
+    expect(await rows(db, 'select idea_id from public.idea_comments where body = $1', ['A comment on A'])).toEqual([{ idea_id: a }])
+    await expect(q(owner, 'select public.admin_merge_idea($1, $2)', [b, a])).rejects.toThrow(/unmerged target/)
+    for (const u of [ana, rafa, bruno, carla]) await age(u)
+  })
+
   it('hide is admins only', async () => {
     const i = await submit(ana, 'Hide attempt')
     await expect(q(ana, 'select public.admin_set_idea_hidden($1, true)', [i])).rejects.toThrow(/admins only/)
@@ -323,15 +450,29 @@ describe('screenshots and the idea-files bucket (I2)', () => {
   it('only the author registers, at the fixed path, images only, up to 5 MB, at most 5 per submission', async () => {
     const i = await submit(ana, 'With screenshots')
     await expect(register(rafa, i)).rejects.toThrow(/row-level security/)
-    await expect(register(ana, i, { path: `${i}/../x` })).rejects.toThrow(/idea_attachments_path/)
+    // Neither the id nor the path is the client's (I24).
+    await expect(q(ana, `insert into public.idea_attachments (idea_id, mime_type, size_bytes, storage_path) values ($1, 'image/png', 1, $2)`, [i, `${i}/../x`])).rejects.toThrow(/permission denied/)
+    await expect(q(ana, `insert into public.idea_attachments (id, idea_id, mime_type, size_bytes) values ($1, $2, 'image/png', 1)`, [crypto.randomUUID(), i])).rejects.toThrow(/permission denied/)
     await expect(register(ana, i, { mime: 'image/svg+xml' })).rejects.toThrow(/check constraint/)
     await expect(register(ana, i, { mime: 'application/pdf' })).rejects.toThrow(/check constraint/)
     await expect(register(ana, i, { size: 5 * 1024 * 1024 + 1 })).rejects.toThrow(/check constraint/)
-    await expect(ai(ana, `insert into public.idea_attachments (idea_id, mime_type, size_bytes, storage_path) values ($1, 'image/png', 1, $2)`, [i, `${i}/x`])).rejects.toThrow(/row-level security/)
+    await expect(ai(ana, `insert into public.idea_attachments (idea_id, mime_type, size_bytes) values ($1, 'image/png', 1)`, [i])).rejects.toThrow(/row-level security/)
     for (const mime of ['image/png', 'image/jpeg', 'image/webp', 'image/gif']) await register(ana, i, { mime, size: 5 * 1024 * 1024 })
     await register(ana, i)
     await expect(register(ana, i)).rejects.toThrow(/at most 5 screenshots/)
     await age(ana)
+  })
+
+  it('screenshots count in the throttle: 25 an hour, 100 a day, withdrawn or not (I21)', async () => {
+    await age(bruno)
+    const i = await submit(bruno, 'Upload loop')
+    await logged(bruno, 'upload', 25)
+    await expect(register(bruno, i)).rejects.toThrow(/too many screenshots this hour/)
+    await ageLog(bruno, '2 hours', 'upload')
+    await logged(bruno, 'upload', 75)
+    await ageLog(bruno, '3 hours', 'upload')
+    await expect(register(bruno, i)).rejects.toThrow(/too many screenshots today/)
+    await age(bruno)
   })
 
   it('no screenshots once someone acted on it (status moved)', async () => {
@@ -377,6 +518,32 @@ describe('screenshots and the idea-files bucket (I2)', () => {
     expect(await readObject(rafa, `${i}/${fi}`)).toEqual([])
     expect(await readObject(ana, `${i}/${fi}`)).toEqual([])
     expect(await readObject(owner, `${i}/${fi}`)).toHaveLength(1)
+    await age(ana)
+  })
+
+  it('once the admins acted on it, the uploader can no longer swap the picture; an admin still removes it (I23)', async () => {
+    const b = await submit(ana, 'Evidence stays', 'bug')
+    const f = await register(ana, b)
+    const path = `${b}/${f}`
+    await upload(ana, path)
+    // While received, the uploader may replace it (delete, upload again).
+    expect(await as(ana, tx => changed(tx, `delete from storage.objects where bucket_id = 'idea-files' and name = $1`, [path]))).toBe(1)
+    await upload(ana, path)
+    await q(owner, `select public.admin_set_idea_status($1, 'under_review', null)`, [b])
+    expect(await as(ana, tx => changed(tx, `delete from storage.objects where bucket_id = 'idea-files' and name = $1`, [path]))).toBe(0)
+    expect(await readObject(owner, path)).toHaveLength(1)
+    // Hidden: no upload either.
+    const g = await submit(ana, 'Hidden evidence', 'bug')
+    const gf = await register(ana, g)
+    await q(owner, 'select public.admin_set_idea_hidden($1, true)', [g])
+    await expect(upload(ana, `${g}/${gf}`)).rejects.toThrow(/row-level security/)
+    // Registered, never uploaded, and the status moved: the path is closed for good.
+    const h = await submit(ana, 'Late upload', 'bug')
+    const hf = await register(ana, h)
+    await q(owner, `select public.admin_set_idea_status($1, 'planned', null)`, [h])
+    await expect(upload(ana, `${h}/${hf}`)).rejects.toThrow(/row-level security/)
+    // The admin removes the object whatever the status.
+    expect(await as(owner, tx => changed(tx, `delete from storage.objects where bucket_id = 'idea-files' and name = $1`, [path]))).toBe(1)
     await age(ana)
   })
 
@@ -434,7 +601,7 @@ describe('AI tokens (read-only)', () => {
   })
 
   it('every new table has the three restrictive policies on client_id, and so does the bucket', async () => {
-    const tables = ['app_admins', 'ideas', 'idea_votes', 'idea_comments', 'idea_attachments']
+    const tables = ['app_admins', 'ideas', 'idea_votes', 'idea_comments', 'idea_attachments', 'idea_rate_log']
     const r = await rows<{ tablename: string, cmd: string, qual: string | null, with_check: string | null }>(db,
       `select tablename, cmd, qual, with_check from pg_policies where schemaname = 'public' and permissive = 'RESTRICTIVE' and tablename = any($1) order by 1, 2`, [tables])
     for (const t of tables) {
@@ -452,7 +619,7 @@ describe('AI tokens (read-only)', () => {
   })
 
   it('the internal functions are closed to the API roles', async () => {
-    for (const fn of ['notify_idea(uuid, text, uuid, uuid, text, interval, jsonb)', 'require_app_admin()', 'idea_files_to_sweep(integer)', 'enforce_idea_limits()', 'drop_bug_reports()']) {
+    for (const fn of ['notify_idea(uuid, text, uuid, uuid, text, interval, jsonb)', 'require_app_admin()', 'idea_files_to_sweep(integer)', 'enforce_idea_limits()', 'drop_bug_reports()', 'idea_throttle(uuid, text)', 'idea_rate_log_trim()', 'notify_idea_comment_deleted()']) {
       expect(await rows(db, `select has_function_privilege('authenticated', 'public.${fn}', 'execute') as ok`)).toEqual([{ ok: false }])
       expect(await rows(db, `select has_function_privilege('anon', 'public.${fn}', 'execute') as ok`)).toEqual([{ ok: false }])
     }

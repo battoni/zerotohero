@@ -552,7 +552,16 @@ export interface IdeaQuery {
   type: IdeaType
   sort: IdeaSort
   status: IdeaStatusFilter
+  /** Keyset pagination: the page after this item, in the same order (the last item of the previous page). */
+  after?: IdeaCursor | null
+  /** Page size (default IDEA_PAGE). A full page means there may be more. */
+  limit?: number
+  /** Only titles containing this text, case ignored (the admin's merge target search). */
+  search?: string
 }
+
+/** Where a page of the board ended: the sort keys of its last item. */
+export type IdeaCursor = Pick<IdeaSummary, 'id' | 'votes' | 'createdAt'>
 
 export interface IdeaSummary {
   id: string

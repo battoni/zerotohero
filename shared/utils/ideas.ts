@@ -1,6 +1,6 @@
 // Ideas & bug reports (docs/spec-ideas.md): limits, statuses, screenshot checks and the board's
 // filter and order. Pure, shared by the pages, both repositories and the tests.
-import type { IdeaArea, IdeaStatus, IdeaStatusFilter, IdeaSummary } from '../types/domain'
+import type { IdeaArea, IdeaCursor, IdeaStatus, IdeaStatusFilter, IdeaSummary } from '../types/domain'
 
 /** Same numbers as the CHECKs and triggers of 20261211000800_ideas.sql. */
 export const IDEA_LIMITS = {
@@ -14,6 +14,9 @@ export const IDEA_LIMITS = {
   perHour: 5,
   perDay: 20,
   commentsPerHour: 30,
+  /** Screenshots registered, deleted or not (I21): 5 per submission at the submission limits. */
+  uploadsPerHour: 25,
+  uploadsPerDay: 100,
 } as const
 
 export const IDEA_STATUSES: readonly IdeaStatus[] = ['received', 'under_review', 'planned', 'in_progress', 'delivered', 'declined', 'merged']
@@ -72,11 +75,34 @@ export function matchesStatus(status: IdeaStatus, filter: IdeaStatusFilter): boo
   return status === filter
 }
 
-/** Top: most votes, then newest. New: newest first. */
-export function sortIdeas<T extends Pick<IdeaSummary, 'votes' | 'createdAt' | 'id'>>(list: T[], sort: 'top' | 'new'): T[] {
-  return [...list].sort((a, b) => (sort === 'top' ? b.votes - a.votes : 0)
-    || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+/** Ideas per page on the board (Load more) and in the admin's merge target list. */
+export const IDEA_PAGE = 30
+
+/** The board's order: top = most votes, then newest; new = newest first; the id breaks ties. Negative: a comes first. */
+export function compareIdeas(a: IdeaCursor, b: IdeaCursor, sort: 'top' | 'new'): number {
+  return (sort === 'top' ? b.votes - a.votes : 0) || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
 }
+
+/** Top: most votes, then newest. New: newest first. */
+export function sortIdeas<T extends IdeaCursor>(list: T[], sort: 'top' | 'new'): T[] {
+  return [...list].sort((a, b) => compareIdeas(a, b, sort))
+}
+
+/** The cursor that continues after this item. */
+export const ideaCursor = (i: IdeaCursor): IdeaCursor => ({ id: i.id, votes: i.votes, createdAt: i.createdAt })
+
+/** Appends a page, skipping what is already listed (a vote between pages can move an item across the boundary). */
+export function appendPage<T extends { id: string }>(list: T[], page: T[]): T[] {
+  const seen = new Set(list.map(i => i.id))
+  return [...list, ...page.filter(i => !seen.has(i.id))]
+}
+
+/** Whether a title contains the search text, case ignored (the demo's ILIKE). */
+export const matchesSearch = (title: string, search?: string) =>
+  !search?.trim() || title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
+
+/** A title search as an ILIKE pattern: the person's %, _ and backslash are literal. */
+export const ilikePattern = (text: string) => `%${text.trim().replace(/[\\%_]/g, m => `\\${m}`)}%`
 
 /** The author may take it back while nobody acted on it (the delete policy). */
 export const canWithdraw = (i: Pick<IdeaSummary, 'mine' | 'status' | 'votes' | 'comments'>) =>

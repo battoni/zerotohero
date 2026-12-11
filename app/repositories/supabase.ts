@@ -12,7 +12,7 @@ import { fromDbPayload, normalizeSuggestion, overlayOwnProgress, toDbPayload, ty
 import { trailPath } from '~~/shared/utils/slug'
 import { NOTIFICATION_LIMITS } from '~~/shared/utils/notifications'
 import { coursePath, courseProgress } from '~~/shared/utils/course'
-import { IDEA_OPEN_STATUSES, ideaFileIssue, ideaFileType, ideaStoragePath, isIdeaArea, isIdeaStatus } from '~~/shared/utils/ideas'
+import { IDEA_OPEN_STATUSES, IDEA_PAGE, ideaFileIssue, ideaFileType, ilikePattern, isIdeaArea, isIdeaStatus } from '~~/shared/utils/ideas'
 import { asResources, normalizeNotes, type TrackColor, type TrackVisibility } from '~~/shared/utils/track-list'
 import { RepoError, type DataRepository } from './types'
 
@@ -1266,10 +1266,19 @@ export function createSupabaseRepository(client: Client): DataRepository {
       let req = client.from('ideas').select('*').eq('type', query.type)
       if (query.status === 'open') req = req.in('status', [...IDEA_OPEN_STATUSES])
       else if (query.status !== 'all') req = req.eq('status', query.status)
-      req = query.sort === 'top'
-        ? req.order('votes_count', { ascending: false }).order('created_at', { ascending: false })
-        : req.order('created_at', { ascending: false })
-      const { data, error } = await req.limit(200)
+      if (query.search?.trim()) req = req.ilike('title', ilikePattern(query.search))
+      // Keyset pagination in the board's order (votes, created_at, id; all descending).
+      const after = query.after
+      if (after && UUID.test(after.id)) {
+        const at = `"${after.createdAt.replace(/"/g, '')}"`
+        const votes = Math.trunc(after.votes)
+        req = req.or(query.sort === 'top'
+          ? `votes_count.lt.${votes},and(votes_count.eq.${votes},created_at.lt.${at}),and(votes_count.eq.${votes},created_at.eq.${at},id.lt.${after.id})`
+          : `created_at.lt.${at},and(created_at.eq.${at},id.lt.${after.id})`)
+      }
+      if (query.sort === 'top') req = req.order('votes_count', { ascending: false })
+      req = req.order('created_at', { ascending: false }).order('id', { ascending: false })
+      const { data, error } = await req.limit(Math.min(Math.max(query.limit ?? IDEA_PAGE, 1), 100))
       fail(error)
       return toIdeas(data ?? [], me)
     },
@@ -1310,25 +1319,24 @@ export function createSupabaseRepository(client: Client): DataRepository {
     },
 
     async createIdea(input) {
-      const id = crypto.randomUUID()
-      const { error } = await client.from('ideas').insert({
-        id, type: input.type, title: input.title.trim(), description: input.description.trim(), area: input.area,
-      })
+      // The database picks the id (I24) and the insert returns it.
+      const { data, error } = await client.from('ideas').insert({
+        type: input.type, title: input.title.trim(), description: input.description.trim(), area: input.area,
+      }).select('id').single()
       fail(error)
-      return id
+      if (!data?.id) throw new RepoError('network', 'no id returned')
+      return data.id
     },
 
     async deleteIdea(id) {
-      const { data: files, error } = await client.from('idea_attachments').select('storage_path').eq('idea_id', id)
+      if (!UUID.test(id)) throw new RepoError('not_found')
+      // The row first: if the delete policy refuses (someone voted meanwhile, not an admin),
+      // nothing is touched, screenshots included. The cascade takes the attachment rows; their
+      // objects are orphans the tick sweeps within a day (I27). Removing them here, before,
+      // could lose a bug's evidence to a refused delete; after, Storage no longer lets anyone
+      // but the sweep remove them (its delete policy follows the rows).
+      const { data, error } = await client.from('ideas').delete().eq('id', id).select('id')
       fail(error)
-      // Screenshots first, as deleteBuild (B9): a failure leaves everything in place.
-      const paths = (files ?? []).map(f => f.storage_path)
-      if (paths.length) {
-        const { error: rmError } = await client.storage.from(IDEA_BUCKET).remove(paths)
-        if (rmError) throw new RepoError('network', rmError.message)
-      }
-      const { data, error: delError } = await client.from('ideas').delete().eq('id', id).select('id')
-      fail(delError)
       if (!data?.length) throw new RepoError('forbidden')
     },
 
@@ -1338,18 +1346,19 @@ export function createSupabaseRepository(client: Client): DataRepository {
       const issue = ideaFileIssue(file, count ?? 0)
       if (issue) throw new RepoError('invalid', issue)
       const type = ideaFileType(file.name, file.type)!
-      const id = crypto.randomUUID()
-      const path = ideaStoragePath(ideaId, id)
-      // Row first (I2): the database checks type, size, count and authorship; Storage takes only a registered path.
+      // Row first (I2): the database checks type, size, count, throttle and authorship, picks
+      // the id and writes the path (I24); Storage takes only a registered path.
       const { data, error } = await client.from('idea_attachments')
-        .insert({ id, idea_id: ideaId, mime_type: type, size_bytes: file.size, storage_path: path })
+        .insert({ idea_id: ideaId, mime_type: type, size_bytes: file.size })
         .select('*').single()
       fail(error)
+      if (!data) throw new RepoError('network', 'no row returned')
+      const path = data.storage_path
       const { error: upError } = await client.storage.from(IDEA_BUCKET).upload(path, file, { contentType: type, upsert: false })
       if (upError) {
         // As addBuildFile (B28): the object too, then the row; if the object stays, the row stays and the sweep decides.
         await client.storage.from(IDEA_BUCKET).remove([path]).catch(() => null)
-        await client.from('idea_attachments').delete().eq('id', id)
+        await client.from('idea_attachments').delete().eq('id', data.id)
         throw new RepoError('network', upError.message)
       }
       const { data: signed } = await client.storage.from(IDEA_BUCKET).createSignedUrl(path, IDEA_URL_SECONDS)

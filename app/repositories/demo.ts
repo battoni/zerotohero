@@ -9,7 +9,7 @@ import { COLLAB_LIMITS, normalizeSuggestion, overlayOwnProgress, suggestionIssue
 import { JOIN_LIMITS, isJoinChoice } from '~~/shared/utils/join'
 import { NOTIFICATION_LIMITS } from '~~/shared/utils/notifications'
 import { SHARE_LIMITS } from '~~/shared/utils/share'
-import { IDEA_LIMITS, ideaFileIssue, ideaFileType, ideaInputIssue, isIdeaArea, matchesStatus, sortIdeas } from '~~/shared/utils/ideas'
+import { IDEA_LIMITS, IDEA_PAGE, compareIdeas, ideaFileIssue, ideaFileType, ideaInputIssue, isIdeaArea, matchesSearch, matchesStatus, sortIdeas } from '~~/shared/utils/ideas'
 import type {
   AiBuild, AppNotification, IdeaArea, IdeaAttachment, IdeaComment, IdeaDetail, IdeaStatus, IdeaSummary, IdeaType, CollabMember, NotificationKind, ShareKind, CollabStatus, CourseDetail, JoinChoice, JoinRequest, CourseInput, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
   ProfileDetail, Suggestion, SuggestionKind, SuggestionPayload, SuggestionStatus, Track, TrackDetail, TrackInput, TrackSummary,
@@ -140,6 +140,8 @@ export interface DemoState {
   ideaVotes: { ideaId: string, userId: string, createdAt: string }[]
   ideaComments: DemoIdeaComment[]
   ideaAttachments: DemoIdeaAttachment[]
+  /** As public.idea_rate_log (I21): what the throttles count, deletes or not. Optional: older state starts empty. */
+  ideaRateLog?: { userId: string, kind: 'idea' | 'comment' | 'upload', at: string }[]
 }
 
 interface DemoCourse {
@@ -725,7 +727,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     if (!recipient || recipient === actor) return
     const at = now().toISOString()
     const additive = ADDITIVE.includes(kind)
-    if (windowMs !== null && additive && actor && !count) {
+    // An additive undo and redo (N28), or a comment deleted and written again (I22): quietly back.
+    if (windowMs !== null && actor && ((additive && !count) || kind === 'idea_comment')) {
       const i = (state.retractions ?? []).findIndex(r => r.actorId === actor && r.row.recipientId === recipient && r.row.kind === kind && r.row.groupKey === group)
       if (i >= 0) {
         const [back] = state.retractions!.splice(i, 1)
@@ -733,8 +736,9 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
           const row = state.notifications.find(n => n.id === back!.row.id)
           if (row) {
             if (!row.actorIds.includes(actor)) row.actorIds = [...row.actorIds, actor].slice(0, NOTIFICATION_LIMITS.actors)
+            if (count) row.count += 1
           }
-          else state.notifications.push({ ...back!.row, actorIds: [actor] })
+          else state.notifications.push({ ...back!.row, actorIds: [actor], ...(count ? { count: 1 } : {}) })
           return
         }
       }
@@ -770,6 +774,11 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       n.actorIds = n.actorIds.filter(x => x !== actor)
     }
     state.notifications = state.notifications.filter(n => !(n.kind === kind && n.groupKey === group && !n.actorIds.length))
+  }
+  /** Remembers how a row looked when an actor left it, for the window (N28); older than a day goes (N30). */
+  const remember = (n: DemoNotification, actor: string) => {
+    state.retractions = (state.retractions ?? []).filter(r => Date.parse(r.retractedAt) > now().getTime() - DAY && !(r.actorId === actor && r.row.recipientId === n.recipientId && r.row.kind === n.kind && r.row.groupKey === n.groupKey))
+    state.retractions.push({ actorId: actor, row: { ...n, actorIds: [...n.actorIds] }, retractedAt: now().toISOString() })
   }
   const dropNotifications = (recipient: string, kind: NotificationKind, group: string) => {
     state.notifications = state.notifications.filter(n => !(n.recipientId === recipient && n.kind === kind && n.groupKey === group))
@@ -851,6 +860,48 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     if (!isAdmin()) throw new RepoError('forbidden', 'admins only')
   }
   const withinHour = (iso: string) => Date.parse(iso) > now().getTime() - 3_600_000
+  /** As idea_throttle (I21): counts the log, never the surviving rows; admins are neither throttled nor logged. */
+  const ideaThrottle = (kind: 'idea' | 'comment' | 'upload') => {
+    if (isAdmin()) return
+    const log = (state.ideaRateLog ?? []).filter(r => Date.parse(r.at) > now().getTime() - DAY)
+    state.ideaRateLog = log
+    const mine = log.filter(r => r.userId === state.meId && r.kind === kind)
+    const perHour = kind === 'idea' ? IDEA_LIMITS.perHour : kind === 'comment' ? IDEA_LIMITS.commentsPerHour : IDEA_LIMITS.uploadsPerHour
+    const perDay = kind === 'idea' ? IDEA_LIMITS.perDay : kind === 'upload' ? IDEA_LIMITS.uploadsPerDay : null
+    const what = kind === 'idea' ? 'ideas' : kind === 'comment' ? 'comments' : 'screenshots'
+    if (mine.filter(r => withinHour(r.at)).length >= perHour) throw new RepoError('invalid', `too many ${what} this hour`)
+    if (perDay !== null && mine.length >= perDay) throw new RepoError('invalid', `too many ${what} today`)
+    log.push({ userId: state.meId, kind, at: now().toISOString() })
+  }
+  /**
+   * As notify_idea_comment_deleted (I22): an official reply takes its row; any other comment
+   * leaves the row that absorbed it (count down, its author out unless another of theirs is in
+   * that hour), remembered so commenting again puts it back quietly; an empty row goes.
+   */
+  const retractIdeaComment = (c: DemoIdeaComment) => {
+    if (!c.authorId || !ideaById(c.ideaId)) return
+    if (c.official) {
+      state.notifications = state.notifications.filter(n => !(n.kind === 'idea_reply' && n.groupKey === `reply:${c.id}`))
+      return
+    }
+    const at = Date.parse(c.createdAt)
+    const rows = new Map<string, DemoNotification>()
+    for (const n of state.notifications) {
+      const created = Date.parse(n.createdAt)
+      if (n.kind !== 'idea_comment' || n.groupKey !== `comment:${c.ideaId}` || !n.actorIds.includes(c.authorId) || created > at || created <= at - COLLAPSE) continue
+      const prev = rows.get(n.recipientId)
+      if (!prev || n.createdAt > prev.createdAt) rows.set(n.recipientId, n)
+    }
+    for (const n of rows.values()) {
+      remember(n, c.authorId)
+      const created = Date.parse(n.createdAt)
+      const stays = state.ideaComments.some(x => x.id !== c.id && x.ideaId === c.ideaId && x.authorId === c.authorId && !x.official
+        && Date.parse(x.createdAt) >= created && Date.parse(x.createdAt) < created + COLLAPSE)
+      n.count = Math.max(n.count - 1, 0)
+      if (!stays) n.actorIds = n.actorIds.filter(x => x !== c.authorId)
+    }
+    state.notifications = state.notifications.filter(n => !(rows.has(n.recipientId) && rows.get(n.recipientId) === n && (!n.count || !n.actorIds.length)))
+  }
   /** As notify_idea_status: the author hears about every change, never from themselves. */
   const statusChanged = (i: DemoIdea) => notify(i.authorId ?? undefined, 'idea_status', state.meId, `status:${i.id}`, null, { ideaId: i.id, ideaStatus: i.status })
 
@@ -1978,8 +2029,13 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     },
 
     async listIdeas(query) {
-      const list = state.ideas.filter(i => i.type === query.type && canViewIdea(i) && matchesStatus(i.status, query.status)).map(ideaSummary)
-      return sortIdeas(list, query.sort)
+      const list = state.ideas
+        .filter(i => i.type === query.type && canViewIdea(i) && matchesStatus(i.status, query.status) && matchesSearch(i.title, query.search))
+        .map(ideaSummary)
+      const after = query.after
+      // Keyset pagination in the board's order, as the Supabase repository.
+      const page = sortIdeas(list, query.sort).filter(i => !after || compareIdeas(after, i, query.sort) < 0)
+      return page.slice(0, Math.min(Math.max(query.limit ?? IDEA_PAGE, 1), 100))
     },
 
     async getIdea(id) {
@@ -2007,11 +2063,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (input.type !== 'idea' && input.type !== 'bug') throw new RepoError('invalid', 'type')
       if (ideaInputIssue(input)) throw new RepoError('invalid', ideaInputIssue(input)!)
       if (input.area !== null && !isIdeaArea(input.area)) throw new RepoError('invalid', 'area')
-      if (!isAdmin()) {
-        const mine = state.ideas.filter(i => i.authorId === state.meId)
-        if (mine.filter(i => withinHour(i.createdAt)).length >= IDEA_LIMITS.perHour) throw new RepoError('invalid', 'too many ideas this hour')
-        if (mine.filter(i => Date.parse(i.createdAt) > now().getTime() - DAY).length >= IDEA_LIMITS.perDay) throw new RepoError('invalid', 'too many ideas today')
-      }
+      ideaThrottle('idea')
       const id = newId('i')
       const i: DemoIdea = {
         id, authorId: state.meId, type: input.type, title: input.title.trim(), description: input.description.trim(), area: input.area,
@@ -2047,6 +2099,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (i.authorId !== state.meId || i.status !== 'received' || i.hiddenAt) throw new RepoError('forbidden')
       const issue = ideaFileIssue(file, state.ideaAttachments.filter(a => a.ideaId === ideaId).length)
       if (issue) throw new RepoError('invalid', issue)
+      ideaThrottle('upload')
       // The demo has no bucket: the picture lives for this session only.
       const a: DemoIdeaAttachment = { id: newId('ia'), ideaId, uploaderId: state.meId, mimeType: ideaFileType(file.name, file.type)!, size: file.size, url: null, createdAt: now().toISOString() }
       const url = globalThis.URL?.createObjectURL?.(file)
@@ -2060,6 +2113,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       const i = readableIdea(id)
       const had = state.ideaVotes.some(v => v.ideaId === id && v.userId === state.meId)
       if (on && !had) {
+        // The insert policy, and sync_idea_votes under the row lock (I25).
         if (i.type !== 'idea' || i.hiddenAt || i.status === 'merged') throw new RepoError('forbidden')
         state.ideaVotes.push({ ideaId: id, userId: state.meId, createdAt: now().toISOString() })
       }
@@ -2073,9 +2127,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (!text || [...text].length > IDEA_LIMITS.comment) throw new RepoError('invalid', 'body')
       if (i.hiddenAt || i.status === 'merged') throw new RepoError('forbidden')
       if (official && !isAdmin()) throw new RepoError('forbidden', 'admins only')
-      if (!isAdmin() && state.ideaComments.filter(c => c.authorId === state.meId && withinHour(c.createdAt)).length >= IDEA_LIMITS.commentsPerHour) {
-        throw new RepoError('invalid', 'too many comments this hour')
-      }
+      ideaThrottle('comment')
       const c: DemoIdeaComment = { id: newId('ic'), ideaId, authorId: state.meId, body: text, official, hiddenAt: null, createdAt: now().toISOString() }
       state.ideaComments.push(c)
       // As notify_idea_comment.
@@ -2092,6 +2144,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       const c = state.ideaComments.find(x => x.id === id)
       if (!c || (c.authorId !== state.meId && !isAdmin())) throw new RepoError('forbidden')
       state.ideaComments = state.ideaComments.filter(x => x.id !== id)
+      retractIdeaComment(c)
       persist()
     },
 
@@ -2127,6 +2180,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       src.mergedInto = into
       src.statusChangedAt = now().toISOString()
       src.deliveredAt = null
+      // Never a chain (I26): its own duplicates point at the original too.
+      for (const x of state.ideas) if (x.mergedInto === id) x.mergedInto = into
       statusChanged(src)
       persist()
     },

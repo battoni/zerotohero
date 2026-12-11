@@ -263,10 +263,16 @@ export interface Database {
         uploader_id: string
         mime_type: string
         size_bytes: number
-        /** Always {idea_id}/{id}. */
+        /** Always {idea_id}/{id}, written by the database (the client sends neither, I24). */
         storage_path: string
         created_at: string
-      }, 'idea_id' | 'mime_type' | 'size_bytes' | 'storage_path'>
+      }, 'idea_id' | 'mime_type' | 'size_bytes'>
+      // The throttles' append-only log (I21); no API access. Trimmed by the tick's idea sweep.
+      idea_rate_log: Table<{
+        user_id: string
+        kind: 'idea' | 'comment' | 'upload'
+        at: string
+      }, never>
       // Shares (20261211000600): the log for dedupe and the hourly limit; no API access. The
       // tick prunes it after 2 days (20261211000700).
       shares: Table<{
@@ -428,6 +434,8 @@ export interface Database {
       admin_set_comment_hidden: { Args: { p_comment: string, p_hidden: boolean }, Returns: undefined }
       /** service_role only (the keep-alive tick's sweep). */
       idea_files_to_sweep: { Args: { p_limit?: number }, Returns: { name: string, file_id: string | null, reason: 'orphan' | 'size' }[] }
+      /** service_role only: removes throttle log rows older than a day, returns how many. */
+      idea_rate_log_trim: { Args: Record<string, never>, Returns: number }
       save_course: { Args: { p_course: string | null, payload: Json }, Returns: string }
       resolve_course: { Args: { p_handle: string, p_slug: string }, Returns: { course_id: string, handle: string, slug: string }[] }
       /** The trails of these courses the caller sees, numbered 1..n per course (K19). */

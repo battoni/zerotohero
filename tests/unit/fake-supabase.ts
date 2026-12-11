@@ -21,6 +21,8 @@ export interface FakeDb {
   objects: Map<string, Blob>
   /** Force the next storage call of this kind to fail. */
   storageFail: Partial<Record<'upload' | 'remove' | 'download' | 'sign', string>>
+  /** BEFORE INSERT stand-ins, per table: fill what the database writes (a path from the id, say). */
+  beforeInsert?: Record<string, (row: Row) => void>
 }
 
 export function fakeDb(tables: Record<string, Row[]> = {}): FakeDb {
@@ -75,6 +77,13 @@ class Query implements PromiseLike<Result> {
   gte(col: string, v: string) { this.filters.push(r => String(this.value(r, col) ?? '') >= v && this.value(r, col) != null); return this }
   not(col: string, _op: 'is', _v: null) { this.filters.push(r => this.value(r, col) != null); return this }
   or() { return this }
+  /** ILIKE with % and _ (backslash escapes them). */
+  ilike(col: string, pattern: string) {
+    const re = new RegExp(`^${pattern.replace(/\\([\\%_])|([%_])|([.*+?^${}()|[\]])/g, (_m, esc: string, wild: string, meta: string) =>
+      esc ? esc.replace(/[\\]/g, '\\\\') : wild ? (wild === '%' ? '.*' : '.') : `\\${meta}`)}$`, 'is')
+    this.filters.push(r => re.test(String(this.value(r, col) ?? '')))
+    return this
+  }
   order(col: string, o?: { ascending?: boolean }) { this.orderBy.push({ col, asc: o?.ascending !== false }); return this }
   limit(n: number) { this.max = n; return this }
   maybeSingle() { this.singleMode = 'maybe'; return this }
@@ -99,6 +108,7 @@ class Query implements PromiseLike<Result> {
       const rows = (Array.isArray(this.payload) ? this.payload : [this.payload]) as Row[]
       this.db.calls.push({ kind: this.op, name: this.table, payload: this.payload })
       const added = rows.map(r => ({ id: crypto.randomUUID(), created_at: new Date().toISOString(), ...r }))
+      for (const r of added) this.db.beforeInsert?.[this.table]?.(r)
       this.source().push(...added)
       return { data: this.singleMode ? added[0] ?? null : added, error: null }
     }

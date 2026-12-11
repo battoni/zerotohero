@@ -13,13 +13,18 @@
 --     official reply, comment; new bug report to the admins. Never to whoever acted. Titles are
 --     read live and only while the recipient can still read the idea (N6).
 --
+--   * Throttles count an append-only log (idea_rate_log), never the surviving rows: withdrawing a
+--     submission, deleting a comment or a screenshot gives nothing back (I11, I21).
+--
 -- Follows 20261211000700_notifications_fixes.sql and recreates none of its functions (notify,
 -- notify_retract, notifications_tick, share_targets, share_with_friends). notify() has no
 -- idea_id or payload, so notify_idea() below carries the 0700 rules that apply to these kinds:
--- every idea kind is a state kind, so a matching row in the window resurfaces (N27); nothing here
--- is undone and redone, so the retraction log (N28) is not used; rows keep actor_ids, so
--- notifications_prune_actor (N29) prunes a deleted actor from them too. my_notifications() is
--- recreated from its 20261211000600 body (0700 did not touch it), adding the idea columns.
+-- every idea kind is a state kind, so a matching row in the window resurfaces (N27); a deleted
+-- comment is taken back out of the author's collapsed row and remembered in the retraction log
+-- of 0700 (N28), so commenting again within the hour puts it back quietly instead of ringing
+-- (I22); rows keep actor_ids, so notifications_prune_actor (N29) prunes a deleted actor from them
+-- too. my_notifications() is recreated from its 20261211000600 body (0700 did not touch it),
+-- adding the idea columns.
 --
 -- AI tokens (client_id claim) read what their person reads and never write here: restrictive
 -- policies on every table and on the bucket, and the admin functions refuse a client_id. No
@@ -100,7 +105,8 @@ revoke all on public.ideas from anon;
 -- The person writes type, title, description and area once; everything else is the
 -- database's (counters) or the admins' (status, note, merge, hidden), through functions.
 revoke insert, update on public.ideas from authenticated;
-grant insert (id, type, title, description, area) on public.ideas to authenticated;
+-- Not the id: the database picks it and the insert returns it (I24).
+grant insert (type, title, description, area) on public.ideas to authenticated;
 
 -- Who reads an idea (I1), for the caller: any signed-in person reads an idea; a bug report
 -- only its reporter; a hidden one nobody but the admins, who read everything.
@@ -142,8 +148,77 @@ create policy "ideas: no AI update" on public.ideas
 create policy "ideas: no AI delete" on public.ideas
   as restrictive for delete to authenticated using ((select auth.jwt() ->> 'client_id') is null);
 
--- Spam (I5): at most 5 submissions an hour and 20 a day per person, admins aside. Serialized
--- per person, so two tabs cannot pass it together. Also trims the title.
+-- The throttles' memory (I11, I21): one row per submission, comment and screenshot registered,
+-- written by the BEFORE INSERT triggers and never removed by what the person does afterwards.
+-- Counting surviving rows instead would let submit+upload+withdraw (storage) or
+-- comment+delete+comment (the author's bell) loop forever. Nobody reads it through the API; each
+-- person's rows older than a day go when they write again, and the tick's idea sweep trims the
+-- rest (idea_rate_log_trim).
+create table public.idea_rate_log (
+  user_id  uuid not null references public.profiles (id) on delete cascade,
+  kind     text not null check (kind in ('idea', 'comment', 'upload')),
+  at       timestamptz not null default now()
+);
+create index idea_rate_log_user_idx on public.idea_rate_log (user_id, kind, at);
+create index idea_rate_log_at_idx on public.idea_rate_log (at);
+
+alter table public.idea_rate_log enable row level security;
+revoke all on public.idea_rate_log from anon, authenticated;
+
+create policy "idea_rate_log: no AI insert" on public.idea_rate_log
+  as restrictive for insert to authenticated with check ((select auth.jwt() ->> 'client_id') is null);
+create policy "idea_rate_log: no AI update" on public.idea_rate_log
+  as restrictive for update to authenticated using ((select auth.jwt() ->> 'client_id') is null) with check ((select auth.jwt() ->> 'client_id') is null);
+create policy "idea_rate_log: no AI delete" on public.idea_rate_log
+  as restrictive for delete to authenticated using ((select auth.jwt() ->> 'client_id') is null);
+
+-- Counts one more act of p_kind for p_user, or refuses it: ideas 5 an hour and 20 a day,
+-- comments 30 an hour, screenshots 25 an hour and 100 a day (5 per submission at the
+-- submission limits). Admins are not throttled (nor logged). Serialized per person and kind, so
+-- two tabs cannot pass it together.
+create function public.idea_throttle(p_user uuid, p_kind text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_hour integer := case p_kind when 'idea' then 5 when 'comment' then 30 when 'upload' then 25 end;
+  v_day integer := case p_kind when 'idea' then 20 when 'upload' then 100 end;
+  v_what text := case p_kind when 'idea' then 'ideas' when 'comment' then 'comments' else 'screenshots' end;
+begin
+  perform pg_advisory_xact_lock(hashtext('idea_rate:' || p_kind || ':' || p_user::text));
+  if exists (select 1 from public.app_admins where user_id = p_user) then
+    return;
+  end if;
+  delete from public.idea_rate_log where user_id = p_user and kind = p_kind and at < now() - interval '1 day';
+  if (select count(*) from public.idea_rate_log where user_id = p_user and kind = p_kind and at > now() - interval '1 hour') >= v_hour then
+    raise exception 'too many % this hour', v_what using errcode = '23514';
+  end if;
+  if v_day is not null and (select count(*) from public.idea_rate_log where user_id = p_user and kind = p_kind) >= v_day then
+    raise exception 'too many % today', v_what using errcode = '23514';
+  end if;
+  insert into public.idea_rate_log (user_id, kind) values (p_user, p_kind);
+end;
+$$;
+
+-- What the tick's idea sweep trims: log rows older than a day (the longest window). service_role only.
+create function public.idea_rate_log_trim()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_n integer;
+begin
+  delete from public.idea_rate_log where at < now() - interval '1 day';
+  get diagnostics v_n = row_count;
+  return v_n;
+end;
+$$;
+
+-- Spam (I11): the throttle above. Also trims the title.
 create function public.enforce_idea_limits()
 returns trigger
 language plpgsql
@@ -156,16 +231,7 @@ begin
   if new.author_id is null then
     raise exception 'an idea needs its author' using errcode = '42501';
   end if;
-  perform pg_advisory_xact_lock(hashtext('ideas:' || new.author_id::text));
-  if exists (select 1 from public.app_admins where user_id = new.author_id) then
-    return new;
-  end if;
-  if (select count(*) from public.ideas where author_id = new.author_id and created_at > now() - interval '1 hour') >= 5 then
-    raise exception 'too many ideas this hour' using errcode = '23514';
-  end if;
-  if (select count(*) from public.ideas where author_id = new.author_id and created_at > now() - interval '1 day') >= 20 then
-    raise exception 'too many ideas today' using errcode = '23514';
-  end if;
+  perform public.idea_throttle(new.author_id, 'idea');
   return new;
 end;
 $$;
@@ -228,7 +294,14 @@ create policy "idea_votes: no AI update" on public.idea_votes
 create policy "idea_votes: no AI delete" on public.idea_votes
   as restrictive for delete to authenticated using ((select auth.jwt() ->> 'client_id') is null);
 
--- votes_count is recounted, never incremented, so it cannot drift.
+-- votes_count is recounted under the idea's row lock (I8). The lock is its own statement on
+-- purpose: under READ COMMITTED a single UPDATE whose sub-select counts would take its snapshot
+-- before waiting for a concurrent voter's lock, and write a count that misses that vote. After
+-- the lock, the recount is a new statement with a new snapshot that sees every committed vote.
+-- FOR NO KEY UPDATE, not FOR UPDATE: the vote's foreign key already holds a KEY SHARE lock on
+-- the idea, and two voters upgrading that to FOR UPDATE would deadlock each other.
+-- A vote that raced a merge or a hide (the insert policy read the idea before it changed) is
+-- refused here, after the lock, where the idea is current (I25).
 create function public.sync_idea_votes()
 returns trigger
 language plpgsql
@@ -238,6 +311,12 @@ as $$
 declare
   v_idea uuid := case when tg_op = 'DELETE' then old.idea_id else new.idea_id end;
 begin
+  perform 1 from public.ideas where id = v_idea for no key update;
+  if tg_op = 'INSERT' and exists (
+    select 1 from public.ideas where id = v_idea and (status = 'merged' or hidden_at is not null)
+  ) then
+    raise exception 'this idea no longer takes votes' using errcode = '42501';
+  end if;
   update public.ideas set votes_count = (select count(*) from public.idea_votes where idea_id = v_idea)
     where id = v_idea;
   return null;
@@ -267,7 +346,7 @@ create index idea_comments_author_idx on public.idea_comments (author_id, create
 alter table public.idea_comments enable row level security;
 revoke all on public.idea_comments from anon;
 revoke insert, update on public.idea_comments from authenticated;
-grant insert (id, idea_id, body, is_official) on public.idea_comments to authenticated;
+grant insert (idea_id, body, is_official) on public.idea_comments to authenticated;
 
 -- A comment is read with its idea (a bug's thread: reporter + admins); a hidden one only by the admins.
 create policy "idea_comments: read with the idea" on public.idea_comments
@@ -293,7 +372,8 @@ create policy "idea_comments: no AI update" on public.idea_comments
 create policy "idea_comments: no AI delete" on public.idea_comments
   as restrictive for delete to authenticated using ((select auth.jwt() ->> 'client_id') is null);
 
--- Spam (I5): at most 30 comments an hour per person, admins aside.
+-- Spam (I11): at most 30 comments an hour per person, admins aside, counted in idea_rate_log
+-- (a deleted comment still counts).
 create function public.enforce_idea_comment_limits()
 returns trigger
 language plpgsql
@@ -305,13 +385,7 @@ begin
   if new.author_id is null then
     raise exception 'a comment needs its author' using errcode = '42501';
   end if;
-  perform pg_advisory_xact_lock(hashtext('idea_comments:' || new.author_id::text));
-  if exists (select 1 from public.app_admins where user_id = new.author_id) then
-    return new;
-  end if;
-  if (select count(*) from public.idea_comments where author_id = new.author_id and created_at > now() - interval '1 hour') >= 30 then
-    raise exception 'too many comments this hour' using errcode = '23514';
-  end if;
+  perform public.idea_throttle(new.author_id, 'comment');
   return new;
 end;
 $$;
@@ -319,7 +393,8 @@ $$;
 create trigger idea_comments_limits before insert on public.idea_comments
   for each row execute function public.enforce_idea_comment_limits();
 
--- comments_count counts what everyone sees: hidden comments are out.
+-- comments_count counts what everyone sees: hidden comments are out. Recounted under the
+-- idea's row lock, taken in its own statement first, as sync_idea_votes (I8).
 create function public.sync_idea_comments()
 returns trigger
 language plpgsql
@@ -329,6 +404,7 @@ as $$
 declare
   v_idea uuid := case when tg_op = 'DELETE' then old.idea_id else new.idea_id end;
 begin
+  perform 1 from public.ideas where id = v_idea for no key update;
   update public.ideas set comments_count = (
     select count(*) from public.idea_comments where idea_id = v_idea and hidden_at is null
   ) where id = v_idea;
@@ -359,7 +435,10 @@ create index idea_attachments_idea_idx on public.idea_attachments (idea_id, crea
 alter table public.idea_attachments enable row level security;
 revoke all on public.idea_attachments from anon;
 revoke insert, update on public.idea_attachments from authenticated;
-grant insert (id, idea_id, mime_type, size_bytes, storage_path) on public.idea_attachments to authenticated;
+-- Neither the id nor the path: the database picks the id and writes the path from it (the
+-- trigger below), and the insert returns both (I24). A client can never aim a row at the path
+-- of an object it did not upload (an orphan waiting for the sweep, say).
+grant insert (idea_id, mime_type, size_bytes) on public.idea_attachments to authenticated;
 
 create policy "idea_attachments: read with the idea" on public.idea_attachments
   for select to authenticated using (public.can_view_idea(idea_id));
@@ -382,7 +461,9 @@ create policy "idea_attachments: no AI update" on public.idea_attachments
 create policy "idea_attachments: no AI delete" on public.idea_attachments
   as restrictive for delete to authenticated using ((select auth.jwt() ->> 'client_id') is null);
 
--- At most 5 screenshots per submission. Locks the idea row first, so two uploads cannot pass together.
+-- Writes the path from the ids; at most 5 screenshots per submission (locks the idea row
+-- first, so two uploads cannot pass together); and counts the registration in the person's
+-- throttle (I21: 25 an hour, 100 a day), so withdrawing and submitting again gives no new room.
 create function public.enforce_idea_attachment_count()
 returns trigger
 language plpgsql
@@ -390,10 +471,12 @@ security definer
 set search_path = ''
 as $$
 begin
+  new.storage_path := new.idea_id::text || '/' || new.id::text;
   perform 1 from public.ideas where id = new.idea_id for update;
   if (select count(*) from public.idea_attachments where idea_id = new.idea_id) >= 5 then
     raise exception 'at most 5 screenshots per submission' using errcode = '23514';
   end if;
+  perform public.idea_throttle(new.uploader_id, 'upload');
   return new;
 end;
 $$;
@@ -429,14 +512,18 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values ('idea-files', 'idea-files', false, 5242880, array['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 on conflict (id) do nothing;
 
--- Upload only a registered path, by the person who registered it.
+-- Upload only a registered path, by the person who registered it, and only while the idea is
+-- still untouched by the admins (received, not hidden), as registering: once the board acted
+-- on it, the picture they saw cannot be swapped (I23).
 create policy "idea files: upload a registered file" on storage.objects
   for insert to authenticated
   with check (
     bucket_id = 'idea-files'
     and exists (
       select 1 from public.idea_attachments a
+      join public.ideas i on i.id = a.idea_id
       where a.storage_path = objects.name and a.uploader_id = (select auth.uid())
+        and i.status = 'received' and i.hidden_at is null
     )
   );
 -- Read with the idea: an idea's screenshots by every signed-in person, a bug's only by its
@@ -450,13 +537,20 @@ create policy "idea files: read with the idea" on storage.objects
       where a.storage_path = objects.name and public.can_view_idea(a.idea_id)
     )
   );
+-- The uploader removes it under the same rule (received, not hidden); an admin always. After
+-- that, the evidence stays as the admins saw it (I23).
 create policy "idea files: uploader or admin deletes" on storage.objects
   for delete to authenticated
   using (
     bucket_id = 'idea-files'
     and exists (
       select 1 from public.idea_attachments a
-      where a.storage_path = objects.name and (a.uploader_id = (select auth.uid()) or (select public.is_app_admin()))
+      join public.ideas i on i.id = a.idea_id
+      where a.storage_path = objects.name
+        and (
+          (select public.is_app_admin())
+          or (a.uploader_id = (select auth.uid()) and i.status = 'received' and i.hidden_at is null)
+        )
     )
   );
 
@@ -552,7 +646,10 @@ $$;
 
 -- A duplicate into its original: the duplicate's votes move over (someone who voted on both
 -- counts once), and it becomes 'merged', pointing at the original. Same kind only; the target
--- must be visible and not merged itself.
+-- must be visible and not merged itself. Its comments stay on it (I10). There are never
+-- chains: what was already merged into the duplicate now points at the original too (I26).
+-- Both rows are locked first, in id order (two merges cannot deadlock), in their own statement
+-- (the counts the vote triggers write see every committed vote, I8).
 create function public.admin_merge_idea(p_idea uuid, p_into uuid)
 returns void
 language plpgsql
@@ -567,8 +664,9 @@ begin
   if p_idea is null or p_into is null or p_idea = p_into then
     raise exception 'an idea cannot be merged into itself' using errcode = '22023';
   end if;
-  select * into v_src from public.ideas where id = p_idea for update;
-  select * into v_dst from public.ideas where id = p_into for update;
+  perform 1 from public.ideas where id in (p_idea, p_into) order by id for no key update;
+  select * into v_src from public.ideas where id = p_idea;
+  select * into v_dst from public.ideas where id = p_into;
   if v_src.id is null or v_dst.id is null then
     raise exception 'not found' using errcode = 'P0002';
   end if;
@@ -585,10 +683,12 @@ begin
   update public.ideas set
     status = 'merged', merged_into = p_into, status_changed_at = now(), delivered_at = null, updated_at = now()
   where id = p_idea;
+  -- Flatten: the duplicate's own duplicates (their votes already moved to it, and now on) follow.
+  update public.ideas set merged_into = p_into, updated_at = now() where merged_into = p_idea;
 end;
 $$;
 
--- Spam off the board (and back): a hidden idea is read only by the admins, its author included (I5).
+-- Spam off the board (and back): a hidden idea is read only by the admins, its author included (I6).
 create function public.admin_set_idea_hidden(p_idea uuid, p_hidden boolean)
 returns void
 language plpgsql
@@ -631,7 +731,11 @@ create index notifications_idea_idx on public.notifications (idea_id) where idea
 -- As public.notify (N3, N4, and N27 of 20261211000700), with the idea and a payload: never the
 -- actor; inside the window the newest row of the group absorbs the event, the same actor again
 -- included (the actor moves first, the count goes up, it is unread again and moves up). Only
--- idea_comment has a window; the other kinds are a row per event.
+-- idea_comment has a window; the other kinds are a row per event. Before that, a comment by
+-- someone who deleted one of theirs in the same group within the window (the retraction log of
+-- N28, written by notify_idea_comment_deleted) is put back quietly: into the row they left, its
+-- count up again, without a newer time or an unread mark; or, if that row went away, as the row
+-- that went (I22). So comment, delete, comment never rings the bell twice.
 create function public.notify_idea(
   p_recipient uuid, p_kind text, p_actor uuid, p_idea uuid, p_group text, p_window interval,
   p_payload jsonb default '{}'
@@ -643,11 +747,30 @@ set search_path = ''
 as $$
 declare
   v_row public.notifications%rowtype;
+  v_back public.notification_retractions%rowtype;
 begin
   if p_recipient is null or p_recipient = p_actor then
     return;
   end if;
   perform pg_advisory_xact_lock(hashtext('notify:' || p_recipient::text || ':' || p_kind || ':' || p_group));
+  if p_window is not null and p_actor is not null then
+    delete from public.notification_retractions r
+      where r.recipient_id = p_recipient and r.kind = p_kind and r.group_key = p_group and r.actor_id = p_actor
+      returning * into v_back;
+    if found and v_back.retracted_at > now() - p_window then
+      update public.notifications set
+        actor_ids = case when p_actor = any(actor_ids) then actor_ids else (actor_ids || p_actor)[1:50] end,
+        actor_id = coalesce(actor_id, p_actor),
+        payload = payload || p_payload || jsonb_build_object('count', coalesce((payload ->> 'count')::integer, 1) + 1)
+      where id = v_back.notification_id;
+      if not found then
+        insert into public.notifications (id, recipient_id, kind, actor_id, actor_ids, idea_id, group_key, payload, created_at, updated_at, read_at)
+        values (v_back.notification_id, p_recipient, p_kind, p_actor, array[p_actor], p_idea, p_group, coalesce(p_payload, '{}'::jsonb),
+                v_back.row_created_at, v_back.row_updated_at, v_back.row_read_at);
+      end if;
+      return;
+    end if;
+  end if;
   if p_window is not null then
     select * into v_row from public.notifications
       where recipient_id = p_recipient and kind = p_kind and group_key = p_group and created_at > now() - p_window
@@ -748,6 +871,68 @@ $$;
 create trigger idea_comments_notify after insert on public.idea_comments
   for each row execute function public.notify_idea_comment();
 
+-- A deleted comment leaves the bell (I22). An official reply takes its own row. Any other comment
+-- is taken out of the collapsed row that absorbed it (per recipient, the newest of its group
+-- created within the hour before the comment): the count goes down, and the author leaves
+-- actor_ids unless another of their comments is still in that row's hour; a row left with no
+-- count or nobody goes. The row is remembered in the retraction log for the window, so the
+-- author commenting again puts it back quietly (notify_idea). A cascade from the idea (its rows
+-- go with it) or a comment whose author is gone is left alone. Hiding a comment does not
+-- retract it: the recipient may already have read it, and an admin can show it again.
+create function public.notify_idea_comment_deleted()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row public.notifications%rowtype;
+  v_stays boolean;
+begin
+  if old.author_id is null or not exists (select 1 from public.ideas where id = old.idea_id) then
+    return null;
+  end if;
+  if old.is_official then
+    delete from public.notifications where kind = 'idea_reply' and group_key = 'reply:' || old.id::text;
+    return null;
+  end if;
+  for v_row in
+    select distinct on (n.recipient_id) n.* from public.notifications n
+    where n.kind = 'idea_comment' and n.group_key = 'comment:' || old.idea_id::text
+      and old.author_id = any(n.actor_ids)
+      and n.created_at <= old.created_at and n.created_at > old.created_at - interval '1 hour'
+    order by n.recipient_id, n.created_at desc
+  loop
+    perform pg_advisory_xact_lock(hashtext('notify:' || v_row.recipient_id::text || ':idea_comment:' || v_row.group_key));
+    if exists (select 1 from public.profiles where id = v_row.recipient_id) then
+      insert into public.notification_retractions as r
+        (recipient_id, kind, group_key, actor_id, notification_id, row_created_at, row_updated_at, row_read_at)
+      values (v_row.recipient_id, 'idea_comment', v_row.group_key, old.author_id, v_row.id, v_row.created_at, v_row.updated_at, v_row.read_at)
+      on conflict (recipient_id, kind, group_key, actor_id) do update set
+        notification_id = excluded.notification_id, row_created_at = excluded.row_created_at,
+        row_updated_at = excluded.row_updated_at, row_read_at = excluded.row_read_at, retracted_at = now();
+    end if;
+    v_stays := exists (
+      select 1 from public.idea_comments c
+      where c.idea_id = old.idea_id and c.author_id = old.author_id and not c.is_official
+        and c.created_at >= v_row.created_at and c.created_at < v_row.created_at + interval '1 hour'
+    );
+    update public.notifications set
+      payload = jsonb_set(payload, '{count}', to_jsonb(greatest(coalesce((payload ->> 'count')::integer, 1) - 1, 0))),
+      actor_ids = case when v_stays then actor_ids else array_remove(actor_ids, old.author_id) end,
+      actor_id = case when v_stays or actor_id is distinct from old.author_id then actor_id
+        else (array_remove(actor_ids, old.author_id))[1] end
+    where id = v_row.id;
+    delete from public.notifications
+      where id = v_row.id and (cardinality(actor_ids) = 0 or (payload ->> 'count')::integer <= 0);
+  end loop;
+  return null;
+end;
+$$;
+
+create trigger idea_comments_notify_deleted after delete on public.idea_comments
+  for each row execute function public.notify_idea_comment_deleted();
+
 -- my_notifications as in 20261211000600, plus the idea: its title, kind and the status the
 -- notification announced, only while the recipient can read the idea now (can_view_idea, N6).
 -- A bug report's title therefore never reaches anyone but its reporter and the admins.
@@ -830,6 +1015,9 @@ revoke execute on function public.notify_idea(uuid, text, uuid, uuid, text, inte
 revoke execute on function public.notify_idea_created() from public, anon, authenticated;
 revoke execute on function public.notify_idea_status() from public, anon, authenticated;
 revoke execute on function public.notify_idea_comment() from public, anon, authenticated;
+revoke execute on function public.notify_idea_comment_deleted() from public, anon, authenticated;
+revoke execute on function public.idea_throttle(uuid, text) from public, anon, authenticated;
+revoke execute on function public.idea_rate_log_trim() from public, anon, authenticated;
 revoke execute on function public.is_app_admin() from public, anon;
 revoke execute on function public.can_view_idea(uuid) from public, anon;
 revoke execute on function public.admin_set_idea_status(uuid, text, text) from public, anon;
@@ -839,6 +1027,7 @@ revoke execute on function public.admin_set_comment_hidden(uuid, boolean) from p
 revoke execute on function public.my_notifications(boolean, timestamptz, uuid, integer) from public, anon;
 
 grant execute on function public.idea_files_to_sweep(integer) to service_role;
+grant execute on function public.idea_rate_log_trim() to service_role;
 grant execute on function public.is_app_admin() to authenticated;
 grant execute on function public.can_view_idea(uuid) to authenticated;
 grant execute on function public.admin_set_idea_status(uuid, text, text) to authenticated;
