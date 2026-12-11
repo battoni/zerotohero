@@ -253,12 +253,14 @@
                     :aria-invalid="errorField === `res-url-${r.key}` || undefined"
                     :data-testid="`editor-resource-url-${pi}-${mi}-${ri}`"
                   >
-                  <select :id="`res-kind-${r.key}`" v-model="r.kind" class="field bg-surface!" :aria-label="$t('editor.resourceKind')" :data-testid="`editor-resource-kind-${pi}-${mi}-${ri}`">
-                    <option v-for="k in RESOURCE_KINDS" :key="k" :value="k">{{ $t(`milestone.kinds.${k}`) }}</option>
-                  </select>
-                  <select :id="`res-cost-${r.key}`" v-model="r.cost" class="field bg-surface!" :aria-label="$t('editor.resourceCost')" :data-testid="`editor-resource-cost-${pi}-${mi}-${ri}`">
-                    <option v-for="c in RESOURCE_COSTS" :key="c" :value="c">{{ $t(`milestone.costs.${c}`) }}</option>
-                  </select>
+                  <UiSelect
+                    :id="`res-kind-${r.key}`" v-model="r.kind" class="bg-surface!" :aria-label="$t('editor.resourceKind')" :data-testid="`editor-resource-kind-${pi}-${mi}-${ri}`"
+                    :options="RESOURCE_KINDS.map(k => ({ value: k, label: $t(`milestone.kinds.${k}`) }))"
+                  />
+                  <UiSelect
+                    :id="`res-cost-${r.key}`" v-model="r.cost" class="bg-surface!" :aria-label="$t('editor.resourceCost')" :data-testid="`editor-resource-cost-${pi}-${mi}-${ri}`"
+                    :options="RESOURCE_COSTS.map(c => ({ value: c, label: $t(`milestone.costs.${c}`) }))"
+                  />
                   <div class="col-span-2 flex justify-end gap-1 md:col-span-1">
                     <UiIconBtn :id="`up-${r.key}`" :label="$t('editor.moveUp')" :disabled="ri === 0" @click="move(m.resources, ri, -1, r.key)">↑</UiIconBtn>
                     <UiIconBtn :id="`down-${r.key}`" :label="$t('editor.moveDown')" :disabled="ri === m.resources.length - 1" @click="move(m.resources, ri, 1, r.key)">↓</UiIconBtn>

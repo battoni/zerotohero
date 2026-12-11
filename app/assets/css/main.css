@@ -4,6 +4,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  /* One height for every control that sits on a row: fields, selects, segmented tabs. */
+  --control-h: 48px;
   --bg: #F2F1FA;
   --surface: #FFFFFF;
   --surface-2: #EAE8F5;
@@ -130,8 +132,12 @@
     color: var(--ink);
     width: 100%;
     max-width: 550px;
+    min-height: var(--control-h);
   }
   .field::placeholder { color: var(--muted); opacity: 1; }
+  /* Segmented pill tabs and filters: the control height, buttons filling it. */
+  .segmented { display: flex; width: fit-content; gap: 4px; height: var(--control-h); padding: 4px; border-radius: 999px; background: var(--surface-2); }
+  .segmented > button { display: inline-flex; align-items: center; height: 100%; }
   .label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
 }
 

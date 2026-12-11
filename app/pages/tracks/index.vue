@@ -37,11 +37,11 @@
     </div>
 
     <!-- Trails | Courses (docs/spec-courses.md): pill tabs, kept in ?tab= so Back returns to the same one. -->
-    <div class="flex flex-wrap gap-1.5 self-start rounded-full bg-surface-2 p-1" role="tablist" :aria-label="$t('home.tabsLabel')" data-testid="home-tabs" @keydown="onTabKey">
+    <div class="segmented self-start" role="tablist" :aria-label="$t('home.tabsLabel')" data-testid="home-tabs" @keydown="onTabKey">
       <button
         v-for="tb in TABS" :id="`home-tab-${tb}`" :key="tb" :ref="el => (tabEls[tb] = el as HTMLButtonElement | null)"
         type="button" role="tab" :aria-selected="tab === tb" :aria-controls="`home-panel-${tb}`" :tabindex="tab === tb ? 0 : -1"
-        class="rounded-full px-4 py-1.5 text-sm font-bold transition-colors"
+        class="rounded-full px-4 text-sm font-bold transition-colors"
         :class="tab === tb ? 'bg-ink text-surface shadow-soft' : 'text-muted hover:text-ink'"
         :data-testid="`home-tab-${tb}`"
         @click="selectTab(tb)"

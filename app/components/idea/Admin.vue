@@ -8,9 +8,7 @@
     <form class="flex flex-col gap-3" data-testid="idea-admin-status-form" @submit.prevent="saveStatus">
       <label class="label">
         <span class="text-ink">{{ $t('ideas.admin.status') }}</span>
-        <select v-model="status" class="field" data-testid="idea-admin-status">
-          <option v-for="s in IDEA_SETTABLE_STATUSES" :key="s" :value="s">{{ $t(`ideas.status.${s}`) }}</option>
-        </select>
+        <UiSelect v-model="status" :options="IDEA_SETTABLE_STATUSES.map(s => ({ value: s, label: $t(`ideas.status.${s}`) }))" data-testid="idea-admin-status" />
       </label>
       <label class="label">
         <span class="flex items-baseline justify-between gap-2">
@@ -28,10 +26,7 @@
     <div v-if="idea.status !== 'merged' && targets.length" class="flex flex-col gap-2">
       <label class="label">
         <span class="text-ink">{{ $t('ideas.admin.merge') }}</span>
-        <select v-model="mergeInto" class="field" data-testid="idea-admin-merge-target">
-          <option value="">{{ $t('ideas.admin.mergeNone') }}</option>
-          <option v-for="x in targets" :key="x.id" :value="x.id">{{ x.title }}</option>
-        </select>
+        <UiSelect v-model="mergeInto" :options="targets.map(x => ({ value: x.id, label: x.title }))" :placeholder="$t('ideas.admin.mergeNone')" data-testid="idea-admin-merge-target" />
       </label>
       <span class="text-[13px] text-muted">{{ $t('ideas.admin.mergeHint') }}</span>
       <UiBtn size="sm" class="w-fit" :disabled="busy || !mergeInto" data-testid="idea-admin-merge" @click="merge">{{ $t('ideas.admin.mergeAction') }}</UiBtn>

@@ -5,9 +5,7 @@
 
       <label v-if="kind === 'add_milestone' && mode === 'suggest' && phases.length > 1" class="label">
         {{ $t('collab.phase') }}
-        <select id="suggest-phase" v-model="selectedPhase" class="field" data-testid="suggest-phase">
-          <option v-for="p in phases" :key="p.id" :value="p.id">{{ p.title }}</option>
-        </select>
+        <UiSelect id="suggest-phase" v-model="selectedPhase" :options="phases.map(p => ({ value: p.id, label: p.title }))" data-testid="suggest-phase" />
       </label>
 
       <label class="label">
@@ -58,13 +56,15 @@
               :id="`suggest-res-url-${ri}`" v-model="r.url" type="url" inputmode="url" class="field col-span-2 bg-surface!" :maxlength="LIMITS.resourceUrl"
               :aria-label="$t('editor.resourceUrl')" placeholder="https://" :data-testid="`suggest-resource-url-${ri}`"
             >
-            <select v-model="r.kind" class="field bg-surface!" :aria-label="$t('editor.resourceKind')" :data-testid="`suggest-resource-kind-${ri}`">
-              <option v-for="k in RESOURCE_KINDS" :key="k" :value="k">{{ $t(`milestone.kinds.${k}`) }}</option>
-            </select>
+            <UiSelect
+              v-model="r.kind" class="bg-surface!" :aria-label="$t('editor.resourceKind')" :data-testid="`suggest-resource-kind-${ri}`"
+              :options="RESOURCE_KINDS.map(k => ({ value: k, label: $t(`milestone.kinds.${k}`) }))"
+            />
             <div class="flex items-center gap-1">
-              <select v-model="r.cost" class="field min-w-0 flex-1 bg-surface!" :aria-label="$t('editor.resourceCost')" :data-testid="`suggest-resource-cost-${ri}`">
-                <option v-for="c in RESOURCE_COSTS" :key="c" :value="c">{{ $t(`milestone.costs.${c}`) }}</option>
-              </select>
+              <UiSelect
+                v-model="r.cost" class="min-w-0 flex-1 bg-surface!" :aria-label="$t('editor.resourceCost')" :data-testid="`suggest-resource-cost-${ri}`"
+                :options="RESOURCE_COSTS.map(c => ({ value: c, label: $t(`milestone.costs.${c}`) }))"
+              />
               <UiIconBtn :label="$t('editor.removeResource')" :data-testid="`suggest-resource-remove-${ri}`" @click="form.resources.splice(ri, 1)">✕</UiIconBtn>
             </div>
           </div>

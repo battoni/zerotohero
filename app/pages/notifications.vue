@@ -4,12 +4,12 @@
       <h1 class="text-3xl font-black">{{ $t('notifications.title') }}</h1>
       <UiBtn v-if="items?.some(i => !i.read)" size="sm" variant="soft" :disabled="busy" data-testid="notif-page-mark-all" @click="markAll">{{ $t('notifications.markAll') }}</UiBtn>
     </div>
-    <div class="flex w-fit gap-1 rounded-full bg-surface-2 p-1" role="group" :aria-label="$t('notifications.filterLabel')" data-testid="notif-filter">
+    <div class="segmented" role="group" :aria-label="$t('notifications.filterLabel')" data-testid="notif-filter">
       <button
         v-for="f in filters"
         :key="f"
         type="button"
-        class="rounded-full px-3.5 py-1.5 text-[13px] font-semibold text-muted hover:text-ink"
+        class="rounded-full px-4 text-[13px] font-semibold text-muted hover:text-ink"
         :class="{ 'bg-surface text-ink! shadow-sm': filter === f }"
         :aria-pressed="filter === f"
         :data-testid="`notif-filter-${f}`"

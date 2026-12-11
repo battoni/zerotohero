@@ -43,5 +43,6 @@ Tokens em `app/assets/css/main.css`, vindos do protótipo aprovado.
 - **Tipografia:** Figtree 400–900; IBM Plex Mono só para números (`.num`).
 - **Cores:** cinco cores de trilha, com as capas `cover-<cor>`.
 - **Forma:** cantos de 18–28px, `shadow-soft`, chips preenchidos, abas em pílula.
+- **Controles:** nada de `<select>` nativo, use `UiSelect` (testid no botão, opções em `<testid>-option-<valor>`, valor em `data-value`). Campo, select e abas segmentadas (`.segmented`) na mesma linha têm a altura `--control-h`.
 - **Tema:** claro e escuro, ambos desenhados.
 - **Tom:** cores vivas e interface com vida. Comemore a conclusão de marco, respeitando `prefers-reduced-motion`.

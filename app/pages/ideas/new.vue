@@ -58,10 +58,7 @@
 
       <label class="label max-w-sm">
         <span><span class="text-ink">{{ $t('ideas.form.area') }}</span> {{ $t('ideas.form.optional') }}</span>
-        <select v-model="area" class="field" data-testid="idea-form-area">
-          <option :value="null">{{ $t('ideas.area.none') }}</option>
-          <option v-for="a in IDEA_AREAS" :key="a" :value="a">{{ $t(`ideas.area.${a}`) }}</option>
-        </select>
+        <UiSelect v-model="area" :options="[{ value: null, label: $t('ideas.area.none') }, ...IDEA_AREAS.map(a => ({ value: a, label: $t(`ideas.area.${a}`) }))]" data-testid="idea-form-area" />
       </label>
 
       <IdeaShots :shots="shots" :busy="sending" :error="shotsError" :demo="mode === 'demo'" @add="addShots" @remove="removeShot" />

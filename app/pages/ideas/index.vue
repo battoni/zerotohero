@@ -17,10 +17,10 @@
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex w-fit gap-1 rounded-full bg-surface-2 p-1" role="group" :aria-label="$t('ideas.tabsLabel')" data-testid="ideas-tabs">
+      <div class="segmented" role="group" :aria-label="$t('ideas.tabsLabel')" data-testid="ideas-tabs">
         <button
           v-for="tab in tabs" :key="tab.type" type="button"
-          class="rounded-full px-3.5 py-1.5 text-[13px] font-semibold text-muted hover:text-ink"
+          class="rounded-full px-4 text-[13px] font-semibold text-muted hover:text-ink"
           :class="{ 'bg-surface text-ink! shadow-sm': type === tab.type }"
           :aria-pressed="type === tab.type"
           :data-testid="`ideas-tab-${tab.type}`"
@@ -30,10 +30,10 @@
         </button>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <div v-if="type === 'idea'" class="flex gap-1 rounded-full bg-surface-2 p-1" role="group" :aria-label="$t('ideas.sort.label')" data-testid="ideas-sort">
+        <div v-if="type === 'idea'" class="segmented" role="group" :aria-label="$t('ideas.sort.label')" data-testid="ideas-sort">
           <button
             v-for="s in sorts" :key="s" type="button"
-            class="rounded-full px-3 py-1 text-[13px] font-semibold text-muted hover:text-ink"
+            class="rounded-full px-4 text-[13px] font-semibold text-muted hover:text-ink"
             :class="{ 'bg-surface text-ink! shadow-sm': sort === s }"
             :aria-pressed="sort === s"
             :data-testid="`ideas-sort-${s}`"
@@ -44,15 +44,11 @@
         </div>
         <label class="flex items-center gap-2 text-[13px] font-semibold text-muted">
           <span>{{ $t('ideas.filter.label') }}</span>
-          <select
-            class="rounded-full border-0 bg-surface-2 py-1.5 pl-3 pr-8 text-[13px] font-semibold text-ink"
-            :value="status" data-testid="ideas-status"
-            @change="setQuery({ status: ($event.target as HTMLSelectElement).value as IdeaStatusFilter })"
-          >
-            <option value="open">{{ $t('ideas.filter.open') }}</option>
-            <option value="all">{{ $t('ideas.filter.all') }}</option>
-            <option v-for="s in IDEA_STATUSES" :key="s" :value="s">{{ $t(`ideas.status.${s}`) }}</option>
-          </select>
+          <UiSelect
+            variant="pill" class="w-44!" :model-value="status" data-testid="ideas-status"
+            :options="statusOptions"
+            @update:model-value="v => v && setQuery({ status: v })"
+          />
         </label>
       </div>
     </div>
@@ -89,6 +85,11 @@ const sorts: IdeaSort[] = ['top', 'new']
 const type = computed<IdeaType>(() => (route.query.type === 'bug' ? 'bug' : 'idea'))
 const sort = computed<IdeaSort>(() => (route.query.sort === 'new' ? 'new' : 'top'))
 const status = computed<IdeaStatusFilter>(() => (isStatusFilter(route.query.status) ? route.query.status : 'open'))
+const statusOptions = computed(() => [
+  { value: 'open' as IdeaStatusFilter, label: t('ideas.filter.open') },
+  { value: 'all' as IdeaStatusFilter, label: t('ideas.filter.all') },
+  ...IDEA_STATUSES.map(s => ({ value: s as IdeaStatusFilter, label: t(`ideas.status.${s}`) })),
+])
 
 const admin = ref(false)
 const tabs = computed(() => [
