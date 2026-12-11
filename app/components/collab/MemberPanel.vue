@@ -42,7 +42,7 @@
 import type { Collaboration, Phase, Suggestion, SuggestionKind, SuggestionStatus } from '~~/shared/types/domain'
 
 const props = defineProps<{ trackId: string, collab: Collaboration, phases: Phase[], meId: string | undefined }>()
-const emit = defineEmits<{ suggest: [kind: SuggestionKind], changed: [], left: [], error: [] }>()
+const emit = defineEmits<{ suggest: [kind: SuggestionKind], changed: [], left: [], error: [e: unknown] }>()
 const repo = useRepo()
 const { locale } = useI18n()
 const busy = ref(false)
@@ -64,8 +64,8 @@ async function withdraw(id: string) {
     await repo.withdrawSuggestion(id)
     emit('changed')
   }
-  catch {
-    emit('error')
+  catch (e) {
+    emit('error', e)
   }
   finally {
     busy.value = false
@@ -79,8 +79,8 @@ async function leave() {
     confirmLeave.value = false
     emit('left')
   }
-  catch {
-    emit('error')
+  catch (e) {
+    emit('error', e)
   }
   finally {
     busy.value = false

@@ -665,6 +665,8 @@
   },
   "collab": {
     "title": "Construam juntos",
+    "loadError": "Não deu para carregar a colaboração desta trilha.",
+    "removedNotice": "Você não colabora mais nesta trilha: {name} tirou você, ou você saiu em outra aba.",
     "toggle": "Colaborar nesta trilha",
     "offBody": "Convide amigos para sugerir marcos e links. Você decide o que entra, e cada um acompanha o próprio progresso.",
     "invite": "Convidar um amigo",

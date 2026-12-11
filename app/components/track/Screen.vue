@@ -43,7 +43,11 @@
           <UiProgressRing :value="pct" :size="104" :stroke="3.5" light class="relative" data-testid="track-progress" />
         </header>
 
-        <p v-if="actionError" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert" data-testid="track-action-error">{{ $t('track.actionError') }}</p>
+        <div v-if="removed" class="flex flex-wrap items-center gap-3 rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert" data-testid="collab-removed">
+          <span>{{ $t('collab.removedNotice', { name: track.owner.displayName || track.owner.handle }) }}</span>
+          <UiBtn size="sm" variant="danger" :to="localePath('/tracks')">{{ $t('track.back') }}</UiBtn>
+        </div>
+        <p v-else-if="actionError" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert" data-testid="track-action-error">{{ $t('track.actionError') }}</p>
         <p v-if="notice" class="rounded-xl bg-mint-soft px-4 py-3 text-sm font-semibold text-mint" role="status" data-testid="track-notice">{{ notice }}</p>
 
         <CollabTogether v-if="showTogether" :members="collab!.members" :me-id="me?.id" />
@@ -77,9 +81,12 @@
               <UiBtn v-if="next && tracksProgress" variant="primary" data-testid="track-complete-next" @click="openSheet(next)">{{ $t('track.completeWithEvidence') }}</UiBtn>
             </div>
 
-            <CollabOwnerPanel v-if="track.isOwner" :track-id="track.id" :collab="collab ?? null" @changed="refreshCollab" @error="actionError = true" />
+            <div v-if="collabError && tracksProgress" data-testid="collab-load-error">
+              <UiState :pending="false" :error="collabError" :message="$t('collab.loadError')" @retry="refreshCollabData()" />
+            </div>
+            <CollabOwnerPanel v-else-if="track.isOwner" :track-id="track.id" :collab="collab ?? null" @changed="refreshCollab" @error="actionError = true" />
             <CollabMemberPanel
-              v-if="track.isCollaborator && collab"
+              v-else-if="track.isCollaborator && collab && !removed"
               :track-id="track.id"
               :collab="collab"
               :phases="track.phases"
@@ -87,7 +94,7 @@
               @suggest="k => openSuggest(k)"
               @changed="refreshCollab"
               @left="onLeft"
-              @error="actionError = true"
+              @error="failed"
             />
 
             <div class="flex flex-col gap-2.5 rounded-[18px] bg-surface p-4 shadow-soft" data-testid="track-followers">
@@ -179,6 +186,7 @@
 import type { CompleteInput, Milestone, PublicTrackData, Suggestion, SuggestionInput, SuggestionKind, SuggestionPayload, TrackDetail } from '~~/shared/types/domain'
 import { forecastFinish, percent } from '~~/shared/utils/progress'
 import { pathOf } from '~~/shared/utils/slug'
+import { RepoError } from '~/repositories/types'
 
 const props = defineProps<{
   /** The trail to load for a signed-in viewer; undefined while the address is still being resolved, null when there is none. */
@@ -220,11 +228,15 @@ const { data: track, error, refresh } = useAsyncData(
 useHead({ title: () => preview.value?.title ?? track.value?.title ?? t('nav.myTracks') })
 
 // Collaborative trails (docs/spec-ai-trails.md, feature 3): null for anyone not in the trail.
-const { data: collab, refresh: refreshCollabData } = useAsyncData(
+// A failed load is an error with a retry for members (never "no collaboration").
+const { data: collab, error: collabError, refresh: refreshCollabData } = useAsyncData(
   () => `collab-${id.value}`,
-  () => (loggedIn.value && id.value ? repo.collaboration(id.value).catch(() => null) : Promise.resolve(null)),
+  () => (loggedIn.value && id.value ? repo.collaboration(id.value) : Promise.resolve(null)),
   { server: false, watch: [id] },
 )
+/** This collaborator was removed (or left in another tab) while the page was open. */
+const removed = ref(false)
+watch(id, () => (removed.value = false))
 /** The viewer tracks progress here: the owner's own, or a collaborator's own (D4). */
 const tracksProgress = computed(() => !!track.value && (track.value.isOwner || track.value.isCollaborator))
 const showTogether = computed(() => (collab.value?.members.filter(m => m.status === 'accepted').length ?? 0) > 1)
@@ -347,10 +359,10 @@ async function applyToggle(m: Milestone) {
     else if (wasDone) await repo.reopenMilestone(m.id)
     else await repo.completeMilestone(m.id)
   }
-  catch {
+  catch (e) {
     target.completedAt = prev
     recount(tr)
-    actionError.value = true
+    failed(e)
     busy.value = false
     return
   }
@@ -392,8 +404,9 @@ async function completeFromSheet(input: CompleteInput, done: (ok: boolean) => vo
     await refresh()
     if (collab.value) refreshCollabData()
   }
-  catch {
+  catch (e) {
     done(false)
+    if (failed(e, false)) sheetOpen.value = false
   }
 }
 
@@ -435,8 +448,9 @@ async function submitSuggestion(input: SuggestionInput, done: (ok: boolean) => v
     suggestOpen.value = false
     await refreshCollab()
   }
-  catch {
+  catch (e) {
     done(false)
+    if (failed(e, false)) suggestOpen.value = false
   }
 }
 
@@ -466,14 +480,30 @@ async function onLeft() {
   await navigateTo(localePath('/tracks'))
 }
 
+/**
+ * A collaborator's write answered "not found": they are no longer in the trail (removed,
+ * or left in another tab). Says so instead of a generic error. Otherwise flags the
+ * generic error unless `generic` is false (a sheet shows its own). True when removed.
+ */
+function failed(e: unknown, generic = true): boolean {
+  if (track.value?.isCollaborator && e instanceof RepoError && e.code === 'not_found') {
+    removed.value = true
+    actionError.value = false
+    collabBadges.refresh()
+    return true
+  }
+  if (generic) actionError.value = true
+  return false
+}
+
 async function guarded(fn: () => Promise<void>) {
   busy.value = true
   actionError.value = false
   try {
     await fn()
   }
-  catch {
-    actionError.value = true
+  catch (e) {
+    failed(e)
   }
   finally {
     busy.value = false

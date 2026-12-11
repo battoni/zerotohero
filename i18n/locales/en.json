@@ -665,6 +665,8 @@
   },
   "collab": {
     "title": "Build it together",
+    "loadError": "We couldn't load this trail's collaboration.",
+    "removedNotice": "You're no longer collaborating on this trail: {name} removed you, or you left in another tab.",
     "toggle": "Collaborate on this trail",
     "offBody": "Invite friends to suggest milestones and links. You decide what goes in; each of you tracks your own progress.",
     "invite": "Invite a friend",

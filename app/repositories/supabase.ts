@@ -13,6 +13,8 @@ import { asResources, normalizeNotes } from '~~/shared/utils/track-list'
 import { RepoError, type DataRepository } from './types'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** Decided suggestions read per trail: the owner shows the last 10 (C18), a collaborator their own. */
+const DECIDED_SHOWN = 50
 
 type Client = SupabaseClient<Database>
 type Tables = Database['public']['Tables']
@@ -680,21 +682,27 @@ export function createSupabaseRepository(client: Client): DataRepository {
       const { data: t, error } = await client.from('tracks').select('id, owner_id').eq('id', trackId).maybeSingle()
       fail(error)
       if (!t) return null
-      const [rowsRes, progressRes, suggestionsRes] = await Promise.all([
+      // Pending and decided apart: every pending one (the database caps them at 50), and only
+      // the latest decided ones, so a long history never pushes a pending one out (C18).
+      const [rowsRes, progressRes, pendingRes, decidedRes] = await Promise.all([
         client.from('track_collaborators').select('*').eq('track_id', trackId).order('created_at'),
         client.rpc('track_members_progress', { p_track: trackId }),
-        client.from('track_suggestions').select('*').eq('track_id', trackId).order('created_at', { ascending: false }).limit(100),
+        client.from('track_suggestions').select('*').eq('track_id', trackId).eq('status', 'pending').order('created_at'),
+        client.from('track_suggestions').select('*').eq('track_id', trackId).neq('status', 'pending').order('decided_at', { ascending: false }).limit(DECIDED_SHOWN),
       ])
       fail(rowsRes.error)
       fail(progressRes.error)
-      fail(suggestionsRes.error)
+      fail(pendingRes.error)
+      fail(decidedRes.error)
       const role = t.owner_id === me ? 'owner' : (rowsRes.data ?? []).some(r => r.user_id === me && r.status === 'accepted') ? 'collaborator' : null
       if (!role) return null
       const progress = new Map((progressRes.data ?? []).map(p => [p.user_id, p]))
       const total = progressRes.data?.[0]?.total ?? 0
       // A collaborator sees the accepted members (the RLS hides pending invites from them).
       const collabRows = (rowsRes.data ?? []).filter(r => role === 'owner' || r.status === 'accepted')
-      const suggestionRows = suggestionsRes.data ?? []
+      const pending = pendingRes.data ?? []
+      const decided = (decidedRes.data ?? []).slice(0, role === 'owner' ? 10 : DECIDED_SHOWN)
+      const suggestionRows = [...pending, ...decided]
       const people = await profilesByIds([t.owner_id, ...collabRows.map(r => r.user_id), ...suggestionRows.map(r => r.author_id)])
       const owner = people.get(t.owner_id)
       const members: CollabMember[] = [
@@ -704,9 +712,7 @@ export function createSupabaseRepository(client: Client): DataRepository {
           return p ? [{ profile: p, role: 'collaborator' as const, status: r.status, done: progress.get(r.user_id)?.done ?? 0, total }] : []
         }),
       ]
-      const pending = suggestionRows.filter(r => r.status === 'pending').reverse()
-      const decided = suggestionRows.filter(r => r.status !== 'pending').slice(0, role === 'owner' ? 10 : 100)
-      const suggestions = [...pending, ...decided].flatMap((r) => {
+      const suggestions = suggestionRows.flatMap((r) => {
         const author = people.get(r.author_id)
         return author ? [toSuggestion(r, author)] : []
       })

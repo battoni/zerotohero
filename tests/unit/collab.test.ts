@@ -79,6 +79,24 @@ describe('building an edit and its diff', () => {
     expect(suggestionDiff('edit_milestone', { title: 'X' }, null)).toEqual([])
     expect(resourcesText([])).toBeNull()
   })
+
+  it('shows a link whose url, kind or cost changed even when its title did not', () => {
+    const current = milestone({ resources: [link] })
+    for (const swapped of [
+      { ...link, url: 'https://evil.example/docs' },
+      { ...link, kind: 'video' as const },
+      { ...link, cost: 'paid' as const },
+    ]) {
+      const rows = suggestionDiff('edit_milestone', { resources: [swapped] }, current)
+      expect(rows).toEqual([{ field: 'resources', before: resourcesText([link]), after: resourcesText([swapped]) }])
+      expect(rows[0]!.before).not.toBe(rows[0]!.after)
+      expect(rows[0]!.after).toContain(swapped.url)
+      expect(rows[0]!.after).toContain(`${swapped.kind}, ${swapped.cost}`)
+    }
+    // The form builds the edit the same way: a changed url alone is a change.
+    const form = { title: 'Joins', tag: 'study', notes: 'Start here', practice: '', doneWhen: '', resources: [{ ...link, url: 'https://evil.example/docs' }] }
+    expect(editPayload(current, form)).toEqual({ resources: [{ ...link, url: 'https://evil.example/docs' }] })
+  })
 })
 
 describe('a collaborator\'s own progress over the trail', () => {
@@ -157,6 +175,34 @@ describe('Supabase repository', () => {
     expect(db.calls.at(-1)!.payload).toEqual({ p_id: 's1', p_accept: true, p_payload: { title: 'One', done_when: 'Teach it' } })
     await repo.decideSuggestion('s1', false)
     expect(db.calls.at(-1)!.payload).toEqual({ p_id: 's1', p_accept: false, p_payload: null })
+  })
+
+  it('gives the owner every pending suggestion however long the history, and the 10 latest decided', async () => {
+    const { db } = setup()
+    const T = '00000000-0000-4000-8000-000000000001'
+    db.tables.track_suggestions = [
+      ...Array.from({ length: 150 }, (_, i) => ({
+        id: `d${i}`, track_id: T, author_id: ME, kind: 'add_phase', phase_id: null, milestone_id: null, payload: { title: `Old ${i}` }, message: null,
+        status: i % 2 ? 'accepted' : 'rejected', applied_payload: null, decided_by: OWNER,
+        decided_at: `2026-10-${String(1 + (i % 28)).padStart(2, '0')}T${String(i % 24).padStart(2, '0')}:00:00Z`, created_at: '2026-09-01',
+      })),
+      ...Array.from({ length: 50 }, (_, i) => ({
+        id: `p${i}`, track_id: T, author_id: ME, kind: 'add_phase', phase_id: null, milestone_id: null, payload: { title: `New ${i}` }, message: null,
+        status: 'pending', applied_payload: null, decided_by: null, decided_at: null, created_at: `2026-08-${String(1 + (i % 28)).padStart(2, '0')}T${String(i % 24).padStart(2, '0')}:00:00Z`,
+      })),
+    ]
+    const client = fakeClient(db) as unknown as Parameters<typeof createSupabaseRepository>[0] & { auth: { getUser: () => Promise<unknown> } }
+    client.auth.getUser = async () => ({ data: { user: { id: OWNER } }, error: null })
+    const c = (await createSupabaseRepository(client).collaboration(T))!
+    expect(c.role).toBe('owner')
+    const pending = c.suggestions.filter(s => s.status === 'pending')
+    expect(pending).toHaveLength(50)
+    // Oldest first, as the queue reads.
+    expect(pending.map(s => s.createdAt)).toEqual([...pending.map(s => s.createdAt)].sort())
+    const decided = c.suggestions.filter(s => s.status !== 'pending')
+    expect(decided).toHaveLength(10)
+    const latest = db.tables.track_suggestions!.filter(r => r.status !== 'pending').map(r => String(r.decided_at)).sort().reverse().slice(0, 10)
+    expect(decided.map(s => s.decidedAt)).toEqual(latest)
   })
 
   it('refuses a file as a collaborator\'s evidence before calling the database', async () => {
