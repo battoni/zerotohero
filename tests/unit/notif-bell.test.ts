@@ -87,5 +87,50 @@ describe('the bell', () => {
     const item = w.find('[data-testid="notif-n-x"]')
     expect(item.element.tagName).toBe('BUTTON')
     expect(item.text()).toContain('Ana and 2 others cheered your progress on a trail')
+    // Nowhere to go: choosing it closes the panel and gives focus back to the bell.
+    await item.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="notif-panel"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.find('[data-testid="nav-bell"]').element)
+  })
+
+  it('on a phone the panel is a modal sheet: aria-modal, and Tab stays inside', async () => {
+    const matchMedia = vi.fn((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} }))
+    vi.stubGlobal('matchMedia', matchMedia)
+    try {
+      const w = await mount()
+      await w.find('[data-testid="nav-bell"]').trigger('click')
+      await flushPromises()
+      const panel = w.find('[data-testid="notif-panel"]')
+      expect(panel.attributes('aria-modal')).toBe('true')
+      const seeAll = w.find('[data-testid="notif-see-all"]').element as HTMLElement
+      const markAll = w.find('[data-testid="notif-mark-all"]').element as HTMLElement
+      // Tab on the last control wraps to the first; Shift+Tab on the first wraps to the last.
+      seeAll.focus()
+      await panel.trigger('keydown', { key: 'Tab' })
+      expect(document.activeElement).toBe(markAll)
+      await panel.trigger('keydown', { key: 'Tab', shiftKey: true })
+      expect(document.activeElement).toBe(seeAll)
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('on a computer the panel is a popover: no aria-modal, Tab may leave it', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }))
+    try {
+      const w = await mount()
+      await w.find('[data-testid="nav-bell"]').trigger('click')
+      await flushPromises()
+      expect(w.find('[data-testid="notif-panel"]').attributes('aria-modal')).toBeUndefined()
+      const seeAll = w.find('[data-testid="notif-see-all"]').element as HTMLElement
+      seeAll.focus()
+      await w.find('[data-testid="notif-panel"]').trigger('keydown', { key: 'Tab' })
+      expect(document.activeElement).toBe(seeAll)
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

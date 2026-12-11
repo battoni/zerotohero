@@ -31,9 +31,11 @@
       ref="panel"
       role="dialog"
       :aria-labelledby="titleId"
+      :aria-modal="sheet ? 'true' : undefined"
       class="fixed inset-x-0 bottom-0 z-50 flex max-h-[80vh] flex-col rounded-t-[28px] bg-surface text-ink shadow-soft sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(560px,80vh)] sm:w-[400px] sm:rounded-[24px]"
       data-testid="notif-panel"
       @keydown.esc.stop.prevent="close()"
+      @keydown.tab="trapFocus"
     >
       <div class="flex items-center justify-between gap-3 px-5 pb-2 pt-4">
         <h2 :id="titleId" ref="heading" tabindex="-1" class="text-lg font-black outline-none">{{ $t('notifications.title') }}</h2>
@@ -58,7 +60,7 @@
 
 <script setup lang="ts">
 import type { AppNotification } from '~~/shared/types/domain'
-import { NOTIFICATION_LIMITS, badgeText } from '~~/shared/utils/notifications'
+import { NOTIFICATION_LIMITS, badgeText, notificationLink } from '~~/shared/utils/notifications'
 
 const { unread, refresh } = useNotifications()
 const localePath = useLocalePath()
@@ -68,6 +70,7 @@ const titleId = useId()
 const root = ref<HTMLElement | null>(null)
 const button = ref<HTMLButtonElement | null>(null)
 const heading = ref<HTMLElement | null>(null)
+const panel = ref<HTMLElement | null>(null)
 const open = ref(false)
 const items = ref<AppNotification[] | null>(null)
 const error = ref<unknown>(null)
@@ -88,9 +91,33 @@ async function load() {
   }
 }
 
+// On a phone the panel is a modal sheet over a dimmed page (N11): aria-modal, and Tab stays
+// inside it. On a computer it is a popover, and Tab may leave it.
+const SHEET_QUERY = '(max-width: 639.98px)'
+const sheet = ref(false)
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+function trapFocus(e: KeyboardEvent) {
+  if (!sheet.value || !panel.value) return
+  const items = [...panel.value.querySelectorAll<HTMLElement>(FOCUSABLE)]
+  if (!items.length) return
+  const first = items[0]!
+  const last = items.at(-1)!
+  const active = document.activeElement
+  if (e.shiftKey && (active === first || !panel.value.contains(active) || active === heading.value)) {
+    e.preventDefault()
+    last.focus()
+  }
+  else if (!e.shiftKey && active === last) {
+    e.preventDefault()
+    first.focus()
+  }
+}
+
 function toggle() {
   if (open.value) close()
   else {
+    sheet.value = typeof window.matchMedia === 'function' && window.matchMedia(SHEET_QUERY).matches
     open.value = true
     items.value = null
     load()
@@ -104,8 +131,10 @@ function close(returnFocus = true) {
   if (returnFocus) nextTick(() => button.value?.focus())
 }
 
+// An item with a link navigates (focus goes with the page); one without (a hidden trail, a
+// reserved kind) only marks read, so focus returns to the bell.
 async function select(n: AppNotification) {
-  close(false)
+  close(!notificationLink(n))
   if (n.read) return
   n.read = true
   await useRepo().markNotificationsRead([n.id]).catch(() => {})
