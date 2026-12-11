@@ -107,6 +107,9 @@ Um desenho só para os itens 3.1–3.3: uma migration coerente, o formato de lis
 ### 6.0c Cursos — construída (`docs/spec-courses.md`)
 - Um curso agrupa várias trilhas da própria pessoa, em ordem, com progresso combinado, página, endereço bonito `/u/<handle>/c/<slug>` e prévia de link. Abas Trilhas | Cursos em "Minhas trilhas". IA conectada só lê (`list_my_courses`, `get_course`).
 
+### 6.0d Tela de escolha do link compartilhado — construída (`docs/spec-join.md`)
+- Quem abre a trilha de outra pessoa escolhe, na primeira visita, entre Seguir, Usar como modelo e Colaborar (pedido que a dona aprova; aceitar um não amigo também cria a amizade), ou só olha. A escolha fica guardada; "Formas de participar" no cabeçalho reabre. Visitante escolhe, entra e volta com a escolha feita.
+
 ### 6.1 Gerador de perguntas
 - Gera perguntas de revisão ou de simulado a partir dos marcos, das notas e do checklist de uma trilha.
 - **Decidido:** a pessoa traz a própria chave da API do Claude. O app não paga o uso.
