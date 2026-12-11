@@ -552,6 +552,38 @@ describe('notifications (I4)', () => {
     await age(ana)
     await age(bruno)
   })
+
+  it('a read notification resurfaces on the next event (N27): status and official reply as new rows, a comment by the same person again', async () => {
+    const i = await submit(ana, 'Resurfacing')
+    await clearNotifs()
+    const readAll = () => db.query('update public.notifications set read_at = now() where recipient_id = $1', [ana])
+    await q(owner, `select public.admin_set_idea_status($1, 'planned', null)`, [i])
+    await comment(owner, i, 'On it', true)
+    await comment(rafa, i, 'First')
+    await readAll()
+    await q(owner, `select public.admin_set_idea_status($1, 'in_progress', null)`, [i])
+    await comment(owner, i, 'Halfway', true)
+    await comment(rafa, i, 'Same person again')
+    const all = await notifs(ana)
+    expect(all.filter(n => n.kind === 'idea_status').map(n => [n.idea_status, !!n.read_at])).toEqual([['in_progress', false], ['planned', true]])
+    expect(all.filter(n => n.kind === 'idea_reply').map(n => !!n.read_at)).toEqual([false, true])
+    expect(all.filter(n => n.kind === 'idea_comment')).toMatchObject([{ actor_id: rafa, actor_count: 1, event_count: 2, read_at: null }])
+    await age(ana)
+  })
+
+  it('a deleted commenter leaves the collapsed row (N29); a row left with nobody goes', async () => {
+    const i = await submit(ana, 'Who commented')
+    const j = await submit(ana, 'Lonely comment')
+    const eve = await createUser(db, 'eve')
+    await clearNotifs()
+    await comment(eve, i, 'Hi')
+    await comment(rafa, i, 'Hello')
+    await comment(eve, j, 'Only me')
+    await db.query('delete from auth.users where id = $1', [eve])
+    const c = await ofKind(ana, 'idea_comment')
+    expect(c).toMatchObject([{ idea_id: i, actor_id: rafa, actor_count: 1 }])
+    await age(ana)
+  })
 })
 
 describe('accounts', () => {

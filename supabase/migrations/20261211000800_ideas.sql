@@ -13,6 +13,14 @@
 --     official reply, comment; new bug report to the admins. Never to whoever acted. Titles are
 --     read live and only while the recipient can still read the idea (N6).
 --
+-- Follows 20261211000700_notifications_fixes.sql and recreates none of its functions (notify,
+-- notify_retract, notifications_tick, share_targets, share_with_friends). notify() has no
+-- idea_id or payload, so notify_idea() below carries the 0700 rules that apply to these kinds:
+-- every idea kind is a state kind, so a matching row in the window resurfaces (N27); nothing here
+-- is undone and redone, so the retraction log (N28) is not used; rows keep actor_ids, so
+-- notifications_prune_actor (N29) prunes a deleted actor from them too. my_notifications() is
+-- recreated from its 20261211000600 body (0700 did not touch it), adding the idea columns.
+--
 -- AI tokens (client_id claim) read what their person reads and never write here: restrictive
 -- policies on every table and on the bucket, and the admin functions refuse a client_id. No
 -- function here turns the RPC flag of 20261210000400 on, so the pinned list stays at five.
@@ -620,9 +628,10 @@ alter table public.notifications
   add column idea_id uuid references public.ideas (id) on delete cascade;
 create index notifications_idea_idx on public.notifications (idea_id) where idea_id is not null;
 
--- As public.notify (N3, N4), with the idea and a payload: never the actor; inside the window
--- the newest row of the group absorbs the event (the actor joins, the count goes up, it is
--- unread again and moves up).
+-- As public.notify (N3, N4, and N27 of 20261211000700), with the idea and a payload: never the
+-- actor; inside the window the newest row of the group absorbs the event, the same actor again
+-- included (the actor moves first, the count goes up, it is unread again and moves up). Only
+-- idea_comment has a window; the other kinds are a row per event.
 create function public.notify_idea(
   p_recipient uuid, p_kind text, p_actor uuid, p_idea uuid, p_group text, p_window interval,
   p_payload jsonb default '{}'
