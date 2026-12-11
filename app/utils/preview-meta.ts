@@ -30,6 +30,11 @@ export function clipText(text: string, max = DESCRIPTION_MAX): string {
   return chars.length <= max ? flat : `${chars.slice(0, max - 1).join('').trimEnd()}…`
 }
 
+/** The owner's share text, else the goal, else today's progress line (docs/spec-previews.md, "Texto do cartão"). */
+export function trackDescription(tr: Pick<PublicTrackData, 'shareText' | 'goal' | 'done' | 'total' | 'owner'>, t: Translate): string {
+  return clipText(tr.shareText?.trim() || tr.goal?.trim() || t('meta.trackByline', { done: tr.done, total: tr.total, handle: `@${tr.owner.handle}` }))
+}
+
 export function previewMeta(subject: PreviewSubject, ctx: { t: Translate, siteUrl: string, locale: string }): PreviewMeta {
   const { t } = ctx
   const site = ctx.siteUrl.replace(/\/+$/, '')
@@ -39,7 +44,7 @@ export function previewMeta(subject: PreviewSubject, ctx: { t: Translate, siteUr
     const tr = subject.track
     return {
       title: `${tr.emoji} ${tr.title}`,
-      description: clipText(tr.goal?.trim() || t('meta.trackByline', { done: tr.done, total: tr.total, handle: `@${tr.owner.handle}` })),
+      description: trackDescription(tr, t),
       image: `${site}/og/track/${encodeURIComponent(tr.id)}.png`,
       imageAlt: t('meta.trackImageAlt', { title: tr.title, pct: percent(tr.done, tr.total) }),
       type: 'article',

@@ -70,6 +70,10 @@ const listText = z.string().max(MAX_LIST).describe(
   + `At most ${LIMITS.phases} phases and ${LIMITS.milestones} milestones.`,
 )
 
+const SHARE_TEXT_HINT = `Text shown under the title when the trail's link is shared (WhatsApp, Slack…), at most ${LIMITS.shareText} characters. `
+  + 'Only public trails show it; when empty, the preview uses the goal, then the progress.'
+const shareText = chars(LIMITS.shareText).describe(SHARE_TEXT_HINT)
+
 const SHAPES = {
   list_my_trails: {},
   get_trail: { trail_id: uuid.describe('Trail id, from list_my_trails or explore_public_trails') },
@@ -82,11 +86,13 @@ const SHAPES = {
   create_trail: {
     list: listText,
     visibility: z.enum(TRACK_VISIBILITIES).optional().describe('Defaults to private (or the list\'s visibility line)'),
+    share_text: shareText.optional(),
   },
   update_trail: {
     trail_id: uuid.describe('One of my trails'),
     title: chars(LIMITS.trackTitle).pipe(z.string().min(1)).optional(),
     goal: chars(LIMITS.goal).nullable().optional().describe('null clears it'),
+    share_text: shareText.nullable().optional().describe(`${SHARE_TEXT_HINT} null or "" clears it.`),
     emoji: z.string().trim().refine(s => [...s].length >= 1 && [...s].length <= 8, '1 to 8 characters').optional(),
     color: z.enum(TRACK_COLORS).optional(),
     target_date: isoDate.nullable().optional().describe('YYYY-MM-DD; null clears it'),
@@ -259,7 +265,7 @@ export const TOOLS: ToolDefs = {
 
   get_trail: {
     title: 'Get a trail',
-    description: 'One trail I can see: phases and milestones (id, done, dates), progress, recent pace and forecast finish. '
+    description: 'One trail I can see: phases and milestones (id, done, dates), progress, share text, recent pace and forecast finish. '
       + 'For my own trails it also returns the text and link evidence of completed milestones.',
     write: false,
     async run(ctx, { trail_id }) {
@@ -284,6 +290,7 @@ export const TOOLS: ToolDefs = {
       return {
         ...summary(t),
         color: t.color,
+        share_text: t.shareText,
         is_mine: t.isOwner,
         url: trailLink(ctx, t),
         pace: {
@@ -374,9 +381,10 @@ export const TOOLS: ToolDefs = {
 
   create_trail: {
     title: 'Create a trail',
-    description: 'Creates one of my trails from the list format. Private unless the list or `visibility` says otherwise.',
+    description: 'Creates one of my trails from the list format. Private unless the list or `visibility` says otherwise. '
+      + 'Optional `share_text`: the text under the title in link previews.',
     write: true,
-    async run(ctx, { list, visibility }) {
+    async run(ctx, { list, visibility, share_text }) {
       const now = ctx.now()
       const parsed = parseList(list, now)
       if (!parsed.title) throw new ToolError('The list needs a "# Title" line, nothing was saved.')
@@ -385,6 +393,7 @@ export const TOOLS: ToolDefs = {
       const input: TrackInput = {
         title: parsed.title,
         goal: parsed.goal,
+        shareText: share_text || null,
         emoji: parsed.emoji ?? '🎯',
         color: parsed.color ?? 'violet',
         targetDate: parsed.due,
@@ -407,7 +416,7 @@ export const TOOLS: ToolDefs = {
 
   update_trail: {
     title: 'Update a trail',
-    description: 'Changes one of my trails: title, goal, emoji, color, target date, visibility and/or the whole list of phases and milestones. '
+    description: 'Changes one of my trails: title, goal, share text (under the title in link previews), emoji, color, target date, visibility and/or the whole list of phases and milestones. '
       + 'With a list, open milestones left out of it are removed (completed ones must stay, or nothing is saved).',
     write: true,
     async run(ctx, args) {
@@ -418,6 +427,7 @@ export const TOOLS: ToolDefs = {
       const input: TrackInput = {
         title: args.title ?? parsed?.title ?? t.title,
         goal: args.goal !== undefined ? (args.goal || null) : (parsed?.goal ?? t.goal),
+        shareText: args.share_text !== undefined ? (args.share_text || null) : t.shareText,
         emoji: args.emoji ?? parsed?.emoji ?? t.emoji,
         color: args.color ?? parsed?.color ?? t.color,
         targetDate: args.target_date !== undefined ? args.target_date : (parsed?.due ?? t.targetDate),

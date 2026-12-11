@@ -47,6 +47,7 @@ const toTrack = (r: TrackRow): Track => ({
   ownerId: r.owner_id,
   title: r.title,
   goal: r.goal,
+  shareText: r.share_text ?? null,
   emoji: r.emoji,
   color: r.color,
   targetDate: r.target_date,
@@ -85,6 +86,7 @@ const toEvidence = (r: EvidenceRow): Evidence => ({
 const toPayload = (input: TrackInput) => ({
   title: input.title.trim(),
   goal: input.goal?.trim() || null,
+  share_text: input.shareText?.trim() || null,
   emoji: input.emoji,
   color: input.color,
   target_date: input.targetDate,

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { clipText, previewMeta, seoTags, type Translate } from '../../app/utils/preview-meta'
+import { clipText, previewMeta, seoTags, trackDescription, type Translate } from '../../app/utils/preview-meta'
 import { safeNextPath } from '../../app/utils/next-path'
 import type { PublicProfileData, PublicTrackData } from '../../shared/types/domain'
 
@@ -24,8 +24,10 @@ const SITE = 'https://zerotohero.example/'
 
 const track: PublicTrackData = {
   id: '11111111-1111-4111-8111-111111111111',
+  slug: 'aws-solutions-architect',
   title: 'AWS Solutions Architect',
   goal: null,
+  shareText: null,
   emoji: '☁️',
   color: 'sky',
   owner: { handle: 'ana', displayName: 'Ana', avatarUrl: null },
@@ -57,6 +59,27 @@ describe('previewMeta: public trail', () => {
     expect([...m.description].length).toBe(200)
     expect(m.description.endsWith('…')).toBe(true)
     expect(m.description.startsWith('Pass the exam. Pass')).toBe(true)
+  })
+
+  it('describes with the share text first, over the goal', () => {
+    const m = previewMeta({ kind: 'track', track: { ...track, goal: 'Pass the exam', shareText: '  My road to\nthe AWS badge  ' } }, { t: en, siteUrl: SITE, locale: 'en' })
+    expect(m.description).toBe('My road to the AWS badge')
+  })
+
+  it('clips a long share text to 200 characters', () => {
+    const m = previewMeta({ kind: 'track', track: { ...track, shareText: '🎯 step. '.repeat(40) } }, { t: en, siteUrl: SITE, locale: 'en' })
+    expect([...m.description].length).toBe(200)
+    expect(m.description.endsWith('…')).toBe(true)
+  })
+
+  it('a blank share text falls back to the goal, then to progress', () => {
+    expect(previewMeta({ kind: 'track', track: { ...track, goal: 'Pass the exam', shareText: '   ' } }, { t: en, siteUrl: SITE, locale: 'en' }).description).toBe('Pass the exam')
+    expect(previewMeta({ kind: 'track', track: { ...track, goal: ' ', shareText: '' } }, { t: en, siteUrl: SITE, locale: 'en' }).description).toBe('3 of 12 milestones · by @ana')
+  })
+
+  it('trackDescription is what the tags use (the editor preview calls the same code)', () => {
+    const tr = { ...track, shareText: 'Hello' }
+    expect(trackDescription(tr, en)).toBe(previewMeta({ kind: 'track', track: tr }, { t: en, siteUrl: SITE, locale: 'en' }).description)
   })
 
   it('falls back to progress and owner, in the page language', () => {

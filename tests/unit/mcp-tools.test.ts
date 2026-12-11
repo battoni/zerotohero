@@ -18,7 +18,7 @@ const M3 = '30000000-0000-4000-8000-000000000003'
 const NOW = new Date('2026-12-10T12:00:00Z')
 
 const track = (id: string, owner: string, title: string, visibility = 'private') => ({
-  id, owner_id: owner, title, goal: null, emoji: '🎯', color: 'violet', target_date: null, visibility,
+  id, owner_id: owner, title, goal: null, share_text: null as string | null, emoji: '🎯', color: 'violet', target_date: null, visibility,
   source_track_id: null, copies_count: 0, created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z', archived_at: null,
   slug: title.toLowerCase(),
 })
@@ -128,6 +128,12 @@ describe('read tools', () => {
     expect(json(await runTool('get_trail', ctx, { trail_id: T2 })).url).toBe('https://zth.test/u/rafa/rust')
   })
 
+  it('get_trail returns the share text', async () => {
+    expect(json(await runTool('get_trail', ctx, { trail_id: T1 })).share_text).toBeNull()
+    db.tables.tracks!.find(t => t.id === T1)!.share_text = 'Cloud, for real'
+    expect(json(await runTool('get_trail', ctx, { trail_id: T1 })).share_text).toBe('Cloud, for real')
+  })
+
   it('get_trail rejects a bad id and reports a missing trail', async () => {
     expect((await runTool('get_trail', ctx, { trail_id: 'nope' })).isError).toBe(true)
     const r = await runTool('get_trail', ctx, { trail_id: '10000000-0000-4000-8000-000000000099' })
@@ -176,6 +182,35 @@ describe('create_trail', () => {
     expect(call.payload.phases[0]!.title).toBe('Geral')
     expect(call.payload.phases[0]!.milestones[1]!.completed_at).toBeTruthy()
     expect(history()).toEqual([expect.objectContaining({ client_id: 'claude-client', client_name: 'Claude', tool: 'create_trail', target_title: 'Test' })])
+  })
+
+  it('stores share_text, trimmed; empty or absent sends null', async () => {
+    const sent = () => (db.calls.filter(c => c.name === 'create_track').at(-1)!.payload as { payload: { share_text: string | null } }).payload.share_text
+    await runTool('create_trail', ctx, { list: '# T\n- [ ] One', share_text: '  Cloud, one week at a time ' })
+    expect(sent()).toBe('Cloud, one week at a time')
+    await runTool('create_trail', ctx, { list: '# T\n- [ ] One', share_text: '' })
+    expect(sent()).toBeNull()
+    await runTool('create_trail', ctx, { list: '# T\n- [ ] One' })
+    expect(sent()).toBeNull()
+  })
+
+  it('refuses a share_text over 200 characters, counting emoji as one', async () => {
+    expect((await runTool('create_trail', ctx, { list: '# T\n- [ ] One', share_text: 'x'.repeat(201) })).isError).toBe(true)
+    expect((await runTool('create_trail', ctx, { list: '# T\n- [ ] One', share_text: '🎯'.repeat(200) })).isError).toBeFalsy()
+  })
+
+  it('mentions share_text in its description and input schema', async () => {
+    const server = createMcpServer(ctx)
+    const [a, b] = InMemoryTransport.createLinkedPair()
+    const client = new Client({ name: 'test', version: '1' })
+    await Promise.all([server.connect(a), client.connect(b)])
+    const { tools } = await client.listTools()
+    for (const name of ['create_trail', 'update_trail']) {
+      const tool = tools.find(t => t.name === name)!
+      expect(tool.description).toMatch(/share/i)
+      expect(Object.keys(tool.inputSchema.properties ?? {})).toContain('share_text')
+    }
+    await client.close()
   })
 
   it('refuses a list with problems or without a title', async () => {
@@ -231,6 +266,20 @@ describe('update_trail', () => {
     expect(r.isError).toBe(true)
     expect(text(r)).toMatch(/Linux/)
     expect(db.calls.some(c => c.name === 'update_track')).toBe(false)
+  })
+
+  it('sets, keeps and clears share_text', async () => {
+    db.tables.tracks!.find(t => t.id === T1)!.share_text = 'Old text'
+    const sent = () => (db.calls.filter(c => c.name === 'update_track').at(-1)!.payload as { payload: { share_text: string | null } }).payload.share_text
+    await runTool('update_trail', ctx, { trail_id: T1, title: 'Cloud 2' })
+    expect(sent()).toBe('Old text')
+    await runTool('update_trail', ctx, { trail_id: T1, share_text: ' New text ' })
+    expect(sent()).toBe('New text')
+    await runTool('update_trail', ctx, { trail_id: T1, share_text: '' })
+    expect(sent()).toBeNull()
+    await runTool('update_trail', ctx, { trail_id: T1, share_text: null })
+    expect(sent()).toBeNull()
+    expect((await runTool('update_trail', ctx, { trail_id: T1, share_text: 'x'.repeat(201) })).isError).toBe(true)
   })
 
   it('refuses someone else\'s trail and bad input', async () => {

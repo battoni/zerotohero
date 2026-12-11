@@ -13,6 +13,7 @@ export const LIMITS = {
   milestones: 200,
   trackTitle: 80,
   goal: 280,
+  shareText: 200,
   phaseTitle: 60,
   milestoneTitle: 140,
   tag: 24,

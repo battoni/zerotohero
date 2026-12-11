@@ -39,6 +39,8 @@ export interface Track {
   ownerId: string
   title: string
   goal: string | null
+  /** Text under the title in link previews (docs/spec-previews.md); falls back to the goal. */
+  shareText: string | null
   emoji: string
   color: TrackColor
   targetDate: string | null
@@ -84,6 +86,8 @@ export interface TrackDetail extends TrackSummary {
 export interface TrackInput {
   title: string
   goal: string | null
+  /** Empty or null clears it. */
+  shareText: string | null
   emoji: string
   color: TrackColor
   targetDate: string | null
@@ -166,6 +170,7 @@ export interface PublicTrackData {
   slug: string
   title: string
   goal: string | null
+  shareText: string | null
   emoji: string
   color: TrackColor
   owner: PublicOwner

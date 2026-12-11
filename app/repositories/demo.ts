@@ -1,7 +1,7 @@
 // In-memory repository for demo mode. Mirrors the Supabase rules (visibility,
 // ownership, activities, kudos) so the product behaves the same without a backend.
 // Pure: no Nuxt imports, so unit tests can load it directly.
-import { parseTrackList } from '~~/shared/utils/track-list'
+import { LIMITS, parseTrackList } from '~~/shared/utils/track-list'
 import { slugify, trailPath, uniqueSlug } from '~~/shared/utils/slug'
 import type {
   Evidence, FeedItem, FriendState, Friends, Locale, Milestone, Phase, Profile,
@@ -46,7 +46,7 @@ const PEOPLE: Profile[] = [
 
 const DAY = 86_400_000
 /** Bump whenever the stored shape or its rules change: older browser state is then re-seeded. */
-export const DEMO_STATE_VERSION = 3
+export const DEMO_STATE_VERSION = 4
 
 let seq = 0
 function newId(prefix: string): string {
@@ -125,6 +125,7 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
       ownerId: owner.id,
       title: track.title ?? slug,
       goal: track.goal,
+      shareText: null,
       emoji: track.emoji ?? '🎯',
       color: track.color ?? 'violet',
       targetDate: track.due,
@@ -300,6 +301,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
   const validate = (input: TrackInput) => {
     const latest = now().getTime() + DAY
     if (!input.title.trim() || [...input.title].length > 80) throw new RepoError('invalid', 'title')
+    if ([...(input.shareText?.trim() ?? '')].length > LIMITS.shareText) throw new RepoError('invalid', 'share_text')
     if (!input.phases.length || input.phases.length > 20) throw new RepoError('invalid', 'phases')
     if (input.phases.reduce((n, p) => n + p.milestones.length, 0) > 200) throw new RepoError('invalid', 'milestones')
     for (const p of input.phases) {
@@ -416,6 +418,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         ownerId: state.meId,
         title: input.title.trim(),
         goal: input.goal?.trim() || null,
+        shareText: input.shareText?.trim() || null,
         emoji: input.emoji || '🎯',
         color: input.color,
         targetDate: input.targetDate,
@@ -455,6 +458,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       const previous = { title: t.title, exposed: exposed(t) }
       t.title = input.title.trim()
       t.goal = input.goal?.trim() || null
+      t.shareText = input.shareText?.trim() || null
       t.emoji = input.emoji || '🎯'
       t.color = input.color
       t.targetDate = input.targetDate

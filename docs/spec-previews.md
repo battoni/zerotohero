@@ -12,6 +12,7 @@ Quem compartilha uma trilha no WhatsApp, Slack, Telegram, X ou LinkedIn vê hoje
 | P2 | Trilha **privada** ou **só amigos**, trilha arquivada e id inexistente recebem o cartão genérico do site. Nem o título vaza. A resposta é a mesma nos três casos (não revela se existe). |
 | P3 | A segurança continua no banco: o acesso anônimo vem de policies `to anon`, não de server route com a secret key. |
 | P4 | Evidências (notas, links, arquivos), aplausos, seguidores e feed **nunca** aparecem para anônimo. |
+| P5 | Ao criar ou editar a trilha, o dono escreve o **texto do cartão**: o que aparece embaixo do título no preview do link. Campo **separado** do objetivo. Vazio → o objetivo; sem objetivo → a linha de progresso de hoje (`meta.trackByline`). A linha do domínio embaixo dele é o próprio WhatsApp que põe. O editor mostra uma prévia ao vivo do cartão como o WhatsApp vai desenhar (área da imagem, emoji + título, o texto, o domínio do site), atualizando enquanto o dono digita. (2026-12-10) |
 
 ## Banco (migration `20261210000200_public_read.sql`)
 - `tracks`: `select` para `anon` quando `visibility = 'public' and archived_at is null`.
@@ -37,7 +38,7 @@ Quem compartilha uma trilha no WhatsApp, Slack, Telegram, X ou LinkedIn vê hoje
 | Tag | Trilha pública | Perfil público | Genérico (resto do site) |
 | --- | --- | --- | --- |
 | `og:title` / `<title>` | `{emoji} {título}` | `{nome} (@handle)` | "Zero to Hero" + slogan (i18n) |
-| `og:description` | objetivo, ou "{feitos} de {total} marcos · por @handle" (i18n), até 200 caracteres | "{n} trilhas públicas" (i18n) | descrição do site (i18n) |
+| `og:description` | texto do cartão (P5), senão objetivo, senão "{feitos} de {total} marcos · por @handle" (i18n), até 200 caracteres | "{n} trilhas públicas" (i18n) | descrição do site (i18n) |
 | `og:image` | `/og/track/{id}.png` | `/og/user/{handle}.png` | `/og-default.png` |
 | `og:url` / canonical | URL absoluta da página, no idioma | idem | idem |
 | `og:type` | `article` | `profile` | `website` |
@@ -65,6 +66,15 @@ Onde a construção completou ou se afastou do texto acima, e por quê:
 - **Renderização:** satori + `@resvg/resvg-js` (binário nativo; a Vercel instala o de Linux pelo lockfile). Fontes Figtree e IBM Plex Mono em `server/assets/fonts` (OFL). Emoji são SVGs do Twemoji (15.1.0, CC-BY 4.0): os 12 que o editor oferece vêm empacotados em `server/assets/emoji` (buscar no jsDelivr custava ~0,5 s num cartão frio, e o WhatsApp desistia); os demais são buscados no jsDelivr na hora de desenhar, e se a busca falha o cartão sai sem o emoji. A tela de uma trilha pública pede o próprio cartão uma vez por aba (`app/utils/warm-preview.ts`), para ele já estar no cache da borda quando o link for colado. Avatar só de `lh3.googleusercontent.com` e `avatars.githubusercontent.com` (o `avatar_url` é editável pelo dono), com `content-length` declarado de até 1 MB e leitura do corpo limitada a 1 MB. Se o desenho falha, a rota manda o cartão genérico.
 - **Política de privacidade** atualizada: trilha pública agora é visível para quem tem o link, mesmo sem conta.
 - `npm run og:default` redesenha os PNGs genéricos.
+
+## Texto do cartão (P5) — notas da implementação (2026-12-10)
+- **Banco** (`20261210000700_share_text.sql`): `tracks.share_text text`, nulo ou de 1 a 200 caracteres (`tracks_share_text_length`). `create_track` e `update_track` foram recriadas a partir dos corpos de `20261210000400_ai_token_guard.sql`, só com as linhas do campo a mais: o `set_config('zth.via_rpc', …)` no começo e no fim, e todas as checagens, ficam iguais. As duas aplicam `btrim` e guardam vazio como nulo. Em `update_track`, **payload sem a chave `share_text` mantém o valor** (cliente antigo durante o deploy, ou quem não conhece o campo, não apaga); `null` ou texto em branco limpa.
+- **`copy_track` copia o texto** junto com o objetivo: é um bom ponto de partida e a cópia nasce privada, então não aparece em lugar nenhum até o novo dono torná-la pública. O editor, ao usar modelo, também preenche o campo com o texto do modelo (senão o `update_track` logo depois da cópia o limparia).
+- **Leitura anônima:** `tracks` não tem grant por coluna para `anon` (só `profiles` e `milestones` têm), então a policy "anon reads public ones" já cobre a coluna nova; nenhum grant a acrescentar. `server/utils/public-read.ts` passou a pedir `share_text`.
+- **IA:** o token de app de IA altera o texto só pelo `update_track` (ou cria pelo `create_track`); `update` direto em `tracks.share_text` não afeta nenhuma linha (políticas restritivas da spec-mcp). Ferramentas MCP: `create_trail` e `update_trail` aceitam `share_text` (até 200, `""` ou `null` limpa no update, ausente mantém); `get_trail` devolve `share_text`.
+- **Uma função só:** `trackDescription` em `app/utils/preview-meta.ts` decide texto do cartão → objetivo → progresso e corta em 200; as meta tags (`previewMeta`) e a prévia do editor (`TrackSharePreview`) chamam o mesmo `previewMeta`, então prévia e tag não divergem.
+- **Prévia no editor** (`app/components/track/SharePreview.vue`): balão de conversa com o cartão; a área da imagem é um substituto desenhado com a capa (`cover-<cor>`), o emoji, o título e a barra de progresso, porque o PNG real (`/og/track/<id>.png`) só existe depois de salvar e não acompanharia a digitação. O domínio sai do `NUXT_PUBLIC_SITE_URL` (runtime config), nunca de host fixo. Trilha privada ou só amigos mostra um aviso: ao compartilhar, sai o cartão genérico (P2), e o texto só aparece quando a trilha for pública.
+- O campo tem contador (`{n}/200`) e `maxlength` 200. Modo demo tem a mesma regra (corta espaços, vazio vira nulo, 201 é recusado, cópia leva o texto); o estado demo foi para a versão 4.
 
 ## Pronto quando
 - `curl -A "WhatsApp/2.0" https://zerotohero.battoni.dev/tracks/<id público>` devolve HTML com `og:title`, `og:description` e `og:image` da trilha; a imagem responde `image/png` 1200×630 < 300 KB.

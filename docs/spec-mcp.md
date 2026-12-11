@@ -45,12 +45,12 @@ Todas as entradas validadas (zod) com os mesmos limites do app (20 fases, 200 ma
 | Ferramenta | Faz | Lê/escreve |
 | --- | --- | --- |
 | `list_my_trails` | Minhas trilhas: id, emoji, título, visibilidade, progresso, próximo marco, data alvo | ler |
-| `get_trail` | Uma trilha visível para mim: fases, marcos (feito, data), progresso, ritmo e previsão (`shared/utils/progress.ts`); nas minhas, as evidências de texto/link | ler |
+| `get_trail` | Uma trilha visível para mim: fases, marcos (feito, data), progresso, texto do cartão (`share_text`), ritmo e previsão (`shared/utils/progress.ts`); nas minhas, as evidências de texto/link | ler |
 | `get_trail_as_list` | A trilha no formato de lista do app (`toTrackList`), para a IA editar e devolver | ler |
 | `explore_public_trails` | Busca trilhas públicas (mesma regra da tela Explorar) | ler |
 | `get_my_week` | Marcos concluídos nos últimos 7 dias e trilhas paradas há mais de 14 dias, para a IA opinar | ler |
-| `create_trail` | Cria a partir do formato de lista (parser de `shared/utils`), visibilidade padrão **privada** | escrever |
-| `update_trail` | Atualiza título, objetivo, emoji, cor, data alvo, visibilidade e/ou a lista inteira, pela RPC `update_track` (preserva marcos concluídos como o editor do app; marcos abertos que ficam fora da lista são removidos) | escrever, `destructiveHint` |
+| `create_trail` | Cria a partir do formato de lista (parser de `shared/utils`), visibilidade padrão **privada**; `share_text` opcional (texto do cartão, spec-previews P5) | escrever |
+| `update_trail` | Atualiza título, objetivo, texto do cartão (`share_text`, `""`/`null` limpa), emoji, cor, data alvo, visibilidade e/ou a lista inteira, pela RPC `update_track` (preserva marcos concluídos como o editor do app; marcos abertos que ficam fora da lista são removidos) | escrever, `destructiveHint` |
 | `complete_milestone` | Conclui um marco, com nota ou link opcional (sem arquivo) | escrever |
 | `reopen_milestone` | Reabre um marco (a evidência sai, como no app) | escrever, `destructiveHint` |
 | `copy_public_trail` | Usa uma trilha pública como modelo (`copy_track`) | escrever |

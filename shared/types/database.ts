@@ -55,6 +55,8 @@ export interface Database {
         owner_id: string
         title: string
         goal: string | null
+        /** 1–200 characters; the RPCs store blank as null. */
+        share_text: string | null
         emoji: string
         color: TrackColor
         target_date: string | null

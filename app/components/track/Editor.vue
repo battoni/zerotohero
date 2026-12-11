@@ -68,6 +68,19 @@
         {{ $t('editor.goal') }}
         <textarea id="editor-goal" v-model="goal" class="field" rows="2" maxlength="280" :placeholder="$t('editor.goalPlaceholder')" data-testid="editor-goal" />
       </label>
+      <div class="flex flex-col gap-1.5">
+        <label class="label">
+          <span class="flex items-baseline justify-between gap-2">
+            {{ $t('editor.shareText') }}
+            <span class="num text-[12px] font-medium" :class="shareTextLength >= LIMITS.shareText ? 'text-coral' : ''" aria-hidden="true" data-testid="editor-share-text-count">{{ $t('editor.shareTextCount', { count: shareTextLength, max: LIMITS.shareText }) }}</span>
+          </span>
+          <textarea
+            id="editor-share-text" v-model="shareText" class="field" rows="2" :maxlength="LIMITS.shareText"
+            :placeholder="$t('editor.shareTextPlaceholder')" aria-describedby="editor-share-text-hint" data-testid="editor-share-text"
+          />
+        </label>
+        <p id="editor-share-text-hint" class="text-[13px] text-muted">{{ $t('editor.shareTextHint') }}</p>
+      </div>
       <div class="grid grid-cols-[96px_minmax(0,1fr)] gap-3">
         <label class="label">
           {{ $t('editor.emoji') }}
@@ -113,6 +126,10 @@
           </button>
         </div>
       </div>
+      <TrackSharePreview
+        :title="form.title" :emoji="form.emoji" :color="form.color" :goal="goal" :share-text="shareText"
+        :visibility="form.visibility" :done="previewProgress.done" :total="previewProgress.total" :handle="me?.handle ?? ''"
+      />
     </div>
 
     <!-- Structure -->
@@ -180,7 +197,7 @@
 <script setup lang="ts">
 import type { TrackInput } from '~~/shared/types/domain'
 import { completionAt } from '~~/shared/utils/dates'
-import { TRACK_COLORS, TRACK_VISIBILITIES, parseTrackList, type ParseResult, type ParsedTrack, type TrackColor, type TrackVisibility } from '~~/shared/utils/track-list'
+import { LIMITS, TRACK_COLORS, TRACK_VISIBILITIES, parseTrackList, type ParseResult, type ParsedTrack, type TrackColor, type TrackVisibility } from '~~/shared/utils/track-list'
 
 const props = defineProps<{ initial?: TrackInput, cancelTo: string, draftKey: string, templateId?: string }>()
 const emit = defineEmits<{ save: [input: TrackInput, done: (ok: boolean) => void, sourceId: string | null] }>()
@@ -200,6 +217,7 @@ const isNew = computed(() => !props.initial)
 interface Draft {
   form: { title: string, emoji: string, color: TrackColor, visibility: TrackVisibility, phases: EditPhase[] }
   goal: string
+  shareText: string
   targetDate: string
   sourceId: string | null
 }
@@ -217,12 +235,14 @@ const form = reactive<Draft['form']>(saved?.form ?? {
   phases: toEditPhases(props.initial?.phases ?? [{ title: t('editor.defaultPhase'), milestones: [{ title: '', tag: null, dueDate: null }] }]),
 })
 const goal = ref(saved?.goal ?? props.initial?.goal ?? '')
+const shareText = ref(saved?.shareText ?? props.initial?.shareText ?? '')
+const shareTextLength = computed(() => [...shareText.value].length)
 const targetDate = ref(saved?.targetDate ?? props.initial?.targetDate ?? '')
 const sourceId = ref<string | null>(saved?.sourceId ?? null)
 const start = ref<typeof STARTS[number]>(sourceId.value ? 'template' : 'blank')
 
-watch([form, goal, targetDate, sourceId], () => {
-  draft.value = { form: JSON.parse(JSON.stringify(form)), goal: goal.value, targetDate: targetDate.value, sourceId: sourceId.value }
+watch([form, goal, shareText, targetDate, sourceId], () => {
+  draft.value = { form: JSON.parse(JSON.stringify(form)), goal: goal.value, shareText: shareText.value, targetDate: targetDate.value, sourceId: sourceId.value }
 }, { deep: true })
 
 function discardDraft() {
@@ -251,6 +271,16 @@ function toEditPhases(phases: TrackInput['phases']): EditPhase[] {
     milestones: p.milestones.map(m => ({ key: nextKey(), id: m.id, title: m.title, tag: m.tag ?? '', dueDate: m.dueDate ?? '', completedAt: m.completedAt ?? null })),
   }))
 }
+
+// The link preview's fallback line counts what would be saved: named milestones, done ones.
+const previewProgress = computed(() => {
+  const ms = form.phases.flatMap(p => p.milestones.filter(m => m.title.trim()))
+  return { done: ms.filter(m => m.completedAt).length, total: ms.length }
+})
+const { me, loadMe } = useSession()
+onMounted(() => {
+  if (!me.value) loadMe().catch(() => {})
+})
 
 const totalMilestones = computed(() => form.phases.reduce((n, p) => n + p.milestones.filter(m => m.title.trim()).length, 0))
 
@@ -350,6 +380,7 @@ async function applyTemplate(id: string) {
   sourceId.value = id
   form.title = tpl.title
   goal.value = tpl.goal ?? ''
+  shareText.value = tpl.shareText ?? ''
   form.emoji = tpl.emoji
   form.color = tpl.color
   form.phases = toEditPhases(tpl.phases.map(p => ({
@@ -386,6 +417,7 @@ function save() {
   const input: TrackInput = {
     title: form.title.trim(),
     goal: goal.value.trim() || null,
+    shareText: shareText.value.trim() || null,
     emoji: form.emoji.trim() || '🎯',
     color: form.color,
     targetDate: targetDate.value || null,

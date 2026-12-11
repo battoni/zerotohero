@@ -33,7 +33,7 @@ function logged<T>(what: string, error: { message: string } | null, value: T): T
 export async function readPublicTrack(id: string): Promise<PublicTrackData | null> {
   const db = anonClient()
   if (!db || !UUID.test(id)) return null
-  const { data: t, error } = await db.from('tracks').select('id, owner_id, slug, title, goal, emoji, color')
+  const { data: t, error } = await db.from('tracks').select('id, owner_id, slug, title, goal, share_text, emoji, color')
     .eq('id', id).eq('visibility', 'public').is('archived_at', null).maybeSingle()
   if (!logged('track', error, t)) return null
   const [owner, phases, milestones] = await Promise.all([
@@ -64,6 +64,7 @@ export async function readPublicTrack(id: string): Promise<PublicTrackData | nul
     slug: t!.slug,
     title: t!.title,
     goal: t!.goal,
+    shareText: t!.share_text,
     emoji: t!.emoji,
     color: t!.color,
     owner: { handle: owner.data!.handle, displayName: owner.data!.display_name, avatarUrl: owner.data!.avatar_url },

@@ -13,6 +13,7 @@ let repo: ReturnType<typeof createDemoRepository>
 const input: TrackInput = {
   title: 'Rust basics',
   goal: 'Ownership without tears',
+  shareText: null,
   emoji: '🦀',
   color: 'coral',
   targetDate: null,
@@ -53,6 +54,23 @@ describe('trails', () => {
     const t = (await repo.getTrack(id))!
     expect(t).toMatchObject({ title: 'Rust basics', total: 2, done: 0, nextMilestoneTitle: 'The book, ch. 1–4', isOwner: true })
     expect(t.phases[0]!.milestones.map(m => m.title)).toEqual(['The book, ch. 1–4', 'Hello cargo'])
+  })
+
+  it('stores, trims and clears the share text, like create_track/update_track', async () => {
+    const id = await repo.createTrack({ ...input, shareText: '  Rust, one chapter a week ' })
+    expect((await repo.getTrack(id))!.shareText).toBe('Rust, one chapter a week')
+    await repo.updateTrack(id, { ...input, shareText: '   ' })
+    expect((await repo.getTrack(id))!.shareText).toBeNull()
+    await repo.updateTrack(id, { ...input, shareText: '🦀'.repeat(200) })
+    expect([...(await repo.getTrack(id))!.shareText!].length).toBe(200)
+    await expect(repo.updateTrack(id, { ...input, shareText: 'x'.repeat(201) })).rejects.toMatchObject({ code: 'invalid' })
+    await expect(repo.createTrack({ ...input, shareText: 'x'.repeat(201) })).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('copies the share text with the trail (as copy_track)', async () => {
+    const mine = await repo.createTrack({ ...input, visibility: 'public', shareText: 'Hello' })
+    const copyId = await repo.copyTrack(mine)
+    expect((await repo.getTrack(copyId))!.shareText).toBe('Hello')
   })
 
   it('rejects invalid input', async () => {

@@ -31,6 +31,7 @@ const { data: initial, error, refresh } = useAsyncData(() => `edit-${id.value}`,
   return {
     title: tr.title,
     goal: tr.goal,
+    shareText: tr.shareText,
     emoji: tr.emoji,
     color: tr.color,
     targetDate: tr.targetDate,
