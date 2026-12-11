@@ -997,7 +997,7 @@
       "asks": "asks to collaborate on this trail",
       "asksOn": "asks to collaborate on",
       "friend": "your friend",
-      "notFriend": "not your friend yet: accepting also makes you friends",
+      "notFriend": "not your friend yet: accepting also makes you friends, so they'll see your Friends-only trails and courses",
       "accept": "Accept",
       "decline": "Decline",
       "hint": "Declining is quiet: they aren't told.",
@@ -1052,6 +1052,7 @@
         "access": "Accepting gives them access to the course's {count} trail | Accepting gives them access to the course's {count} trail | Accepting gives them access to all {count} trails of the course",
         "accessPrivate": "including {count} private one | including {count} private one | including {count} private ones",
         "confirm": "Give {name} access to every trail of this course?",
+        "confirmFriend": "They'll also become your friend and see your Friends-only trails and courses.",
         "confirmYes": "Yes, accept",
         "confirmNo": "Cancel",
         "nothingToJoin": "Nothing in this course can be joined now: every trail is full or archived. You can still decline."

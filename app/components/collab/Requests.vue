@@ -47,6 +47,8 @@
         </div>
         <div v-if="r.courseId && confirming === key(r)" class="flex flex-col gap-2 sm:items-end" :data-testid="`course-join-confirming-${r.profile.handle}`">
           <span class="text-xs font-bold">{{ $t('join.course.requests.confirm', { name: r.profile.displayName || r.profile.handle }) }}</span>
+          <!-- Approving also makes them a friend, who sees every Friends-only trail and course (owner decision, J25). -->
+          <span v-if="!r.friends" class="text-xs text-muted" :data-testid="`course-join-confirm-friend-${r.profile.handle}`">{{ $t('join.course.requests.confirmFriend') }}</span>
           <div class="flex gap-2">
             <UiBtn size="sm" variant="primary" :disabled="busy" :data-testid="`course-join-confirm-${r.profile.handle}`" @click="confirming = null; emit('decide', r, true)">{{ $t('join.course.requests.confirmYes') }}</UiBtn>
             <UiBtn size="sm" :disabled="busy" :data-testid="`course-join-cancel-${r.profile.handle}`" @click="confirming = null">{{ $t('join.course.requests.confirmNo') }}</UiBtn>

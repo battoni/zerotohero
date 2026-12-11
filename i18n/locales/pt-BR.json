@@ -997,7 +997,7 @@
       "asks": "pede para colaborar nesta trilha",
       "asksOn": "pede para colaborar em",
       "friend": "seu amigo",
-      "notFriend": "ainda não é seu amigo: aceitar também faz vocês amigos",
+      "notFriend": "ainda não é seu amigo: aceitar também faz vocês amigos, e a pessoa passa a ver suas trilhas e cursos de \"Amigos\"",
       "accept": "Aceitar",
       "decline": "Recusar",
       "hint": "Recusar é discreto: a pessoa não fica sabendo.",
@@ -1052,6 +1052,7 @@
         "access": "Aceitar dá acesso à {count} trilha do curso | Aceitar dá acesso à {count} trilha do curso | Aceitar dá acesso a todas as {count} trilhas do curso",
         "accessPrivate": "incluindo {count} privada | incluindo {count} privada | incluindo {count} privadas",
         "confirm": "Dar a {name} acesso a todas as trilhas deste curso?",
+        "confirmFriend": "A pessoa também vira sua amiga e passa a ver suas trilhas e cursos de \"Amigos\".",
         "confirmYes": "Sim, aceitar",
         "confirmNo": "Cancelar",
         "nothingToJoin": "Nenhuma trilha deste curso aceita gente agora: cada uma está lotada ou arquivada. Dá para recusar."

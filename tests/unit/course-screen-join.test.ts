@@ -129,6 +129,9 @@ describe('the course choice screen', () => {
     await w.find('[data-testid="course-join-accept-carla"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="course-join-confirming-carla"]').exists()).toBe(true)
+    // Not a friend yet: the confirm step says approving also makes them a friend (J25).
+    const [pending] = await demo.incomingCourseJoinRequests()
+    expect(w.find('[data-testid="course-join-confirm-friend-carla"]').exists()).toBe(!pending!.friends)
     expect(await demo.incomingCourseJoinRequests()).toHaveLength(1)
     await w.find('[data-testid="course-join-cancel-carla"]').trigger('click')
     await flushPromises()
