@@ -31,14 +31,15 @@
             </span>
             <span class="text-[13px] text-muted">{{ $t('explore.usedBy', { count: tr.copiesCount }, tr.copiesCount) }}</span>
           </div>
+          <div v-if="tr.ownerId !== me?.id" class="mt-auto pt-2">
           <UiBtn
-            v-if="tr.ownerId !== me?.id"
-            variant="primary" size="sm" class="relative z-[2] mt-2 self-start"
+            variant="primary" size="sm" class="relative z-[2]"
             :to="localePath(`/tracks/new?from=${tr.id}`)"
             :data-testid="`explore-use-${tr.id}`"
           >
             {{ $t('explore.use') }}
           </UiBtn>
+          </div>
         </TrackCard>
       </div>
     </UiState>

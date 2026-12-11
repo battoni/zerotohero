@@ -75,12 +75,12 @@
             class="relative flex flex-col overflow-hidden rounded-[20px] bg-surface shadow-soft"
             :data-testid="`course-trail-${tr.id}`"
           >
-            <div class="relative flex items-start justify-between gap-3 overflow-hidden p-4 text-white" :class="`cover-${tr.color}`">
+            <div class="relative flex h-[104px] shrink-0 items-start justify-between gap-3 overflow-hidden p-4 text-white" :class="`cover-${tr.color}`" :data-testid="`course-trail-cover-${tr.id}`">
               <span class="absolute -bottom-10 -right-8 size-28 rounded-full bg-white/15" aria-hidden="true" />
               <div class="relative min-w-0">
                 <span class="text-[12px] font-bold uppercase tracking-wide opacity-85">{{ $t('course.step', { n: i + 1 }) }}</span>
-                <h3 class="mt-1 flex items-start gap-2 text-lg font-extrabold leading-tight">
-                  <span aria-hidden="true">{{ tr.emoji }}</span>
+                <h3 :title="tr.title" class="mt-1 line-clamp-2 text-lg font-extrabold leading-tight [overflow-wrap:anywhere]">
+                  <span aria-hidden="true">{{ tr.emoji }}</span>{{ ' ' }}
                   <NuxtLink :to="localePath(tr.path)" class="after:absolute after:inset-0 after:z-[1] after:content-['']" :data-testid="`course-trail-link-${tr.id}`">{{ tr.title }}</NuxtLink>
                 </h3>
               </div>
@@ -100,7 +100,7 @@
               </span>
               <UiBtn
                 v-if="tr.total && tr.done < tr.total" size="sm" :variant="nextTrail?.id === tr.id ? 'primary' : 'soft'"
-                class="relative z-[2] mt-1 self-start" :to="localePath(tr.path)" :data-testid="`course-trail-continue-${tr.id}`"
+                class="relative z-[2] mt-auto self-start" :to="localePath(tr.path)" :data-testid="`course-trail-continue-${tr.id}`"
               >
                 {{ view.isOwner ? (tr.done ? $t('course.continue') : $t('course.start')) : $t('course.open') }}
               </UiBtn>

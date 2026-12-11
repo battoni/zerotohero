@@ -3,11 +3,11 @@
     class="group relative flex flex-col overflow-hidden rounded-[20px] bg-surface-2 transition-transform focus-within:-translate-y-0.5 hover:-translate-y-0.5"
     :data-testid="`track-card-${track.id}`"
   >
-    <div class="relative flex min-h-[112px] items-start justify-between gap-3 overflow-hidden p-4 text-white" :class="`cover-${track.color}`">
+    <div class="relative flex h-[120px] shrink-0 items-start justify-between gap-3 overflow-hidden p-4 text-white" :class="`cover-${track.color}`" :data-testid="`card-cover-${track.id}`">
       <span class="absolute -bottom-10 -right-8 size-32 rounded-full bg-white/15" aria-hidden="true" />
       <div class="relative min-w-0">
         <span class="text-3xl leading-none" aria-hidden="true">{{ track.emoji }}</span>
-        <component :is="`h${headingLevel}`" :id="titleId" class="mt-2.5 text-lg font-extrabold leading-tight">{{ track.title }}</component>
+        <component :is="`h${headingLevel}`" :id="titleId" :title="track.title" class="mt-2.5 line-clamp-2 text-lg font-extrabold leading-tight [overflow-wrap:anywhere]" :data-testid="`card-title-${track.id}`">{{ track.title }}</component>
       </div>
       <UiProgressRing v-if="showProgress" :value="pct" light class="relative" />
     </div>
@@ -20,7 +20,7 @@
           <span class="text-xs font-bold text-muted">{{ $t('track.next') }}</span>
           <span class="font-bold">{{ track.nextMilestoneTitle }}</span>
         </template>
-        <span class="text-[13px] text-muted">
+        <span class="mt-auto text-[13px] text-muted">
           <span class="num">{{ $t('track.progress', { done: track.done, total: track.total }) }}</span>
           ·
           {{ track.targetDate ? $t('track.until', { date: formatDate(track.targetDate, locale) }) : $t('track.noDate') }}
