@@ -437,11 +437,20 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     state.kudos = state.kudos.filter(k => !gone.has(k.activityId))
   }
 
-  /** Mirrors collab_drop_member: progress, pending suggestions and completion activities go (C9). */
+  /**
+   * Mirrors collab_drop_member: progress, pending suggestions and completion activities go
+   * (C9), and a follow too unless the trail's visibility still shows it to the person.
+   */
   const dropMember = (trackId: string, userId: string) => {
     state.collabProgress = state.collabProgress.filter(r => !(r.trackId === trackId && r.userId === userId))
     state.suggestions = state.suggestions.filter(x => !(x.trackId === trackId && x.authorId === userId && x.status === 'pending'))
     dropActivities(a => a.trackId === trackId && a.actorId === userId && a.type === 'milestone_completed')
+    const t = trackById(trackId)
+    const stillVisible = !!t && t.ownerId !== userId && (t.visibility === 'public' || (t.visibility === 'friends' && areFriends(t.ownerId, userId)))
+    if (!stillVisible) {
+      state.follows = state.follows.filter(f => !(f.trackId === trackId && f.userId === userId))
+      dropActivities(a => a.trackId === trackId && a.actorId === userId && a.type === 'track_followed')
+    }
     state.collaborators = state.collaborators.filter(c => !(c.trackId === trackId && c.userId === userId))
   }
 
@@ -887,8 +896,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     async setKudos(activityId, on) {
       const a = state.activities.find(x => x.id === activityId)
       const t = a && trackById(a.trackId)
-      // Cheering follows the friends rule (C10); members who are not friends only see.
-      if (!a || !t || !(a.actorId === state.meId || (areFriends(a.actorId, state.meId) && canView(t)))) throw new RepoError('not_found')
+      // Whoever sees the item cheers it (can_view_activity): friends, and fellow members of the trail.
+      if (!a || !t || !canSeeActivity(a, t)) throw new RepoError('not_found')
       if (a.actorId === state.meId) throw new RepoError('forbidden')
       const has = state.kudos.some(k => k.activityId === activityId && k.userId === state.meId)
       if (on && !has) state.kudos.push({ activityId, userId: state.meId })

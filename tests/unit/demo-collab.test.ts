@@ -85,6 +85,47 @@ describe('membership', () => {
     expect(await repo.listSharedTracks()).toEqual([])
   })
 
+  it('a follow made while a member goes with the membership, unless the trail is still visible', async () => {
+    const python = (await repo.listMyTracks()).find(t => t.title === 'Python foundations')! // visibility: friends
+    await repo.inviteCollaborator(python.id, 'u-luiza')
+    repo.switchUser('u-luiza')
+    await repo.respondInvite(python.id, true)
+    await repo.setFollowing(python.id, true)
+    repo.switchUser(DEMO_ME)
+    // Still Alex's friend: the trail stays visible to her, so the follow stays.
+    await repo.removeCollaborator(python.id, 'u-luiza')
+    expect((await repo.getTrack(python.id))!.followers.map(f => f.handle)).toContain('luiza')
+
+    await repo.inviteCollaborator(python.id, 'u-luiza')
+    repo.switchUser('u-luiza')
+    await repo.respondInvite(python.id, true)
+    repo.switchUser(DEMO_ME)
+    await repo.removeFriend('u-luiza') // the collaboration survives an unfriending (C11)
+    await repo.removeCollaborator(python.id, 'u-luiza')
+    expect((await repo.getTrack(python.id))!.followers.map(f => f.handle)).not.toContain('luiza')
+    expect((await repo.feed()).some(f => f.type === 'track_followed' && f.actor.handle === 'luiza' && f.track.id === python.id)).toBe(false)
+    repo.switchUser('u-luiza')
+    expect(await repo.getTrack(python.id)).toBeNull()
+  })
+
+  it('a removed collaborator\'s actions answer not found, and the trail is gone from their lists', async () => {
+    const before = await ids(VUE)
+    repo.switchUser('u-luiza')
+    await repo.removeCollaborator(VUE, DEMO_ME)
+    repo.switchUser(DEMO_ME)
+    for (const action of [
+      () => repo.completeSharedMilestone(before.find(m => !m.completedAt)!.id),
+      () => repo.reopenSharedMilestone(before.find(m => m.completedAt)!.id),
+      () => repo.suggestChange(VUE, { kind: 'add_phase', payload: { title: 'Late' } }),
+      () => repo.removeCollaborator(VUE, DEMO_ME),
+    ]) {
+      await expect(action()).rejects.toMatchObject({ code: 'not_found' })
+    }
+    expect((await repo.getTrack(VUE))?.isCollaborator ?? false).toBe(false)
+    expect(await repo.listSharedTracks()).toEqual([])
+    expect(await repo.collaboration(VUE)).toBeNull()
+  })
+
   it('ending the collaboration removes everyone', async () => {
     await repo.endCollaboration(PORTFOLIO)
     expect((await repo.collaboration(PORTFOLIO))!.members).toHaveLength(1)
@@ -177,6 +218,28 @@ describe('own progress', () => {
     const before = (await repo.myCompletionsSince(since)).length
     await repo.completeSharedMilestone(open.id)
     expect((await repo.myCompletionsSince(since)).length).toBe(before + 1)
+  })
+
+  it('a member who is not the author\'s friend sees the completion in the feed and can cheer it', async () => {
+    const python = (await repo.listMyTracks()).find(t => t.title === 'Python foundations')!
+    for (const who of ['u-luiza', 'u-rafa']) {
+      repo.switchUser(DEMO_ME)
+      await repo.inviteCollaborator(python.id, who)
+      repo.switchUser(who)
+      await repo.respondInvite(python.id, true)
+    }
+    repo.switchUser('u-luiza')
+    await repo.removeFriend('u-rafa')
+    await repo.completeSharedMilestone((await ids(python.id))[0]!.id)
+    repo.switchUser('u-rafa')
+    const item = (await repo.feed()).find(f => f.type === 'milestone_completed' && f.actor.handle === 'luiza' && f.track.id === python.id)!
+    expect(item).toBeTruthy()
+    await repo.setKudos(item.id, true)
+    expect((await repo.feed()).find(f => f.id === item.id)).toMatchObject({ kudosCount: 1, kudosByMe: true })
+    // Someone outside the trail and not her friend neither sees nor cheers it.
+    repo.switchUser('u-bruno')
+    expect((await repo.feed()).some(f => f.id === item.id)).toBe(false)
+    await expect(repo.setKudos(item.id, true)).rejects.toMatchObject({ code: 'not_found' })
   })
 
   it('the owner reopening theirs keeps a member\'s feed item', async () => {

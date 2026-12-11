@@ -16,6 +16,10 @@
 -- ---------------------------------------------------------------------------
 -- (1) Shape of a suggestion's payload (C4), the same limits as a milestone.
 -- ---------------------------------------------------------------------------
+-- The payload is stored as the RPCs normalized it (collab_payload_normalize), so the
+-- lengths below are measured on the stored text itself: nothing longer than the limits
+-- is ever kept, padding included. 64 KB bounds the whole value before anything else
+-- (the largest valid payload, 4000-character notes and 10 links of 2048, is ~45 KB).
 create function public.collab_payload_valid(p_kind text, p jsonb)
 returns boolean
 language plpgsql
@@ -28,7 +32,7 @@ declare
   v_field text;
   v_max integer;
 begin
-  if p is null or jsonb_typeof(p) <> 'object' then
+  if p is null or jsonb_typeof(p) <> 'object' or octet_length(p::text) > 65536 then
     return false;
   end if;
   if p_kind = 'add_phase' then
@@ -53,7 +57,7 @@ begin
   if p ? 'title' then
     if jsonb_typeof(p -> 'title') <> 'string'
       or btrim(p ->> 'title', E' \t\r\n') = ''
-      or char_length(btrim(p ->> 'title', E' \t\r\n')) > v_title_max then
+      or char_length(p ->> 'title') > v_title_max then
       return false;
     end if;
   end if;
@@ -65,7 +69,7 @@ begin
         continue;
       end if;
       if jsonb_typeof(p -> v_field) <> 'string'
-        or char_length(btrim(p ->> v_field, E' \t\r\n')) > v_max then
+        or char_length(p ->> v_field) > v_max then
         return false;
       end if;
     end if;
@@ -75,6 +79,48 @@ begin
     return false;
   end if;
   return true;
+end;
+$$;
+
+-- The payload as it is stored: text trimmed of spaces and line breaks, blank optional
+-- text as null, links with their title and url trimmed (the same trimming update_track
+-- does). Anything that is not the expected shape is left alone for collab_payload_valid
+-- to refuse.
+create function public.collab_payload_normalize(p jsonb)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_out jsonb := '{}'::jsonb;
+  v_key text;
+  v_val jsonb;
+  v_text text;
+begin
+  if p is null or jsonb_typeof(p) <> 'object' then
+    return p;
+  end if;
+  for v_key, v_val in select * from jsonb_each(p) loop
+    if jsonb_typeof(v_val) = 'string' then
+      v_text := btrim(v_val #>> '{}', E' \t\r\n');
+      if v_key <> 'title' and v_text = '' then
+        v_out := v_out || jsonb_build_object(v_key, 'null'::jsonb);
+      else
+        v_out := v_out || jsonb_build_object(v_key, v_text);
+      end if;
+    elsif v_key = 'resources' and jsonb_typeof(v_val) = 'array'
+      and not exists (select 1 from jsonb_array_elements(v_val) r
+                      where jsonb_typeof(r) <> 'object' or jsonb_typeof(r -> 'title') <> 'string' or jsonb_typeof(r -> 'url') <> 'string') then
+      v_out := v_out || jsonb_build_object(v_key, (
+        select coalesce(jsonb_agg(r || jsonb_build_object('title', btrim(r ->> 'title', E' \t\r\n'), 'url', btrim(r ->> 'url', E' \t\r\n')) order by i), '[]'::jsonb)
+        from jsonb_array_elements(v_val) with ordinality as e(r, i)
+      ));
+    else
+      v_out := v_out || jsonb_build_object(v_key, v_val);
+    end if;
+  end loop;
+  return v_out;
 end;
 $$;
 
@@ -112,6 +158,8 @@ create table public.track_suggestions (
   decided_by       uuid references public.profiles (id) on delete set null,
   decided_at       timestamptz,
   created_at       timestamptz not null default now(),
+  constraint track_suggestions_payload_size check (octet_length(payload::text) <= 65536),
+  constraint track_suggestions_applied_size check (applied_payload is null or octet_length(applied_payload::text) <= 65536),
   constraint track_suggestions_payload_valid check (public.collab_payload_valid(kind, payload)),
   constraint track_suggestions_applied_valid check (applied_payload is null or public.collab_payload_valid(kind, applied_payload)),
   constraint track_suggestions_decided check ((status = 'pending') = (decided_at is null))
@@ -133,6 +181,10 @@ create table public.collab_progress (
   learned             text constraint collab_progress_learned check (char_length(learned) between 1 and 4000),
   created_at          timestamptz not null default now(),
   primary key (milestone_id, user_id),
+  -- Only a member has progress: removing the membership takes the rows with it, and a
+  -- completion racing a removal fails on this key instead of leaving an orphan (C9).
+  constraint collab_progress_member foreign key (track_id, user_id)
+    references public.track_collaborators (track_id, user_id) on delete cascade,
   constraint collab_progress_evidence check (
     case evidence_kind
       when 'link' then evidence_url is not null
@@ -219,6 +271,14 @@ $$;
 
 -- Removes a member's footprint on a trail (C9): progress, pending suggestions and the
 -- completion activities (their cheers go with them), then the membership itself.
+-- A follow they made while a member goes too (with its feed item), unless the trail's
+-- visibility still lets them see it.
+--
+-- Locking (C9, no rows from non-members): every caller holds the tracks row FOR UPDATE
+-- first; this locks the membership row next. The collaborator writes take the same two
+-- locks in the same order (tracks, then membership), so a completion or a suggestion
+-- either lands before the removal (and is deleted here) or waits and then finds no
+-- membership. collab_progress also has a foreign key to the membership.
 create function public.collab_drop_member(p_track uuid, p_user uuid)
 returns void
 language plpgsql
@@ -226,9 +286,18 @@ security definer
 set search_path = ''
 as $$
 begin
+  perform 1 from public.track_collaborators where track_id = p_track and user_id = p_user for update;
   delete from public.collab_progress where track_id = p_track and user_id = p_user;
   delete from public.track_suggestions where track_id = p_track and author_id = p_user and status = 'pending';
   delete from public.activities where track_id = p_track and actor_id = p_user and type = 'milestone_completed';
+  if not exists (
+    select 1 from public.tracks t
+    where t.id = p_track and t.owner_id <> p_user
+      and (t.visibility = 'public' or (t.visibility = 'friends' and public.are_friends(t.owner_id, p_user)))
+  ) then
+    delete from public.track_follows where track_id = p_track and user_id = p_user;
+    delete from public.activities where track_id = p_track and actor_id = p_user and type = 'track_followed';
+  end if;
   delete from public.track_collaborators where track_id = p_track and user_id = p_user;
 end;
 $$;
@@ -269,6 +338,28 @@ create policy "tracks: collaborators read" on public.tracks
 -- Members see each other's activity on the trail they share, friends or not.
 create policy "activities: members of a shared trail" on public.activities
   for select to authenticated using (public.are_track_members(track_id, actor_id));
+
+-- Latest can_view_activity (20260917000100) plus fellow members: what decides who sees
+-- the cheers on an item and who may cheer it (kudos policies). A member who is not the
+-- author's friend sees the item through the policy above, so they see and give "boa!"
+-- like a friend would, instead of a button that fails.
+create or replace function public.can_view_activity(p_activity_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.activities a
+    where a.id = p_activity_id
+      and (
+        a.actor_id = (select auth.uid())
+        or (public.are_friends(a.actor_id, (select auth.uid())) and public.can_view_track(a.track_id))
+        or public.are_track_members(a.track_id, a.actor_id)
+      )
+  );
+$$;
 
 create policy "collaborators: owner, the person, and fellow members" on public.track_collaborators
   for select to authenticated using (
@@ -410,7 +501,8 @@ declare
   v_me uuid := public.collab_caller();
   v_owner uuid;
 begin
-  select owner_id into v_owner from public.tracks where id = p_track;
+  -- Tracks row first, as every collaboration write (see collab_drop_member).
+  select owner_id into v_owner from public.tracks where id = p_track for update;
   if v_owner is null or (v_owner <> v_me and p_user is distinct from v_me)
     or not exists (select 1 from public.track_collaborators where track_id = p_track and user_id = p_user) then
     raise exception 'collaborator not found' using errcode = 'P0002';
@@ -429,10 +521,11 @@ declare
   v_me uuid := public.collab_caller();
   v_user uuid;
 begin
-  if not exists (select 1 from public.tracks where id = p_track and owner_id = v_me) then
+  perform 1 from public.tracks where id = p_track and owner_id = v_me for update;
+  if not found then
     raise exception 'trail not found' using errcode = 'P0002';
   end if;
-  for v_user in select user_id from public.track_collaborators where track_id = p_track loop
+  for v_user in select user_id from public.track_collaborators where track_id = p_track order by user_id loop
     perform public.collab_drop_member(p_track, v_user);
   end loop;
   delete from public.track_suggestions where track_id = p_track and status = 'pending';
@@ -451,15 +544,18 @@ as $$
 declare
   v_me uuid := public.collab_caller();
   v_id uuid;
+  v_payload jsonb;
 begin
-  if not exists (
-    select 1 from public.track_collaborators
+  -- Locks the trail (concurrent suggestions cannot both pass the cap), then the
+  -- membership, in the order of collab_drop_member: a removal running now either
+  -- finishes first (and the check below fails) or waits and deletes this suggestion.
+  perform 1 from public.tracks where id = p_track for update;
+  perform 1 from public.track_collaborators
     where track_id = p_track and user_id = v_me and status = 'accepted'
-  ) then
+    for share;
+  if not found then
     raise exception 'trail not found' using errcode = 'P0002';
   end if;
-  -- Locks the trail so concurrent suggestions cannot both pass the cap.
-  perform 1 from public.tracks where id = p_track for update;
   if p_kind = 'add_milestone' then
     if p_milestone is not null or not exists (select 1 from public.phases where id = p_phase and track_id = p_track) then
       raise exception 'phase not found' using errcode = 'P0002';
@@ -475,14 +571,19 @@ begin
   else
     raise exception 'unknown suggestion kind' using errcode = '22023';
   end if;
-  if not public.collab_payload_valid(p_kind, p_payload) then
+  -- Stored trimmed, so the limits hold on what is kept (padding is not free storage).
+  if p_payload is null or octet_length(p_payload::text) > 65536 then
+    raise exception 'invalid suggestion' using errcode = '22023';
+  end if;
+  v_payload := public.collab_payload_normalize(p_payload);
+  if not public.collab_payload_valid(p_kind, v_payload) then
     raise exception 'invalid suggestion' using errcode = '22023';
   end if;
   if (select count(*) from public.track_suggestions where track_id = p_track and status = 'pending') >= 50 then
     raise exception 'a trail has at most 50 pending suggestions' using errcode = '23514';
   end if;
   insert into public.track_suggestions (track_id, author_id, kind, phase_id, milestone_id, payload, message)
-  values (p_track, v_me, p_kind, p_phase, p_milestone, p_payload, nullif(btrim(p_message, E' \t\r\n'), ''))
+  values (p_track, v_me, p_kind, p_phase, p_milestone, v_payload, nullif(btrim(p_message, E' \t\r\n'), ''))
   returning id into v_id;
   return v_id;
 end;
@@ -521,9 +622,19 @@ declare
   v jsonb;
   v_target uuid;
   v_pos integer;
+  v_track uuid;
+  v_edited jsonb;
 begin
-  select * into s from public.track_suggestions where id = p_id for update;
-  if s.id is null or not exists (select 1 from public.tracks where id = s.track_id and owner_id = v_me) then
+  -- The trail first (the order of every collaboration write and of update_track, which
+  -- updates the tracks row before it touches phases and milestones), so concurrent
+  -- accepts and edits cannot pass the 20/200 caps together or take the same position.
+  select track_id into v_track from public.track_suggestions where id = p_id;
+  perform 1 from public.tracks where id = v_track and owner_id = v_me for update;
+  if not found then
+    raise exception 'suggestion not found' using errcode = 'P0002';
+  end if;
+  select * into s from public.track_suggestions where id = p_id and track_id = v_track for update;
+  if s.id is null then
     raise exception 'suggestion not found' using errcode = 'P0002';
   end if;
   if s.status <> 'pending' then
@@ -535,7 +646,13 @@ begin
     return null;
   end if;
 
-  v := coalesce(nullif(p_payload, 'null'::jsonb), s.payload);
+  if p_payload is not null and p_payload <> 'null'::jsonb then
+    if octet_length(p_payload::text) > 65536 then
+      raise exception 'invalid suggestion' using errcode = '22023';
+    end if;
+    v_edited := public.collab_payload_normalize(p_payload);
+  end if;
+  v := coalesce(v_edited, s.payload);
   if not public.collab_payload_valid(s.kind, v) then
     raise exception 'invalid suggestion' using errcode = '22023';
   end if;
@@ -581,7 +698,7 @@ begin
   update public.tracks set updated_at = now() where id = s.track_id;
   update public.track_suggestions set
     status = 'accepted',
-    applied_payload = case when p_payload is not null and p_payload <> 'null'::jsonb then v end,
+    applied_payload = v_edited,
     decided_by = v_me,
     decided_at = now()
   where id = p_id;
@@ -604,9 +721,13 @@ declare
   v_at timestamptz := coalesce(p_completed_at, now());
   v_kind text;
 begin
+  -- Tracks row, then membership: the order of collab_drop_member (see there). KEY SHARE
+  -- is enough to wait for a removal (FOR UPDATE) without serializing completions.
+  perform 1 from public.tracks t join public.milestones m on m.track_id = t.id where m.id = p_milestone for key share of t;
   select m.track_id into v_track from public.milestones m
     join public.track_collaborators c on c.track_id = m.track_id and c.user_id = v_me and c.status = 'accepted'
-    where m.id = p_milestone;
+    where m.id = p_milestone
+    for share of c;
   if v_track is null then
     raise exception 'milestone not found' using errcode = 'P0002';
   end if;
@@ -648,9 +769,11 @@ declare
   v_me uuid := public.collab_caller();
   v_track uuid;
 begin
+  perform 1 from public.tracks t join public.milestones m on m.track_id = t.id where m.id = p_milestone for key share of t;
   select m.track_id into v_track from public.milestones m
     join public.track_collaborators c on c.track_id = m.track_id and c.user_id = v_me and c.status = 'accepted'
-    where m.id = p_milestone;
+    where m.id = p_milestone
+    for share of c;
   if v_track is null then
     raise exception 'milestone not found' using errcode = 'P0002';
   end if;
@@ -726,6 +849,7 @@ as $$
 $$;
 
 revoke execute on function public.collab_payload_valid(text, jsonb) from public, anon;
+revoke execute on function public.collab_payload_normalize(jsonb) from public, anon;
 revoke execute on function public.invite_collaborator(uuid, uuid) from public, anon;
 revoke execute on function public.respond_collab_invite(uuid, boolean) from public, anon;
 revoke execute on function public.remove_collaborator(uuid, uuid) from public, anon;
@@ -740,6 +864,7 @@ revoke execute on function public.track_members_progress(uuid) from public, anon
 revoke execute on function public.collab_badges() from public, anon;
 
 grant execute on function public.collab_payload_valid(text, jsonb) to authenticated;
+grant execute on function public.collab_payload_normalize(jsonb) to authenticated;
 grant execute on function public.invite_collaborator(uuid, uuid) to authenticated;
 grant execute on function public.respond_collab_invite(uuid, boolean) to authenticated;
 grant execute on function public.remove_collaborator(uuid, uuid) to authenticated;

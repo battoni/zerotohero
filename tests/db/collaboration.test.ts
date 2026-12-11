@@ -479,9 +479,70 @@ describe('AI tokens', () => {
   })
 
   it('every restrictive policy on the new tables refuses a client_id', async () => {
-    const r = await rows<{ tablename: string, cmd: string }>(db, `select tablename, cmd from pg_policies where schemaname = 'public' and permissive = 'RESTRICTIVE' and tablename = any($1) order by 1, 2`, [[...NEW_TABLES]])
+    const r = await rows<{ tablename: string, cmd: string, qual: string | null, with_check: string | null }>(db,
+      `select tablename, cmd, qual, with_check from pg_policies where schemaname = 'public' and permissive = 'RESTRICTIVE' and tablename = any($1) order by 1, 2`, [[...NEW_TABLES]])
     expect(r).toHaveLength(9)
-    expect(new Set(r.map(x => x.cmd))).toEqual(new Set(['INSERT', 'UPDATE', 'DELETE']))
+    const deny = /auth\.jwt\(\) ->> 'client_id'::text\)\) IS NULL/
+    for (const table of NEW_TABLES) {
+      const mine = r.filter(x => x.tablename === table)
+      expect(new Set(mine.map(x => x.cmd))).toEqual(new Set(['INSERT', 'UPDATE', 'DELETE']))
+      for (const p of mine) {
+        // INSERT has only WITH CHECK, DELETE only USING, UPDATE both: each is the deny expression.
+        if (p.cmd !== 'INSERT') expect(p.qual).toMatch(deny)
+        if (p.cmd !== 'DELETE') expect(p.with_check).toMatch(deny)
+      }
+    }
+  })
+
+  it('the restrictive layer alone still refuses an AI token when writing is granted', async () => {
+    // Opens the tables for a moment (privilege and a permissive policy, rolled back): the
+    // person's own session can then write, and an AI token still cannot.
+    const attempt = async (user: string, ai: boolean, sql: string, params: unknown[]) => {
+      await db.exec('savepoint attempt')
+      try {
+        await db.query(`select set_config('request.jwt.claim.sub', $1, true)`, [user])
+        await db.query(`select set_config('request.jwt.claims', $1, true)`, [ai ? JSON.stringify({ sub: user, role: 'authenticated', client_id: 'claude-ai' }) : ''])
+        await db.exec('set local role authenticated')
+        const res = await db.query(sql, params)
+        return { affected: res.affectedRows ?? 0, error: null as string | null }
+      }
+      catch (e) {
+        return { affected: 0, error: (e as Error).message }
+      }
+      finally {
+        await db.exec('rollback to savepoint attempt')
+        await db.exec('reset role')
+      }
+    }
+    const writes: [string, string, unknown[]][] = [
+      [ana, 'insert into public.track_collaborators (track_id, user_id, invited_by) values ($1, $2, $3)', [shared, carla, ana]],
+      [rafa, `insert into public.track_suggestions (track_id, author_id, kind, payload) values ($1, $2, 'add_phase', '{"title":"x"}')`, [shared, rafa]],
+      [rafa, 'insert into public.collab_progress (milestone_id, user_id, track_id) values ($1, $2, $3)', [laterM, rafa, shared]],
+    ]
+    for (const table of NEW_TABLES) {
+      writes.push([ana, `update public.${table} set created_at = created_at where track_id = $1`, [shared]])
+      writes.push([ana, `delete from public.${table} where track_id = $1`, [shared]])
+    }
+    await db.exec('begin')
+    try {
+      for (const table of NEW_TABLES) {
+        await db.exec(`grant insert, update, delete on public.${table} to authenticated`)
+        await db.exec(`create policy "test: open" on public.${table} for all to authenticated using (true) with check (true)`)
+      }
+      for (const [user, sql, params] of writes) {
+        const person = await attempt(user, false, sql, params)
+        expect(person.error, sql).toBeNull()
+        expect(person.affected, sql).toBeGreaterThan(0)
+        const ai = await attempt(user, true, sql, params)
+        // Insert's and update's WITH CHECK raise; update's and delete's USING hide every row.
+        if (ai.error) expect(ai.error, sql).toMatch(/row-level security/)
+        else expect(ai.affected, sql).toBe(0)
+      }
+    }
+    finally {
+      await db.exec('rollback')
+    }
+    expect(await rows(db, `select count(*)::int as n from pg_policies where policyname = 'test: open'`)).toEqual([{ n: 0 }])
   })
 
   it('no new function turns the RPC flag on: still only the four write RPCs call set_config', async () => {
@@ -547,5 +608,150 @@ describe('copies and deletes', () => {
     await q(ana, 'delete from public.tracks where id = $1', [shared])
     for (const table of NEW_TABLES) expect(await rows(db, `select * from public.${table} where track_id = $1`, [shared])).toEqual([])
     expect(await q(rafa, 'select * from public.collab_badges()')).toEqual([{ invites: 0, suggestions: 0 }])
+  })
+})
+
+describe('after the review: stored payloads, removal races, follows, evidence and the feed', () => {
+  let t: string
+  let tPhase: string
+  let m1: string, m2: string
+
+  beforeAll(async () => {
+    t = await create(ana, 'Review trail', 'private', [{ title: 'P', milestones: [{ title: 'One' }, { title: 'Two' }] }])
+    const ms = await milestones(t)
+    ;[m1, m2] = [ms[0]!.id, ms[1]!.id]
+    tPhase = ms[0]!.phase_id
+    for (const who of [rafa, lu]) {
+      await invite(ana, t, who)
+      await respond(who, t, true)
+    }
+  })
+
+  const stored = async (id: string) => (await rows<{ payload: unknown, applied_payload: unknown }>(db, 'select payload, applied_payload from public.track_suggestions where id = $1', [id]))[0]!
+
+  it('a whitespace-padded payload is stored trimmed, blank optional text as null', async () => {
+    const id = await suggest(rafa, t, 'add_milestone', tPhase, null, {
+      title: `  ${'t'.repeat(140)}${' '.repeat(3000)}`,
+      tag: '   ',
+      notes: `\n\n  Read it  \n${' '.repeat(5000)}`,
+      practice: ' \t ',
+      done_when: '  Explained  ',
+      resources: [{ title: '  RFC  ', url: '  https://example.com/rfc  ', kind: 'docs', cost: 'free' }],
+    })
+    expect((await stored(id)).payload).toEqual({
+      title: 't'.repeat(140),
+      tag: null,
+      notes: 'Read it',
+      practice: null,
+      done_when: 'Explained',
+      resources: [{ title: 'RFC', url: 'https://example.com/rfc', kind: 'docs', cost: 'free' }],
+    })
+    // The owner's edited version is stored trimmed too.
+    await decide(ana, id, true, { title: '  Edited  ', notes: `  ${' '.repeat(2000)}` })
+    expect((await stored(id)).applied_payload).toEqual({ title: 'Edited', notes: null })
+  })
+
+  it('an oversize raw payload is refused before anything is stored', async () => {
+    const count = async () => (await rows<{ n: number }>(db, 'select count(*)::int as n from public.track_suggestions where track_id = $1', [t]))[0]!.n
+    const before = await count()
+    await expect(suggest(rafa, t, 'add_milestone', tPhase, null, { title: 'ok', notes: `${' '.repeat(70_000)}x` })).rejects.toThrow(/invalid suggestion/)
+    await expect(suggest(rafa, t, 'add_milestone', tPhase, null, { title: 'ok', notes: 'n'.repeat(4001) })).rejects.toThrow(/invalid suggestion/)
+    expect(await count()).toBe(before)
+    const id = await suggest(rafa, t, 'add_phase', null, null, { title: 'Edit me' })
+    await expect(decide(ana, id, true, { title: `${' '.repeat(70_000)}x` })).rejects.toThrow(/invalid suggestion/)
+    expect((await suggestionRow(id))!.status).toBe('pending')
+    await decide(ana, id, false)
+    // The table itself caps both payloads.
+    expect((await rows<{ conname: string }>(db, `select conname from pg_constraint where conrelid = 'public.track_suggestions'::regclass and conname like '%size' order by 1`)).map(r => r.conname))
+      .toEqual(['track_suggestions_applied_size', 'track_suggestions_payload_size'])
+  })
+
+  it('collab_progress needs a membership (foreign key, cascade on removal)', async () => {
+    const fk = await rows<{ ref: string, del: string, cols: string }>(db, `
+      select confrelid::regclass::text as ref, confdeltype::text as del,
+             (select string_agg(a.attname, ',' order by k.n) from unnest(conkey) with ordinality k(attnum, n) join pg_attribute a on a.attrelid = conrelid and a.attnum = k.attnum) as cols
+        from pg_constraint where conname = 'collab_progress_member'`)
+    expect(fk).toEqual([{ ref: 'track_collaborators', del: 'c', cols: 'track_id,user_id' }])
+    // Even past every RPC (as the database owner), a non-member's row cannot exist.
+    await expect(db.query('insert into public.collab_progress (milestone_id, user_id, track_id) values ($1, $2, $3)', [m1, carla, t]))
+      .rejects.toThrow(/collab_progress_member/)
+  })
+
+  it('every collaborator write and every removal takes the trail and membership locks, in that order', async () => {
+    const src = async (name: string) => (await rows<{ s: string }>(db, 'select prosrc as s from pg_proc where proname = $1', [name]))[0]!.s.toLowerCase()
+    const inOrder = (s: string, a: RegExp, b: RegExp) => {
+      const i = s.search(a)
+      const j = s.search(b)
+      expect(i, String(a)).toBeGreaterThanOrEqual(0)
+      expect(j, String(b)).toBeGreaterThan(i)
+    }
+    inOrder(await src('suggest_change'), /public\.tracks where id = p_track for update/, /track_collaborators[\s\S]*?for share/)
+    for (const f of ['complete_shared_milestone', 'reopen_shared_milestone']) inOrder(await src(f), /for key share of t/, /for share of c/)
+    inOrder(await src('remove_collaborator'), /public\.tracks where id = p_track for update/, /perform public\.collab_drop_member/)
+    inOrder(await src('end_collaboration'), /public\.tracks where id = p_track and owner_id = v_me for update/, /perform public\.collab_drop_member/)
+    inOrder(await src('collab_drop_member'), /track_collaborators where track_id = p_track and user_id = p_user for update/, /delete from public\.collab_progress/)
+    inOrder(await src('decide_suggestion'), /public\.tracks where id = v_track and owner_id = v_me for update/, /track_suggestions where id = p_id and track_id = v_track for update/)
+  })
+
+  it('the owner deleting a milestone takes collaborators\' progress, feed items and cheers with it', async () => {
+    expect(await completeShared(rafa, m2, { evidence: { kind: 'note', body: 'mine' } })).toBe(true)
+    const act = (await rows<{ id: string }>(db, `select id from public.activities where actor_id = $1 and milestone_id = $2`, [rafa, m2]))[0]!.id
+    await q(ana, 'insert into public.kudos (activity_id, user_id) values ($1, $2)', [act, ana])
+    const keep = (await milestones(t)).filter(m => m.id !== m2)
+    await q(ana, 'select public.update_track($1, $2)', [t, JSON.stringify({
+      title: 'Review trail', phases: [{ id: tPhase, title: 'P', milestones: keep.map(m => ({ id: m.id, title: m.title })) }],
+    })])
+    expect(await rows(db, 'select * from public.collab_progress where milestone_id = $1', [m2])).toEqual([])
+    expect(await rows(db, 'select id from public.activities where id = $1', [act])).toEqual([])
+    expect(await rows(db, 'select * from public.kudos where activity_id = $1', [act])).toEqual([])
+  })
+
+  it('a member who is not the author\'s friend sees the completion and can cheer it; others cannot', async () => {
+    expect(await completeShared(rafa, m1)).toBe(true)
+    const act = (await rows<{ id: string }>(db, `select id from public.activities where actor_id = $1 and milestone_id = $2`, [rafa, m1]))[0]!.id
+    // lu and rafa are not friends; carla is ana's friend but not a member.
+    expect(await q(lu, 'select id from public.activities where id = $1', [act])).toEqual([{ id: act }])
+    await q(lu, 'insert into public.kudos (activity_id, user_id) values ($1, $2)', [act, lu])
+    await q(ana, 'insert into public.kudos (activity_id, user_id) values ($1, $2)', [act, ana])
+    expect((await q(lu, 'select user_id from public.kudos where activity_id = $1', [act])).length).toBe(2)
+    await expect(q(carla, 'insert into public.kudos (activity_id, user_id) values ($1, $2)', [act, carla])).rejects.toThrow(/row-level security/)
+    await expect(q(bruno, 'insert into public.kudos (activity_id, user_id) values ($1, $2)', [act, bruno])).rejects.toThrow(/row-level security/)
+    await expect(q(rafa, 'insert into public.kudos (activity_id, user_id) values ($1, $2)', [act, rafa])).rejects.toThrow(/row-level security/)
+  })
+
+  it('an accepted collaborator cannot add evidence or files to the owner\'s milestone', async () => {
+    for (const owner of [ana, rafa]) {
+      await expect(q(rafa, `insert into public.evidences (milestone_id, owner_id, kind, body) values ($1, $2, 'note', 'sneaky')`, [m1, owner]))
+        .rejects.toThrow(/row-level security/)
+    }
+    await expect(q(rafa, `insert into storage.objects (bucket_id, name) values ('evidence', $1)`, [`${ana}/${m1}/proof.pdf`])).rejects.toThrow(/row-level security/)
+    expect(await rows(db, 'select count(*)::int as n from public.evidences where milestone_id = $1', [m1])).toEqual([{ n: 0 }])
+  })
+
+  it('removal leaves nothing of the member: progress, pending suggestions, feed items, cheers, and a follow of a trail they can no longer see', async () => {
+    // rafa follows the private trail while a member (can_view_track lets him).
+    await q(rafa, 'insert into public.track_follows (user_id, track_id) values ($1, $2)', [rafa, t])
+    const pending = await suggest(rafa, t, 'add_phase', null, null, { title: 'Pending' })
+    await q(ana, 'select public.remove_collaborator($1, $2)', [t, rafa])
+    expect(await rows(db, 'select * from public.collab_progress where track_id = $1 and user_id = $2', [t, rafa])).toEqual([])
+    expect(await rows(db, 'select id from public.track_suggestions where id = $1', [pending])).toEqual([])
+    expect(await rows(db, 'select type from public.activities where track_id = $1 and actor_id = $2', [t, rafa])).toEqual([])
+    expect(await rows(db, 'select * from public.track_follows where track_id = $1 and user_id = $2', [t, rafa])).toEqual([])
+    expect(await rows(db, 'select k.* from public.kudos k join public.activities a on a.id = k.activity_id where a.track_id = $1 and a.actor_id = $2', [t, rafa])).toEqual([])
+    // Back to nothing: no write lands for a non-member.
+    await expect(suggest(rafa, t, 'add_phase', null, null, { title: 'Back?' })).rejects.toThrow(/trail not found/)
+    await expect(completeShared(rafa, m1)).rejects.toThrow(/milestone not found/)
+    await expect(q(rafa, 'select public.reopen_shared_milestone($1)', [m1])).rejects.toThrow(/milestone not found/)
+  })
+
+  it('a follow survives removal when the trail is still visible to the person', async () => {
+    await q(ana, 'update public.tracks set visibility = $1 where id = $2', ['friends', t])
+    await invite(ana, t, rafa)
+    await respond(rafa, t, true)
+    await q(rafa, 'insert into public.track_follows (user_id, track_id) values ($1, $2)', [rafa, t])
+    await q(rafa, 'select public.remove_collaborator($1, $2)', [t, rafa])
+    expect(await rows(db, 'select user_id from public.track_follows where track_id = $1 and user_id = $2', [t, rafa])).toEqual([{ user_id: rafa }])
+    expect(await rows(db, 'select type from public.activities where track_id = $1 and actor_id = $2', [t, rafa])).toEqual([{ type: 'track_followed' }])
+    await q(ana, 'delete from public.tracks where id = $1', [t])
   })
 })

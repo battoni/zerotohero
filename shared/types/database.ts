@@ -163,7 +163,7 @@ export interface Database {
         kind: SuggestionKind
         phase_id: string | null
         milestone_id: string | null
-        /** Checked by collab_payload_valid(kind, payload). */
+        /** Stored as collab_payload_normalize returns it; checked by collab_payload_valid(kind, payload). */
         payload: Json
         message: string | null
         status: SuggestionStatus
@@ -213,6 +213,7 @@ export interface Database {
       milestone_resources_valid: { Args: { p: Json }, Returns: boolean }
       resolve_track: { Args: { p_handle: string, p_slug: string }, Returns: { track_id: string, handle: string, slug: string }[] }
       collab_payload_valid: { Args: { p_kind: string, p: Json }, Returns: boolean }
+      collab_payload_normalize: { Args: { p: Json }, Returns: Json }
       is_track_collaborator: { Args: { p_track_id: string }, Returns: boolean }
       are_track_members: { Args: { p_track_id: string, p_user: string }, Returns: boolean }
       invite_collaborator: { Args: { p_track: string, p_user: string }, Returns: undefined }
