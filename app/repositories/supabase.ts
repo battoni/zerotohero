@@ -4,14 +4,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~~/shared/types/database'
 import type {
-  AiBuild, AiBuildFile, CollabMember, CompleteInput, CourseDetail, CourseInput, Evidence, FeedItem, FriendState, Friends, Milestone, MilestoneInput, Phase, Profile, ProfileDetail,
+  AiBuild, AiBuildFile, AppNotification, CollabMember, NotificationKind, CompleteInput, CourseDetail, CourseInput, Evidence, FeedItem, FriendState, Friends, Milestone, MilestoneInput, Phase, Profile, ProfileDetail,
   Suggestion, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 import { BUILD_LIMITS, buildFileIssue, buildFileType, storagePathOf } from '~~/shared/utils/ai-build'
 import { fromDbPayload, normalizeSuggestion, overlayOwnProgress, toDbPayload, type OwnProgress } from '~~/shared/utils/collab'
 import { trailPath } from '~~/shared/utils/slug'
+import { NOTIFICATION_LIMITS } from '~~/shared/utils/notifications'
 import { coursePath, courseProgress } from '~~/shared/utils/course'
-import { asResources, normalizeNotes } from '~~/shared/utils/track-list'
+import { asResources, normalizeNotes, type TrackColor, type TrackVisibility } from '~~/shared/utils/track-list'
 import { RepoError, type DataRepository } from './types'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -54,6 +55,28 @@ const toProfile = (r: ProfileRow): Profile => ({
   avatarUrl: r.avatar_url,
   locale: r.locale === 'pt-BR' ? 'pt-BR' : 'en',
   onboarded: r.onboarded_at !== null,
+})
+
+type NotificationRow = Database['public']['Functions']['my_notifications']['Returns'][number]
+
+/** A row of my_notifications(): the trail only while visible (N6), the actor when there is one. */
+export const toNotification = (r: NotificationRow): AppNotification => ({
+  id: r.id,
+  kind: r.kind as NotificationKind,
+  actor: r.actor_id && r.actor_handle ? { id: r.actor_id, handle: r.actor_handle, displayName: r.actor_name, avatarUrl: r.actor_avatar } : null,
+  actorCount: r.actor_count,
+  track: r.track_id && r.track_title !== null
+    ? {
+        id: r.track_id, title: r.track_title, emoji: r.track_emoji ?? '🎯', color: (r.track_color ?? 'violet') as TrackColor,
+        slug: r.track_slug ?? '', visibility: (r.track_visibility ?? 'private') as TrackVisibility, archived: !!r.track_archived,
+        ownerHandle: r.track_owner_handle ?? '',
+      }
+    : null,
+  hidden: r.hidden,
+  subject: r.subject,
+  count: r.event_count,
+  at: r.at,
+  read: r.read_at !== null,
 })
 
 const toTrack = (r: TrackRow): Track => ({
@@ -903,6 +926,31 @@ export function createSupabaseRepository(client: Client): DataRepository {
 
     async reopenSharedMilestone(milestoneId) {
       const { error } = await client.rpc('reopen_shared_milestone', { p_milestone: milestoneId })
+      fail(error)
+    },
+
+    // ---- Notification center (docs/spec-notifications.md) ----
+
+    async notifications(opts = {}) {
+      const { data, error } = await client.rpc('my_notifications', {
+        p_unread_only: opts.unreadOnly ?? false,
+        p_before_at: opts.before?.at ?? null,
+        p_before_id: opts.before?.id ?? null,
+        p_limit: opts.limit ?? NOTIFICATION_LIMITS.page,
+      })
+      fail(error)
+      return (data ?? []).map(toNotification)
+    },
+
+    async unreadNotifications() {
+      const { data, error } = await client.rpc('notifications_unread', {})
+      fail(error)
+      return typeof data === 'number' ? data : 0
+    },
+
+    async markNotificationsRead(ids) {
+      if (ids && !ids.length) return
+      const { error } = await client.rpc('mark_notifications_read', { p_ids: ids ?? null })
       fail(error)
     },
 

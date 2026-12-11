@@ -14,6 +14,7 @@ export function useSession() {
   const aiBuildDraft = useState(AI_BUILD_DRAFT, emptyAiBuildDraft)
   const aiAboutMe = useState(AI_ABOUT_ME, emptyAiAboutMe)
   const collabBadges = useCollabBadges()
+  const notifications = useNotifications()
 
   const loggedIn = computed(() => (mode === 'demo' ? demoSession.value : !!(user.value || session.value)))
   const userId = computed(() => (mode === 'demo' ? null : (user.value?.sub as string | undefined) ?? null))
@@ -62,6 +63,7 @@ export function useSession() {
     aiBuildDraft.value = emptyAiBuildDraft()
     aiAboutMe.value = emptyAiAboutMe()
     collabBadges.clear()
+    notifications.clear()
     if (mode === 'demo') {
       demoSession.value = false
       demoCookie.value = ''

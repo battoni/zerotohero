@@ -997,5 +997,46 @@
       "acceptedNotice": "{name} is in. They now track their own progress here.",
       "declinedNotice": "Declined. {name} isn't told."
     }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "bellLabel": "Notifications | Notifications, {count} unread | Notifications, {count} unread",
+    "markAll": "Mark all as read",
+    "seeAll": "See all",
+    "empty": "Nothing here yet. Cheers, friend requests and news from your trails show up here.",
+    "emptyUnread": "You're all caught up.",
+    "unread": "Unread",
+    "more": "Show older",
+    "filterLabel": "Show",
+    "filter": {
+      "all": "All",
+      "unread": "Unread"
+    },
+    "aTrail": "a trail",
+    "actorOthers": "{name} and {count} other | {name} and {count} other | {name} and {count} others",
+    "kind": {
+      "friend_request": "{actor} sent you a friend request",
+      "friend_accepted": "{actor} accepted your friend request",
+      "kudos": "{actor} cheered {subject} on {track}",
+      "kudosPlain": "{actor} cheered your progress on {track}",
+      "track_followed": "{actor} started following {track}",
+      "track_copied": "{actor} used {track} as a template",
+      "collab_invite": "{actor} invited you to collaborate on {track}",
+      "join_request": "{actor} asked to collaborate on {track}",
+      "join_accepted": "{actor} let you into {track}. You're collaborating now",
+      "suggestion_received": "{actor} suggested {subject} on {track}",
+      "suggestion_receivedPlain": "{actor} suggested a change on {track}",
+      "suggestion_accepted": "{actor} accepted your suggestion {subject} on {track}",
+      "suggestion_acceptedPlain": "{actor} accepted your suggestion on {track}",
+      "suggestion_declined": "{actor} declined your suggestion {subject} on {track}",
+      "suggestion_declinedPlain": "{actor} declined your suggestion on {track}",
+      "collab_milestone": "{actor} finished {subject} on {track}",
+      "collab_milestonePlain": "{actor} finished a milestone on {track}",
+      "collab_milestoneMany": "{actor} finished {count} milestones on {track} | {actor} finished {count} milestone on {track} | {actor} finished {count} milestones on {track}",
+      "milestone_overdue": "{subject} on {track} is past its due date",
+      "milestone_overduePlain": "A milestone on {track} is past its due date",
+      "trail_stale": "No progress on {track} in two weeks. One small step today?",
+      "generic": "You have something new"
+    }
   }
 }

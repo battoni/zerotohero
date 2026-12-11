@@ -138,3 +138,15 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* The bell rings once when the unread count goes up (docs/spec-notifications.md, N11). */
+@keyframes bell-ring {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(14deg); }
+  40% { transform: rotate(-12deg); }
+  60% { transform: rotate(8deg); }
+  80% { transform: rotate(-4deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bell-ring { animation: bell-ring .8s ease-in-out; transform-origin: 50% 12%; }
+}

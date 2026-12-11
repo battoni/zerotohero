@@ -479,3 +479,37 @@ export interface PublicCourseData {
   total: number
   trails: PublicCourseTrail[]
 }
+
+// ---- Notification center (docs/spec-notifications.md) ----
+
+/** What a notification is about. The idea-board kinds are reserved (N-c) and render generically. */
+export type NotificationKind =
+  | 'friend_request' | 'friend_accepted' | 'kudos' | 'track_followed' | 'track_copied'
+  | 'collab_invite' | 'join_request' | 'join_accepted' | 'suggestion_received' | 'suggestion_accepted'
+  | 'suggestion_declined' | 'collab_milestone' | 'milestone_overdue' | 'trail_stale'
+  | 'idea_status' | 'idea_reply' | 'idea_comment' | 'bug_report'
+
+export type NotificationTrail = Pick<Track, 'id' | 'title' | 'emoji' | 'color' | 'slug' | 'visibility' | 'archived'> & { ownerHandle: string }
+
+export interface AppNotification {
+  id: string
+  kind: NotificationKind
+  /** The latest person behind it; null for the nudges. */
+  actor: Pick<Profile, 'id' | 'handle' | 'displayName' | 'avatarUrl'> | null
+  /** Distinct people folded into it (N4): "Ana and 2 others" is 3. */
+  actorCount: number
+  /** The trail, only while I can see it (N6); null when there is none or I lost access. */
+  track: NotificationTrail | null
+  /** There was a trail, but I can no longer see it: say "a trail", no link. */
+  hidden: boolean
+  /** Milestone or suggestion title, only with the trail. */
+  subject: string | null
+  /** Events folded into a count (a collaborator's completions). */
+  count: number
+  /** The latest event. */
+  at: string
+  read: boolean
+}
+
+/** Keyset cursor for the next page: the last item's `at` and `id`. */
+export interface NotificationCursor { at: string, id: string }

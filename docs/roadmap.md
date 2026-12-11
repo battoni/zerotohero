@@ -1,6 +1,6 @@
 # Zero to Hero — Roadmap pós-MVP
 
-Atualizado: 2026-12-10 · status: **Fase 1 concluída** (no ar, login Google e GitHub testados) · em construção: preview de link (4.1, antecipada) e MCP (novo)
+Atualizado: 2026-12-11 · status: **Fase 1 concluída** (no ar, login Google e GitHub testados) · em construção: preview de link (4.1, antecipada) e MCP (novo)
 
 O MVP da `docs/spec-mvp.md` está pronto. Daqui em diante o produto cresce por fases. Cada item, ao começar, detalha na spec o que muda no modelo de dados, nas telas e nos testes. Esta página guarda a ordem, as decisões já tomadas e o que ainda precisa ser decidido.
 
@@ -85,10 +85,11 @@ Um desenho só para os itens 3.1–3.3: uma migration coerente, o formato de lis
 - Cada pessoa apaga o próprio comentário; o dono da trilha apaga qualquer um na trilha dele.
 - Leitura segue `can_view_track` e `can_view_activity`.
 
-### 5.2 Notificações (só in-app)
-- **Decidido:** só dentro do app, com um sininho e uma lista. Sem e-mail e sem push.
-- **Eventos:** pedido de amizade, aceite, "boa!" recebido, comentário, e marco vencido. O vencido é calculado na leitura e não precisa de agendador.
-- Marcar como lida, uma por uma ou todas.
+### 5.2 Notificações (só in-app) — construída (`docs/spec-notifications.md`)
+- Sininho no cabeçalho com contador, painel (popover no computador, folha no celular) e a página `/notifications` com filtro e páginas. Sem e-mail e sem push (a tabela já guarda tipo + payload para eles).
+- **Eventos:** amizade (pedido, aceite), aplauso, seguir, usar como modelo, convite, pedido para colaborar (a recusa nunca é avisada), sugestão recebida/aceita/recusada, marco de colaborador. Nascem no banco, por triggers, na mesma transação do evento; os barulhentos se agrupam.
+- **Lembretes:** marco vencido e trilha parada há 14 dias, gerados pelo `/api/tick` (hoje diário) em lote limitado. Mudou em relação ao previsto aqui: o vencido vira notificação no tick, não cálculo na leitura.
+- Comentários (5.1) e o quadro de ideias ganham tipos próprios quando chegarem (os do quadro já estão reservados).
 
 ### 5.3 Trilha com vários donos
 - Convidar pessoas para editar a trilha e concluir marcos.

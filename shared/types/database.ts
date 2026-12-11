@@ -200,6 +200,24 @@ export interface Database {
         choice: 'follow' | 'template' | 'collaborate' | 'look'
         chosen_at: string
       }, 'user_id' | 'track_id' | 'choice'>
+      // Notification center (20261211000400, docs/spec-notifications.md): only the recipient
+      // reads; written only by triggers and the RPCs below.
+      notifications: Table<{
+        id: string
+        recipient_id: string
+        kind: string
+        actor_id: string | null
+        actor_ids: string[]
+        track_id: string | null
+        milestone_id: string | null
+        activity_id: string | null
+        suggestion_id: string | null
+        group_key: string
+        payload: Json
+        created_at: string
+        updated_at: string
+        read_at: string | null
+      }, never>
       // "Build with AI", second round (20261211000100, docs/spec-ai-builds.md).
       profile_private: Table<{
         user_id: string
@@ -306,6 +324,18 @@ export interface Database {
       decide_join_request: { Args: { p_track: string, p_user: string, p_accept: boolean }, Returns: undefined }
       set_join_choice: { Args: { p_track: string, p_choice: 'follow' | 'template' | 'collaborate' | 'look' }, Returns: undefined }
       join_options: { Args: { p_track: string }, Returns: { choice: 'follow' | 'template' | 'collaborate' | 'look' | null, following: boolean, copy_id: string | null, requested: boolean, invited: boolean, collaborator: boolean, friends: boolean, full: boolean }[] }
+      my_notifications: {
+        Args: { p_unread_only?: boolean, p_before_at?: string | null, p_before_id?: string | null, p_limit?: number }
+        Returns: {
+          id: string, kind: string, actor_id: string | null, actor_handle: string | null, actor_name: string | null, actor_avatar: string | null, actor_count: number
+          track_id: string | null, track_title: string | null, track_emoji: string | null, track_color: string | null, track_slug: string | null, track_visibility: string | null
+          track_archived: boolean | null, track_owner_handle: string | null, hidden: boolean, subject: string | null, event_count: number, at: string, read_at: string | null
+        }[]
+      }
+      notifications_unread: { Args: Record<string, never>, Returns: number }
+      mark_notifications_read: { Args: { p_ids?: string[] | null }, Returns: number }
+      /** service_role only (the keep-alive tick). */
+      notifications_tick: { Args: { p_batch?: number }, Returns: { overdue: number, idle: number, removed: number }[] }
       /** p_track null unlinks (the person's app session only). */
       link_ai_build: { Args: { p_build: string, p_track: string | null }, Returns: undefined }
       /** service_role only (the dictation route, with the secret key). */

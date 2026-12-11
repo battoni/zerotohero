@@ -7,8 +7,9 @@ import { COURSE_DEFAULT_EMOJI, COURSE_LIMITS, courseProgress, coursePath, course
 import { BUILD_LIMITS } from '~~/shared/utils/ai-build'
 import { COLLAB_LIMITS, normalizeSuggestion, overlayOwnProgress, suggestionIssue } from '~~/shared/utils/collab'
 import { JOIN_LIMITS, isJoinChoice } from '~~/shared/utils/join'
+import { NOTIFICATION_LIMITS } from '~~/shared/utils/notifications'
 import type {
-  AiBuild, CollabMember, CollabStatus, CourseDetail, JoinChoice, JoinRequest, CourseInput, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
+  AiBuild, AppNotification, CollabMember, NotificationKind, CollabStatus, CourseDetail, JoinChoice, JoinRequest, CourseInput, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
   ProfileDetail, Suggestion, SuggestionKind, SuggestionPayload, SuggestionStatus, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 import { RepoError, type DataRepository } from './types'
@@ -40,6 +41,23 @@ interface DemoJoinRequest {
   askedAt: string
   decidedAt: string | null
   withdrawnAt: string | null
+}
+/** A row of public.notifications (docs/spec-notifications.md); titles are read live. */
+interface DemoNotification {
+  id: string
+  recipientId: string
+  kind: NotificationKind
+  /** Distinct actors, newest first; empty for the nudges. */
+  actorIds: string[]
+  trackId: string | null
+  milestoneId: string | null
+  activityId: string | null
+  suggestionId: string | null
+  groupKey: string
+  count: number
+  createdAt: string
+  updatedAt: string
+  readAt: string | null
 }
 interface CollabProgress {
   trackId: string
@@ -82,6 +100,8 @@ export interface DemoState {
   /** The shared-link choice screen (docs/spec-join.md), as join_requests and join_choices. */
   joinRequests: DemoJoinRequest[]
   joinChoices: { userId: string, trackId: string, choice: JoinChoice, chosenAt: string }[]
+  /** The notification center (docs/spec-notifications.md), as public.notifications. */
+  notifications: DemoNotification[]
 }
 
 interface DemoCourse {
@@ -122,7 +142,7 @@ export const DEMO_PERSONAS: Profile[] = PEOPLE.filter(p => ['alex', 'ana', 'luiz
 
 const DAY = 86_400_000
 /** Bump whenever the stored shape or its rules change: older browser state is then re-seeded. */
-export const DEMO_STATE_VERSION = 8
+export const DEMO_STATE_VERSION = 9
 
 let seq = 0
 function newId(prefix: string): string {
@@ -166,6 +186,7 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
     courseSlugHistory: [],
     joinRequests: [],
     joinChoices: [],
+    notifications: [],
   }
 
   const parsed = Object.entries(files)
@@ -265,7 +286,56 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
   seedCollaboration(state, now)
   seedCourses(state, now)
   seedJoinRequests(state, now)
+  seedNotifications(state, now)
   return state
+}
+
+/**
+ * A handful of notifications for Alex (docs/spec-notifications.md, N12), each matching what
+ * the rest of the seed already holds: five unread (Bruno's friend request and request to join,
+ * Rafa's invite, Ana's suggestion, Lu and Ana cheering) and a few read ones below.
+ */
+function seedNotifications(state: DemoState, now: Date) {
+  const ago = (days: number) => new Date(now.getTime() - days * DAY).toISOString()
+  const add = (n: Omit<DemoNotification, 'id' | 'createdAt' | 'updatedAt' | 'readAt' | 'count' | 'recipientId' | 'milestoneId' | 'activityId' | 'suggestionId'> & Partial<DemoNotification>, days: number, read = false) => {
+    state.notifications.push({
+      id: `n-seed-${state.notifications.length + 1}`, recipientId: DEMO_ME, milestoneId: null, activityId: null, suggestionId: null, count: 1,
+      createdAt: ago(days), updatedAt: ago(days), readAt: read ? ago(days * 0.9) : null, ...n,
+    })
+  }
+  const portfolio = state.tracks.find(t => t.id === 't-alex.first-portfolio')
+  const aws = state.tracks.find(t => t.id === 't-rafa.aws-developer-8-weeks')
+  const vue = state.tracks.find(t => t.id === 't-luiza.vue-zero-to-senior')
+  const myLatest = state.activities.filter(a => a.actorId === DEMO_ME && a.type === 'milestone_completed').at(-1)
+  if (myLatest) {
+    // Ana's cheer is in the base seed; Lu cheers too, an hour later: one row, two people (N4).
+    state.kudos.push({ activityId: myLatest.id, userId: 'u-luiza' })
+    add({ kind: 'kudos', actorIds: ['u-luiza', 'u-ana'], trackId: myLatest.trackId, milestoneId: myLatest.milestoneId, activityId: myLatest.id, groupKey: `kudos:${myLatest.id}` }, 0.05)
+  }
+  if (portfolio && state.joinRequests.some(r => r.userId === 'u-bruno')) {
+    add({ kind: 'join_request', actorIds: ['u-bruno'], trackId: portfolio.id, groupKey: `join:${portfolio.id}:u-bruno` }, 0.1)
+  }
+  if (aws) add({ kind: 'collab_invite', actorIds: ['u-rafa'], trackId: aws.id, groupKey: `invite:${aws.id}` }, 0.2)
+  if (portfolio && state.suggestions.some(x => x.id === 's-demo-api')) {
+    add({ kind: 'suggestion_received', actorIds: ['u-ana'], trackId: portfolio.id, suggestionId: 's-demo-api', groupKey: 'suggestion:s-demo-api' }, 0.5)
+  }
+  add({ kind: 'friend_request', actorIds: ['u-bruno'], trackId: null, groupKey: 'friend:u-bruno' }, 0.8)
+  if (portfolio && state.suggestions.some(x => x.id === 's-demo-deploy')) {
+    add({ kind: 'suggestion_received', actorIds: ['u-ana'], trackId: portfolio.id, suggestionId: 's-demo-deploy', groupKey: 'suggestion:s-demo-deploy' }, 1, true)
+  }
+  if (vue && state.suggestions.some(x => x.id === 's-demo-declined')) {
+    add({ kind: 'suggestion_declined', actorIds: ['u-luiza'], trackId: vue.id, suggestionId: 's-demo-declined', groupKey: 'decided:s-demo-declined' }, 4, true)
+  }
+  if (portfolio) {
+    const done = state.collabProgress.filter(r => r.trackId === portfolio.id && r.userId === 'u-ana').sort((a, b) => a.completedAt.localeCompare(b.completedAt))
+    if (done.length) {
+      add({ kind: 'collab_milestone', actorIds: ['u-ana'], trackId: portfolio.id, milestoneId: done.at(-1)!.milestoneId, groupKey: `collab_done:${portfolio.id}:u-ana`, count: done.length }, 5, true)
+    }
+  }
+  const followed = state.follows.filter(f => state.tracks.find(t => t.id === f.trackId)?.ownerId === DEMO_ME)
+  if (followed.length) {
+    add({ kind: 'track_followed', actorIds: followed.map(f => f.userId).reverse(), trackId: followed[0]!.trackId, groupKey: `follow:${followed[0]!.trackId}` }, 4, true)
+  }
 }
 
 /**
@@ -393,7 +463,7 @@ export function localStorageDemo(key = `zth_demo_v${DEMO_STATE_VERSION}`): DemoS
         if (!raw) return null
         const parsed = JSON.parse(raw) as DemoState
         // Anything older or malformed starts over from the seed.
-        const lists = [parsed?.tracks, parsed?.activities, parsed?.profiles, parsed?.evidences, parsed?.friendships, parsed?.follows, parsed?.kudos, parsed?.slugHistory, parsed?.handleHistory, parsed?.collaborators, parsed?.suggestions, parsed?.collabProgress, parsed?.courses, parsed?.courseSlugHistory, parsed?.joinRequests, parsed?.joinChoices]
+        const lists = [parsed?.tracks, parsed?.activities, parsed?.profiles, parsed?.evidences, parsed?.friendships, parsed?.follows, parsed?.kudos, parsed?.slugHistory, parsed?.handleHistory, parsed?.collaborators, parsed?.suggestions, parsed?.collabProgress, parsed?.courses, parsed?.courseSlugHistory, parsed?.joinRequests, parsed?.joinChoices, parsed?.notifications]
         const ok = parsed?.version === DEMO_STATE_VERSION && lists.every(Array.isArray)
           && parsed.profiles.some(p => p.id === parsed.meId)
         return ok ? parsed : null
@@ -525,6 +595,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       state.follows = state.follows.filter(f => !(f.trackId === trackId && f.userId === userId))
       dropActivities(a => a.trackId === trackId && a.actorId === userId && a.type === 'track_followed')
     }
+    // As notify_membership: an invite that goes away while pending takes its notification.
+    if (state.collaborators.some(c => c.trackId === trackId && c.userId === userId && c.status === 'pending')) dropNotifications(userId, 'collab_invite', `invite:${trackId}`)
     state.collaborators = state.collaborators.filter(c => !(c.trackId === trackId && c.userId === userId))
   }
 
@@ -535,6 +607,76 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
   const openRequests = (trackId: string) => state.joinRequests.filter(r => r.trackId === trackId && ownerSees(r))
   const recentlyDeclined = (r: DemoJoinRequest) => r.status === 'declined' && !!r.decidedAt && Date.parse(r.decidedAt) > now().getTime() - JOIN_LIMITS.declineDays * DAY
   const looksRequested = (r: DemoJoinRequest | undefined) => !!r && !r.withdrawnAt && (r.status === 'pending' || recentlyDeclined(r))
+
+  // ---- Notifications: the rules of 20261211000400_notifications.sql ----
+  const COLLAPSE = NOTIFICATION_LIMITS.collapseMinutes * 60_000
+  type Refs = Partial<Pick<DemoNotification, 'trackId' | 'milestoneId' | 'activityId' | 'suggestionId'>>
+  /** As public.notify: never the actor; inside the window the newest row of the group absorbs the event (N3, N4). */
+  const notify = (recipient: string | undefined, kind: NotificationKind, actor: string | null, group: string, windowMs: number | null, refs: Refs = {}, count = false) => {
+    if (!recipient || recipient === actor) return
+    const at = now().toISOString()
+    if (windowMs !== null) {
+      const row = state.notifications
+        .filter(n => n.recipientId === recipient && n.kind === kind && n.groupKey === group && Date.parse(n.createdAt) > now().getTime() - windowMs)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+      if (row) {
+        if (!count && (!actor || row.actorIds.includes(actor))) return
+        if (actor) row.actorIds = [actor, ...row.actorIds.filter(x => x !== actor)].slice(0, NOTIFICATION_LIMITS.actors)
+        if (refs.milestoneId) row.milestoneId = refs.milestoneId
+        if (refs.activityId) row.activityId = refs.activityId
+        if (count) row.count += 1
+        row.updatedAt = at
+        row.readAt = null
+        return
+      }
+    }
+    state.notifications.push({
+      id: newId('n'), recipientId: recipient, kind, actorIds: actor ? [actor] : [], trackId: refs.trackId ?? null, milestoneId: refs.milestoneId ?? null,
+      activityId: refs.activityId ?? null, suggestionId: refs.suggestionId ?? null, groupKey: group, count: 1, createdAt: at, updatedAt: at, readAt: null,
+    })
+  }
+  /** As public.notify_retract: the actor leaves the collapsed rows; an empty row goes. */
+  const retract = (kind: NotificationKind, group: string, actor: string) => {
+    for (const n of state.notifications) if (n.kind === kind && n.groupKey === group) n.actorIds = n.actorIds.filter(x => x !== actor)
+    state.notifications = state.notifications.filter(n => !(n.kind === kind && n.groupKey === group && !n.actorIds.length))
+  }
+  const dropNotifications = (recipient: string, kind: NotificationKind, group: string) => {
+    state.notifications = state.notifications.filter(n => !(n.recipientId === recipient && n.kind === kind && n.groupKey === group))
+  }
+  const readNotifications = (pred: (n: DemoNotification) => boolean) => {
+    const at = now().toISOString()
+    for (const n of state.notifications) if (!n.readAt && pred(n)) n.readAt = at
+  }
+  /** A friend request accepted (notify_friendship): the request is read, the requester is told. */
+  const friendAccepted = (requester: string, addressee: string) => {
+    readNotifications(n => n.recipientId === addressee && n.kind === 'friend_request' && n.groupKey === `friend:${requester}`)
+    notify(requester, 'friend_accepted', state.meId, `friend:${addressee}`, 7 * DAY)
+  }
+  /** The FK cascades: a row whose trail, milestone, activity, suggestion or actor is gone is gone too. */
+  const notificationAlive = (n: DemoNotification) => (!n.trackId || !!trackById(n.trackId))
+    && (!n.milestoneId || !!findMilestone(n.milestoneId))
+    && (!n.activityId || state.activities.some(a => a.id === n.activityId))
+    && (!n.suggestionId || state.suggestions.some(x => x.id === n.suggestionId))
+    && n.actorIds.every(id => state.profiles.some(p => p.id === id))
+  const toNotification = (n: DemoNotification): AppNotification => {
+    const t = n.trackId ? trackById(n.trackId) : undefined
+    const ok = !!t && (canView(t) || (n.kind === 'collab_invite' && state.collaborators.some(c => c.trackId === t.id && c.userId === n.recipientId && c.status === 'pending')))
+    const actor = n.actorIds[0] ? profileOf(n.actorIds[0]) : null
+    const suggestion = n.suggestionId ? state.suggestions.find(x => x.id === n.suggestionId) : undefined
+    const milestone = n.milestoneId ? findMilestone(n.milestoneId)?.milestone : undefined
+    return {
+      id: n.id,
+      kind: n.kind,
+      actor: actor ? { id: actor.id, handle: actor.handle, displayName: actor.displayName, avatarUrl: actor.avatarUrl } : null,
+      actorCount: Math.max(n.actorIds.length, 1),
+      track: ok && t ? { id: t.id, title: t.title, emoji: t.emoji, color: t.color, slug: t.slug, visibility: t.visibility, archived: t.archived, ownerHandle: profileOf(t.ownerId).handle } : null,
+      hidden: !!n.trackId && !ok,
+      subject: ok ? (suggestion?.payload.title ?? milestone?.title ?? null) : null,
+      count: n.count,
+      at: n.updatedAt,
+      read: n.readAt !== null,
+    }
+  }
 
   /** As update_track: an absent key keeps the kept milestone's value; null or blank clears it. */
   const content = (m: MilestoneInput, prev?: Milestone) => ({
@@ -894,8 +1036,10 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (following && !has) {
         state.follows.push({ userId: state.meId, trackId })
         state.activities.push({ id: newId('a'), type: 'track_followed', actorId: state.meId, trackId, milestoneId: null, createdAt: now().toISOString() })
+        notify(t.ownerId, 'track_followed', state.meId, `follow:${trackId}`, COLLAPSE, { trackId })
       }
       if (!following && has) {
+        retract('track_followed', `follow:${trackId}`, state.meId)
         state.follows = state.follows.filter(f => !(f.trackId === trackId && f.userId === state.meId))
         dropActivities(a => a.type === 'track_followed' && a.trackId === trackId && a.actorId === state.meId)
       }
@@ -941,7 +1085,10 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       }
       setSlug(copy, null)
       state.tracks.push(copy)
-      if (first) src.copiesCount += 1
+      if (first) {
+        src.copiesCount += 1
+        notify(src.ownerId, 'track_copied', state.meId, `copy:${src.id}`, COLLAPSE, { trackId: src.id })
+      }
       persist()
       return newTrackId
     },
@@ -973,10 +1120,14 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (userId === state.meId || !state.profiles.some(p => p.id === userId)) throw new RepoError('invalid')
       const existing = state.friendships.find(f => (f.requesterId === userId && f.addresseeId === state.meId) || (f.requesterId === state.meId && f.addresseeId === userId))
       if (existing) {
-        if (existing.status === 'pending' && existing.addresseeId === state.meId) existing.status = 'accepted'
+        if (existing.status === 'pending' && existing.addresseeId === state.meId) {
+          existing.status = 'accepted'
+          friendAccepted(userId, state.meId)
+        }
       }
       else {
         state.friendships.push({ requesterId: state.meId, addresseeId: userId, status: 'pending' })
+        notify(userId, 'friend_request', state.meId, `friend:${state.meId}`, 7 * DAY)
       }
       persist()
     },
@@ -984,8 +1135,14 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     async respondFriend(userId, accept) {
       const f = state.friendships.find(x => x.requesterId === userId && x.addresseeId === state.meId && x.status === 'pending')
       if (!f) throw new RepoError('not_found')
-      if (accept) f.status = 'accepted'
-      else state.friendships = state.friendships.filter(x => x !== f)
+      if (accept) {
+        f.status = 'accepted'
+        friendAccepted(userId, state.meId)
+      }
+      else {
+        state.friendships = state.friendships.filter(x => x !== f)
+        dropNotifications(state.meId, 'friend_request', `friend:${userId}`)
+      }
       persist()
     },
 
@@ -993,6 +1150,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       const f = state.friendships.find(x => x.requesterId === state.meId && x.addresseeId === userId && x.status === 'pending')
       if (!f) throw new RepoError('not_found')
       state.friendships = state.friendships.filter(x => x !== f)
+      dropNotifications(userId, 'friend_request', `friend:${state.meId}`)
       persist()
     },
 
@@ -1036,8 +1194,14 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (!a || !t || !canSeeActivity(a, t)) throw new RepoError('not_found')
       if (a.actorId === state.meId) throw new RepoError('forbidden')
       const has = state.kudos.some(k => k.activityId === activityId && k.userId === state.meId)
-      if (on && !has) state.kudos.push({ activityId, userId: state.meId })
-      if (!on && has) state.kudos = state.kudos.filter(k => !(k.activityId === activityId && k.userId === state.meId))
+      if (on && !has) {
+        state.kudos.push({ activityId, userId: state.meId })
+        notify(a.actorId, 'kudos', state.meId, `kudos:${a.id}`, COLLAPSE, { trackId: a.trackId, milestoneId: a.milestoneId, activityId: a.id })
+      }
+      if (!on && has) {
+        state.kudos = state.kudos.filter(k => !(k.activityId === activityId && k.userId === state.meId))
+        retract('kudos', `kudos:${a.id}`, state.meId)
+      }
       persist()
     },
 
@@ -1105,6 +1269,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (!areFriends(state.meId, userId)) throw new RepoError('forbidden', 'only friends')
       if (state.collaborators.filter(c => c.trackId === trackId).length >= COLLAB_LIMITS.members) throw new RepoError('invalid', 'members')
       state.collaborators.push({ trackId, userId, invitedBy: state.meId, status: 'pending', createdAt: now().toISOString() })
+      notify(userId, 'collab_invite', state.meId, `invite:${trackId}`, 30 * DAY, { trackId })
       persist()
     },
 
@@ -1140,10 +1305,14 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       const c = state.collaborators.find(x => x.trackId === trackId && x.userId === state.meId && x.status === 'pending')
       const t = trackById(trackId)
       if (!c || !t) throw new RepoError('not_found')
-      if (!accept) state.collaborators = state.collaborators.filter(x => x !== c)
+      if (!accept) {
+        state.collaborators = state.collaborators.filter(x => x !== c)
+        dropNotifications(state.meId, 'collab_invite', `invite:${trackId}`)
+      }
       else {
         if (!areFriends(t.ownerId, state.meId)) throw new RepoError('forbidden', 'only friends')
         c.status = 'accepted'
+        readNotifications(n => n.recipientId === state.meId && n.kind === 'collab_invite' && n.groupKey === `invite:${trackId}`)
         // As the join_request_settled trigger: a request is gone once the person is in.
         state.joinRequests = state.joinRequests.filter(r => !(r.trackId === trackId && r.userId === state.meId))
       }
@@ -1178,6 +1347,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         id, trackId, kind: input.kind, authorId: state.meId, phaseId, milestoneId, payload, appliedPayload: null,
         message: input.message?.trim() || null, status: 'pending', decidedBy: null, decidedAt: null, createdAt: now().toISOString(),
       })
+      notify(t.ownerId, 'suggestion_received', state.meId, `suggestion:${id}`, null, { trackId, milestoneId, suggestionId: id })
       persist()
       return id
     },
@@ -1195,8 +1365,13 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (!x || !t || t.ownerId !== state.meId) throw new RepoError('not_found')
       if (x.status !== 'pending') throw new RepoError('invalid', 'decided')
       const at = now().toISOString()
+      const told = (kind: NotificationKind) => {
+        readNotifications(n => n.suggestionId === x.id && n.kind === 'suggestion_received')
+        notify(x.authorId, kind, state.meId, `decided:${x.id}`, null, { trackId: x.trackId, milestoneId: x.milestoneId, suggestionId: x.id })
+      }
       if (!accept) {
         Object.assign(x, { status: 'rejected', decidedBy: state.meId, decidedAt: at })
+        told('suggestion_declined')
         persist()
         return
       }
@@ -1232,6 +1407,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         if (v.resources !== undefined) m.resources = clone(v.resources ?? [])
       }
       Object.assign(x, { status: 'accepted', appliedPayload: edited ? clone(v) : null, decidedBy: state.meId, decidedAt: at })
+      told('suggestion_accepted')
       persist()
     },
 
@@ -1255,6 +1431,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         learned: ev ? (ev.learned?.trim() || null) : null,
       })
       state.activities.push({ id: newId('a'), type: 'milestone_completed', actorId: state.meId, trackId: found.track.id, milestoneId, createdAt: at })
+      notify(found.track.ownerId, 'collab_milestone', state.meId, `collab_done:${found.track.id}:${state.meId}`, COLLAPSE, { trackId: found.track.id, milestoneId }, true)
       persist()
     },
 
@@ -1263,6 +1440,30 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (!found || found.track.ownerId === state.meId || !isCollaborator(found.track.id)) throw new RepoError('not_found')
       state.collabProgress = state.collabProgress.filter(r => !(r.milestoneId === milestoneId && r.userId === state.meId))
       dropActivities(a => a.type === 'milestone_completed' && a.milestoneId === milestoneId && a.actorId === state.meId)
+      persist()
+    },
+
+    // ---- Notification center (docs/spec-notifications.md) ----
+
+    async notifications(opts = {}) {
+      const limit = Math.min(Math.max(opts.limit ?? NOTIFICATION_LIMITS.page, 1), 50)
+      const before = opts.before ?? null
+      return state.notifications
+        .filter(n => n.recipientId === state.meId && notificationAlive(n) && (!opts.unreadOnly || !n.readAt))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))
+        .filter(n => !before || n.updatedAt < before.at || (n.updatedAt === before.at && n.id < before.id))
+        .slice(0, limit)
+        .map(toNotification)
+    },
+
+    async unreadNotifications() {
+      const n = state.notifications.filter(x => x.recipientId === state.meId && !x.readAt && notificationAlive(x)).length
+      return Math.min(n, NOTIFICATION_LIMITS.unreadCap)
+    },
+
+    async markNotificationsRead(ids) {
+      if (ids && ids.length > 100) throw new RepoError('invalid', 'at most 100')
+      readNotifications(n => n.recipientId === state.meId && (!ids || ids.includes(n.id)))
       persist()
     },
 
@@ -1329,6 +1530,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       }
       if (row) Object.assign(row, { status: 'pending', askedAt: at, decidedAt: null, withdrawnAt: null })
       else state.joinRequests.push({ trackId: t.id, userId: state.meId, status: 'pending', askedAt: at, decidedAt: null, withdrawnAt: null })
+      notify(t.ownerId, 'join_request', state.meId, `join:${t.id}:${state.meId}`, DAY, { trackId: t.id })
       persist()
     },
 
@@ -1336,6 +1538,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       const row = state.joinRequests.find(r => r.trackId === trackId && r.userId === state.meId && !r.withdrawnAt)
       if (!row) return
       row.withdrawnAt = now().toISOString()
+      const owner = trackById(trackId)?.ownerId
+      if (owner && row.status === 'pending') dropNotifications(owner, 'join_request', `join:${trackId}:${state.meId}`)
       persist()
     },
 
@@ -1355,6 +1559,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (t.archived) throw new RepoError('invalid', 'archived')
       const row = state.joinRequests.find(r => r.trackId === trackId && r.userId === userId && r.status === 'pending' && !r.withdrawnAt)
       if (!row) throw new RepoError('not_found')
+      readNotifications(n => n.recipientId === state.meId && n.kind === 'join_request' && n.groupKey === `join:${trackId}:${userId}`)
       if (!accept) {
         row.status = 'declined'
         row.decidedAt = now().toISOString()
@@ -1365,10 +1570,13 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (!existing && state.collaborators.filter(c => c.trackId === trackId).length >= COLLAB_LIMITS.members) throw new RepoError('invalid', 'members')
       // Friends first (J1): a pending request either way becomes accepted; none yet, one is made.
       const pair = state.friendships.find(f => (f.requesterId === userId && f.addresseeId === state.meId) || (f.requesterId === state.meId && f.addresseeId === userId))
+      if (pair?.status === 'pending') friendAccepted(pair.requesterId, pair.addresseeId)
       if (pair) pair.status = 'accepted'
       else state.friendships.push({ requesterId: userId, addresseeId: state.meId, status: 'accepted' })
       if (existing) existing.status = 'accepted'
       else state.collaborators.push({ trackId, userId, invitedBy: state.meId, status: 'accepted', createdAt: now().toISOString() })
+      readNotifications(n => n.recipientId === userId && n.kind === 'collab_invite' && n.groupKey === `invite:${trackId}`)
+      notify(userId, 'join_accepted', state.meId, `joined:${trackId}`, 30 * DAY, { trackId })
       state.joinRequests = state.joinRequests.filter(r => r !== row)
       persist()
     },

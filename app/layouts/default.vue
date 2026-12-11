@@ -40,6 +40,9 @@
           {{ l.name }}
         </NuxtLink>
         <ClientOnly>
+          <NotifBell v-if="loggedIn" />
+        </ClientOnly>
+        <ClientOnly>
           <NuxtLink v-if="loggedIn && me" :to="localePath(`/u/${me.handle}`)" :aria-label="$t('nav.profile')" data-testid="nav-profile">
             <UiAvatar :profile="me" />
           </NuxtLink>
@@ -57,6 +60,8 @@
 </template>
 
 <script setup lang="ts">
+import { NOTIFICATION_LIMITS } from '~~/shared/utils/notifications'
+
 const { mode, loggedIn, me, loadMe } = useSession()
 const localePath = useLocalePath()
 const switchLocalePath = useSwitchLocalePath()
@@ -71,23 +76,48 @@ const items = [
 
 const otherLocales = computed(() => locales.value.filter(l => l.code !== locale.value))
 
-// Invites and suggestions waiting on me (docs/spec-ai-trails.md, C16), refreshed on navigation.
+// Invites and suggestions waiting on me (docs/spec-ai-trails.md, C16) and the bell's unread
+// count (docs/spec-notifications.md, N7), refreshed together: on navigation, when the window
+// gets focus again, and every 60 s while the tab is visible.
 const { total: collabTotal, refresh: refreshBadges, clear: clearBadges } = useCollabBadges()
+const { refresh: refreshNotifications, clear: clearNotifications } = useNotifications()
 const route = useRoute()
+
+function refreshCounters() {
+  if (!loggedIn.value) return
+  refreshBadges()
+  refreshNotifications()
+}
+
+let poll: ReturnType<typeof setInterval> | undefined
+function onVisible() {
+  if (document.visibilityState === 'visible') refreshCounters()
+}
 onMounted(() => {
   if (loggedIn.value) {
     loadMe().catch(() => {})
-    refreshBadges()
+    refreshCounters()
   }
+  window.addEventListener('focus', refreshCounters)
+  document.addEventListener('visibilitychange', onVisible)
+  poll = setInterval(() => {
+    if (document.visibilityState === 'visible') refreshCounters()
+  }, NOTIFICATION_LIMITS.pollSeconds * 1000)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', refreshCounters)
+  document.removeEventListener('visibilitychange', onVisible)
+  clearInterval(poll)
 })
 watch(loggedIn, (v) => {
   if (v) {
     loadMe().catch(() => {})
-    refreshBadges()
+    refreshCounters()
   }
-  else clearBadges()
+  else {
+    clearBadges()
+    clearNotifications()
+  }
 })
-watch(() => route.path, () => {
-  if (loggedIn.value) refreshBadges()
-})
+watch(() => route.path, refreshCounters)
 </script>

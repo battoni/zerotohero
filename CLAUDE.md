@@ -2,7 +2,7 @@
 
 App genérico de **trilhas de estudo com marcos**. Qualquer pessoa cria uma trilha, divide em fases e marcos, conclui cada marco com uma evidência opcional, usa trilhas públicas como modelo e acompanha amigos.
 
-**Fonte da verdade do produto:** `docs/spec-mvp.md`. Leia antes de implementar qualquer coisa. A ordem e as decisões do que vem depois do MVP ficam em `docs/roadmap.md`; cada feature pós-MVP tem a própria spec em `docs/spec-<feature>.md` (hoje `spec-previews.md`, `spec-mcp.md`, `spec-pretty-urls.md`, `spec-landing.md`, `spec-ai-trails.md`, `spec-ai-builds.md`, `spec-courses.md` e `spec-join.md`). Se precisar divergir da spec, registre o porquê na própria spec, na mesma mudança.
+**Fonte da verdade do produto:** `docs/spec-mvp.md`. Leia antes de implementar qualquer coisa. A ordem e as decisões do que vem depois do MVP ficam em `docs/roadmap.md`; cada feature pós-MVP tem a própria spec em `docs/spec-<feature>.md` (hoje `spec-previews.md`, `spec-mcp.md`, `spec-pretty-urls.md`, `spec-landing.md`, `spec-ai-trails.md`, `spec-ai-builds.md`, `spec-courses.md`, `spec-join.md` e `spec-notifications.md`). Se precisar divergir da spec, registre o porquê na própria spec, na mesma mudança.
 
 ## Regras que não se negociam
 - **O repositório é PÚBLICO.**
@@ -28,7 +28,7 @@ App genérico de **trilhas de estudo com marcos**. Qualquer pessoa cria uma tril
 | `shared/utils/` | Código puro compartilhado entre cliente, servidor e seed: parser do formato de lista, Markdown das notas, slugs, progresso, datas, vitrine da landing e o preenchimento do prompt de "Montar com IA" |
 | `prompts/` | Prompts versionados, um arquivo por língua (`build-trail.<lang>.md`, de "Montar com IA") |
 | `shared/types/database.ts` | Espelho escrito à mão das migrations até `npm run db:types` rodar |
-| `server/api/` | `evidence/[id]/file.get.ts`: URL assinada de evidência; `tick.get.ts`: keep-alive do Supabase via Vercel Cron, mais a varredura do bucket `ai-build-files` (`server/sweep/`); `transcribe.post.ts`: ditado pela Groq, com sessão e cota por pessoa (lógica em `server/transcribe/`; escritas compostas são RPCs SQL) |
+| `server/api/` | `evidence/[id]/file.get.ts`: URL assinada de evidência; `tick.get.ts`: keep-alive do Supabase via Vercel Cron, mais a varredura do bucket `ai-build-files` e os lembretes e a retenção das notificações (`server/sweep/`); `transcribe.post.ts`: ditado pela Groq, com sessão e cota por pessoa (lógica em `server/transcribe/`; escritas compostas são RPCs SQL) |
 | `server/api/public/` | Leitura anônima de trilhas, cursos e perfis públicos (spec-previews, spec-courses) |
 | `server/mcp/` | Servidor MCP: validação do token OAuth, ferramentas e handler de `/mcp` (spec-mcp) |
 | `server/og/` | Cartões de preview (satori), fontes e avatar, sem Nuxt/Nitro |

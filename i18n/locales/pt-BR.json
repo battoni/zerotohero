@@ -997,5 +997,46 @@
       "acceptedNotice": "{name} entrou. Agora acompanha o próprio progresso aqui.",
       "declinedNotice": "Recusado. {name} não fica sabendo."
     }
+  },
+  "notifications": {
+    "title": "Notificações",
+    "bellLabel": "Notificações | Notificações, {count} não lida | Notificações, {count} não lidas",
+    "markAll": "Marcar todas como lidas",
+    "seeAll": "Ver todas",
+    "empty": "Nada por aqui ainda. Aplausos, pedidos de amizade e novidades das suas trilhas aparecem aqui.",
+    "emptyUnread": "Tudo em dia.",
+    "unread": "Não lida",
+    "more": "Ver mais antigas",
+    "filterLabel": "Mostrar",
+    "filter": {
+      "all": "Todas",
+      "unread": "Não lidas"
+    },
+    "aTrail": "uma trilha",
+    "actorOthers": "{name} e mais {count} | {name} e mais {count} pessoa | {name} e mais {count} pessoas",
+    "kind": {
+      "friend_request": "{actor} enviou um pedido de amizade",
+      "friend_accepted": "{actor} aceitou seu pedido de amizade",
+      "kudos": "{actor} aplaudiu {subject} em {track}",
+      "kudosPlain": "{actor} aplaudiu seu progresso em {track}",
+      "track_followed": "{actor} começou a seguir {track}",
+      "track_copied": "{actor} usou {track} como modelo",
+      "collab_invite": "{actor} convidou você para colaborar em {track}",
+      "join_request": "{actor} pediu para colaborar em {track}",
+      "join_accepted": "{actor} aceitou você em {track}. Agora vocês colaboram",
+      "suggestion_received": "{actor} sugeriu {subject} em {track}",
+      "suggestion_receivedPlain": "{actor} sugeriu uma mudança em {track}",
+      "suggestion_accepted": "{actor} aceitou sua sugestão {subject} em {track}",
+      "suggestion_acceptedPlain": "{actor} aceitou sua sugestão em {track}",
+      "suggestion_declined": "{actor} recusou sua sugestão {subject} em {track}",
+      "suggestion_declinedPlain": "{actor} recusou sua sugestão em {track}",
+      "collab_milestone": "{actor} concluiu {subject} em {track}",
+      "collab_milestonePlain": "{actor} concluiu um marco em {track}",
+      "collab_milestoneMany": "{actor} concluiu {count} marcos em {track} | {actor} concluiu {count} marco em {track} | {actor} concluiu {count} marcos em {track}",
+      "milestone_overdue": "{subject} em {track} passou da data",
+      "milestone_overduePlain": "Um marco de {track} passou da data",
+      "trail_stale": "Nenhum progresso em {track} há duas semanas. Que tal um passo hoje?",
+      "generic": "Você tem uma novidade"
+    }
   }
 }

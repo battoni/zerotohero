@@ -1,5 +1,5 @@
 import type {
-  AiActivity, AiBuild, AiBuildFile, AiBuildInput, CollabBadges, CourseDetail, CourseInput, CourseSummary, ResolvedCourse, CollabInvite, Collaboration, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile,
+  AiActivity, AiBuild, AppNotification, NotificationCursor, AiBuildFile, AiBuildInput, CollabBadges, CourseDetail, CourseInput, CourseSummary, ResolvedCourse, CollabInvite, Collaboration, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile,
   IncomingJoinRequest, JoinChoice, JoinOptions, ProfileDetail, ResolvedTrail, SuggestionInput, SuggestionPayload, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 
@@ -84,6 +84,14 @@ export interface DataRepository {
   incomingJoinRequests(): Promise<IncomingJoinRequest[]>
   /** Owner: accept (membership, and friendship when needed) or decline, silently. */
   decideJoinRequest(trackId: string, userId: string, accept: boolean): Promise<void>
+
+  // Notification center (docs/spec-notifications.md).
+  /** My notifications, newest event first; `before` is the cursor of the previous page. */
+  notifications(opts?: { unreadOnly?: boolean, before?: NotificationCursor | null, limit?: number }): Promise<AppNotification[]>
+  /** How many are unread, up to NOTIFICATION_LIMITS.unreadCap. */
+  unreadNotifications(): Promise<number>
+  /** Marks these (or, with none given, all of mine) read. Only the person in the app (N8). */
+  markNotificationsRead(ids?: string[]): Promise<void>
 
   // "Build with AI", second round (docs/spec-ai-builds.md).
   /** My private "About me" (B3): only me and my AI apps read it; '' when never written. */
