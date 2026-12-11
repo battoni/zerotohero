@@ -565,3 +565,22 @@ describe('review fixes (CJ13-CJ18)', () => {
     expect((await options(v, c2))[0]).toMatchObject({ collaborator: false, full: true, trails: 1, hidden: 1 })
   })
 })
+
+describe('the notification center (my_notifications of 20261211000800)', () => {
+  it('carries the course of each course kind, and hides it when the recipient can no longer see the course', async () => {
+    const t = await createTrack(ana, 'Center trail', 'public')
+    const c = await save(ana, null, 'Center course', 'public', [t])
+    const u = await createUser(db, 'centeruser')
+    await follow(u, c)
+    await ask(u, c)
+    await decide(ana, c, u, true)
+    const center = (who: string) => q(who, 'select kind, course_id, course_title, hidden from public.my_notifications(false, null, null, 50) where course_id is not null or hidden')
+    const owner = await center(ana)
+    for (const kind of ['course_followed', 'course_join_request']) {
+      expect(owner).toContainEqual({ kind, course_id: c, course_title: 'Center course', hidden: false })
+    }
+    expect(await center(u)).toContainEqual({ kind: 'course_join_accepted', course_id: c, course_title: 'Center course', hidden: false })
+    await save(ana, c, 'Center course', 'private', [t])
+    expect(await center(u)).toContainEqual({ kind: 'course_join_accepted', course_id: null, course_title: null, hidden: true })
+  })
+})

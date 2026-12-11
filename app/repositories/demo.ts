@@ -201,7 +201,7 @@ export const DEMO_PERSONAS: Profile[] = PEOPLE.filter(p => ['alex', 'ana', 'luiz
 
 const DAY = 86_400_000
 /** Bump whenever the stored shape or its rules change: older browser state is then re-seeded. */
-export const DEMO_STATE_VERSION = 10
+export const DEMO_STATE_VERSION = 11
 
 let seq = 0
 function newId(prefix: string): string {
