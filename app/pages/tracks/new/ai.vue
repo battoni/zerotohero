@@ -211,7 +211,7 @@
         <p class="text-sm">
           <i18n-t keypath="aiBuild.notConnectedPaste" scope="global">
             <template #paste>
-              <NuxtLink :to="localePath('/tracks/new?start=paste')" class="font-bold text-sky underline underline-offset-2" data-testid="ai-paste-link">{{ $t('editor.start.paste') }}</NuxtLink>
+              <NuxtLink :to="localePath(`/tracks/new?start=paste&build=${draft.id}`)" class="font-bold text-sky underline underline-offset-2" data-testid="ai-paste-link">{{ $t('editor.start.paste') }}</NuxtLink>
             </template>
           </i18n-t>
         </p>

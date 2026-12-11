@@ -89,6 +89,8 @@ export interface DataRepository {
   buildFileUrl(fileId: string): Promise<string>
   /** Links an open build of mine to a trail of mine (B10, B13). */
   linkBuild(buildId: string, trackId: string): Promise<void>
+  /** Opens a linked build again (B29). Only the person in the app; an AI token is refused. */
+  unlinkBuild(buildId: string): Promise<void>
 }
 
 export class RepoError extends Error {

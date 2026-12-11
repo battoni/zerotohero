@@ -6,7 +6,7 @@
         <label v-if="openBuild" class="flex items-start gap-2.5 rounded-xl bg-surface p-3 text-sm" data-testid="paste-link-build">
           <input v-model="linkBuild" type="checkbox" class="mt-0.5 size-4 accent-[var(--violet)]" data-testid="paste-link-build-check">
           <span class="flex flex-col">
-            <span class="font-semibold">{{ $t('editor.pasteLinkBuild', { goal: openBuild.goal }) }}</span>
+            <span class="font-semibold">{{ $t('editor.pasteLinkBuild', { goal: openBuild.goal.trim() || $t('builds.noGoal') }) }}</span>
             <span class="text-[13px] text-muted">{{ $t('editor.pasteLinkBuildHint') }}</span>
           </span>
         </label>
@@ -17,7 +17,7 @@
 
 <script setup lang="ts">
 import type { AiBuild, TrackInput } from '~~/shared/types/domain'
-import { latestOpenBuild } from '~~/shared/utils/ai-build'
+import { pasteBuildOffer } from '~~/shared/utils/ai-build'
 
 const repo = useRepo()
 const route = useRoute()
@@ -28,11 +28,15 @@ const draftKey = computed(() => `new:${templateId.value ?? ''}`)
 const { t } = useI18n()
 useHead({ title: () => t('editor.newTitle') })
 
-// "Paste a list" after a build with AI: offer to link the trail to the latest open build (B13).
+// "Paste a list" after a build with AI (B13, B33): ticked when the person came from that build
+// (`?build=`), otherwise the latest open build is offered unticked.
 const openBuild = ref<AiBuild | null>(null)
-const linkBuild = ref(true)
+const linkBuild = ref(false)
 onMounted(async () => {
-  openBuild.value = latestOpenBuild(await repo.listBuilds().catch(() => []))
+  const from = typeof route.query.build === 'string' ? route.query.build : null
+  const offer = pasteBuildOffer(await repo.listBuilds().catch(() => []), from)
+  openBuild.value = offer?.build ?? null
+  linkBuild.value = offer?.checked ?? false
 })
 
 async function create(input: TrackInput, done: (ok: boolean) => void, sourceId: string | null, fromPaste: boolean) {

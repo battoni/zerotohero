@@ -1229,6 +1229,15 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       }
       persist()
     },
+
+    async unlinkBuild(buildId) {
+      const b = myBuilds().find(x => x.id === buildId)
+      if (!b) throw new RepoError('not_found', 'build not found')
+      b.trackId = null
+      b.linkedAt = null
+      b.updatedAt = now().toISOString()
+      persist()
+    },
   }
   return repo
 }

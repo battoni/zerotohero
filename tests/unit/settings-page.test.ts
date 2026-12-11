@@ -74,4 +74,12 @@ describe('about me (private)', () => {
     await flushPromises()
     expect(h.setAboutMe).toHaveBeenCalledWith('Beginner, 5 h a week')
   })
+
+  it('formats the counter in the locale, like the build page (4,000 / 4.000)', async () => {
+    h.mode = 'supabase'
+    const w = await mountSuspended(Page)
+    await flushPromises()
+    expect(w.find('[data-testid="settings-about-count"]').text()).toBe(`${(16).toLocaleString('en')}/${(4000).toLocaleString('en')}`)
+    expect(w.find('[data-testid="settings-about-count"]').text()).toBe('16/4,000')
+  })
 })

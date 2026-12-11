@@ -74,6 +74,18 @@ export function latestOpenBuild(builds: AiBuild[]): AiBuild | null {
   return builds.filter(b => !b.trackId && b.goal.trim()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null
 }
 
+/**
+ * What "Paste a list" offers to link (B13, B33): the build the person came from (`?build=`, set by
+ * the link on "Build with AI"), ticked; otherwise the most recent open one, unticked, so a trail
+ * pasted for something else is never linked by accident.
+ */
+export function pasteBuildOffer(builds: AiBuild[], fromBuild: string | null | undefined): { build: AiBuild, checked: boolean } | null {
+  const from = fromBuild ? builds.find(b => b.id === fromBuild && !b.trackId) : undefined
+  if (from) return { build: from, checked: true }
+  const latest = latestOpenBuild(builds)
+  return latest ? { build: latest, checked: false } : null
+}
+
 /** 1.2 MB, 340 KB… in the locale's number format. */
 export function formatBytes(bytes: number, locale: string): string {
   const units = ['B', 'KB', 'MB'] as const

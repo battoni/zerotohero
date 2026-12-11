@@ -61,7 +61,8 @@ test('builds a prompt from /tracks/new and copies it', async ({ page }) => {
   await page.getByTestId('ai-copy-mcp').click()
   expect(await copied()).toMatch(/\/mcp$/)
   await page.getByTestId('ai-paste-link').click()
-  await page.waitForURL('**/tracks/new?start=paste')
+  // The link names the build it comes from, so "Paste a list" ticks linking to it (B33).
+  await page.waitForURL(/\/tracks\/new\?start=paste&build=[0-9a-f-]{36}$/)
   await expect(page.getByTestId('editor-paste')).toBeVisible()
 })
 

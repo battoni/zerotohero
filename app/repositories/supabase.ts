@@ -884,9 +884,10 @@ export function createSupabaseRepository(client: Client): DataRepository {
       if (data?.length) return
       const { error: insertError } = await client.from('ai_builds').insert({ id: input.id, ...patch })
       if (insertError?.code === '23505') {
-        // Another tab created it in between.
-        const { error: again } = await client.from('ai_builds').update(patch).eq('id', input.id)
-        fail(again)
+        // Another tab created it in between, or the id is someone else's (RLS hides it): then the update hits nothing.
+        const { data: again, error: againError } = await client.from('ai_builds').update(patch).eq('id', input.id).select('id')
+        fail(againError)
+        if (!again?.length) throw new RepoError('forbidden', 'build belongs to someone else')
         return
       }
       fail(insertError)
@@ -923,6 +924,9 @@ export function createSupabaseRepository(client: Client): DataRepository {
       fail(error)
       const { error: upError } = await client.storage.from(BUILD_BUCKET).upload(path, file, { contentType: type, upsert: false })
       if (upError) {
+        // A timeout can come back after the bytes landed: remove the object too (B28), then the row.
+        // If the object stays, the database keeps its row (B25) and the person can remove the file.
+        await client.storage.from(BUILD_BUCKET).remove([path]).catch(() => null)
         await client.from('ai_build_files').delete().eq('id', id)
         throw new RepoError('network', upError.message)
       }
@@ -950,6 +954,11 @@ export function createSupabaseRepository(client: Client): DataRepository {
 
     async linkBuild(buildId, trackId) {
       const { error } = await client.rpc('link_ai_build', { p_build: buildId, p_track: trackId })
+      fail(error)
+    },
+
+    async unlinkBuild(buildId) {
+      const { error } = await client.rpc('link_ai_build', { p_build: buildId, p_track: null })
       fail(error)
     },
   }

@@ -2,7 +2,7 @@
 // Supabase repository's mapping, with the fake client.
 import { describe, expect, it } from 'vitest'
 import {
-  BUILD_LIMITS, buildFileIssue, buildFileType, buildStatus, buildsToShow, formatBytes, latestOpenBuild, storagePathOf,
+  BUILD_LIMITS, buildFileIssue, buildFileType, buildStatus, buildsToShow, formatBytes, latestOpenBuild, pasteBuildOffer, storagePathOf,
 } from '../../shared/utils/ai-build'
 import type { AiBuild } from '../../shared/types/domain'
 import { createDemoRepository } from '../../app/repositories/demo'
@@ -80,6 +80,20 @@ describe('which builds "In progress with AI" shows (B12, B13)', () => {
     ])?.id).toBe('b')
     expect(latestOpenBuild([])).toBeNull()
   })
+
+  it('"Paste a list" ticks the box only for the build the person came from (B33)', () => {
+    const list = [
+      build({ id: 'came-from', updatedAt: '2026-12-01T00:00:00Z' }),
+      build({ id: 'latest', updatedAt: '2026-12-10T00:00:00Z' }),
+      build({ id: 'linked', trackId: 't', updatedAt: '2026-12-11T00:00:00Z' }),
+    ]
+    expect(pasteBuildOffer(list, 'came-from')).toEqual({ build: list[0], checked: true })
+    expect(pasteBuildOffer(list, null)).toEqual({ build: list[1], checked: false })
+    // Unknown, or already linked: the latest open one, unticked.
+    expect(pasteBuildOffer(list, 'not-saved-yet')).toEqual({ build: list[1], checked: false })
+    expect(pasteBuildOffer(list, 'linked')).toEqual({ build: list[1], checked: false })
+    expect(pasteBuildOffer([], 'x')).toBeNull()
+  })
 })
 
 describe('demo repository (B16)', () => {
@@ -115,6 +129,10 @@ describe('demo repository (B16)', () => {
     r.switchUser('u-alex')
     const other = await r.createTrack({ title: 'Other', goal: null, shareText: null, emoji: '🎯', color: 'sky', targetDate: null, visibility: 'private', phases: [{ title: 'P', milestones: [{ title: 'M', tag: null, dueDate: null }] }] })
     await expect(r.linkBuild(B1, other)).rejects.toMatchObject({ code: 'invalid' })
+    // Unlinking opens it again (B29); then it can be linked again.
+    await r.unlinkBuild(B1)
+    expect(await r.getBuild(B1)).toMatchObject({ trackId: null, linkedAt: null })
+    await r.linkBuild(B1, track)
     // Deleting the trail opens the build again.
     await r.deleteTrack(track)
     expect((await r.getBuild(B1))!.trackId).toBeNull()
@@ -147,7 +165,7 @@ describe('Supabase repository', () => {
     db.objects.set(`${BUILD_BUCKET}/${ME}/${B2}/F1`, new Blob(['# notes']))
     const client = fakeClient(db) as unknown as Parameters<typeof createSupabaseRepository>[0]
     ;(client as unknown as { auth: { getUser: () => Promise<unknown> } }).auth.getUser = async () => ({ data: { user: { id: ME } }, error: null })
-    return { db, repo: createSupabaseRepository(client) }
+    return { db, client, repo: createSupabaseRepository(client) }
   }
 
   it('maps builds with their files and the trail\'s current path', async () => {
@@ -167,6 +185,50 @@ describe('Supabase repository', () => {
     await repo.saveBuild({ id: fresh, goal: 'Elixir', research: '' })
     expect(db.calls.filter(c => c.kind === 'insert' && c.name === 'ai_builds')).toHaveLength(1)
     expect(db.tables.ai_builds!.some(b => b.id === fresh)).toBe(true)
+  })
+
+  it('when the insert races another tab (23505), updates again, and refuses an id that is someone else\'s (B32)', async () => {
+    const { db, client, repo } = setup()
+    const id = '40000000-0000-4000-8000-0000000000ee'
+    // The 2nd ai_builds query (the insert) collides. Once another tab's row is there; once it is not visible (someone else's).
+    const race = (otherTab: boolean) => {
+      const from = client.from.bind(client)
+      let n = 0
+      ;(client as unknown as { from: (t: string) => unknown }).from = (t: string) => {
+        if (t === 'ai_builds' && ++n === 2) {
+          db.failNext.ai_builds = { code: '23505', message: 'duplicate key value' }
+          if (otherTab) db.tables.ai_builds!.push({ id, user_id: ME, goal: 'first', research: '', track_id: null, linked_at: null, created_at: '', updated_at: '' })
+        }
+        return from(t as never)
+      }
+    }
+    race(true)
+    await repo.saveBuild({ id, goal: 'second', research: '' })
+    expect(db.tables.ai_builds!.find(b => b.id === id)).toMatchObject({ goal: 'second' })
+    const other = '40000000-0000-4000-8000-0000000000ef'
+    race(false)
+    await expect(repo.saveBuild({ id: other, goal: 'x', research: '' })).rejects.toMatchObject({ code: 'forbidden' })
+  })
+
+  it('unlinks through the same RPC with a null trail (B29)', async () => {
+    const { db, repo } = setup()
+    db.rpc.link_ai_build = () => ({ data: null, error: null })
+    await repo.unlinkBuild(B1)
+    expect(db.calls.find(c => c.kind === 'rpc')!).toMatchObject({ name: 'link_ai_build', payload: { p_build: B1, p_track: null } })
+    db.rpc.link_ai_build = () => ({ data: null, error: { code: '42501', message: 'only the person unlinks a build, in the app' } })
+    await expect(repo.unlinkBuild(B1)).rejects.toMatchObject({ code: 'forbidden' })
+  })
+
+  it('a failed upload removes the object too, in case the bytes landed, before dropping the row (B28)', async () => {
+    const { db, repo } = setup()
+    db.storageFail.upload = 'timeout'
+    await expect(repo.addBuildFile(B1, new File(['x'], 'b.txt', { type: 'text/plain' }))).rejects.toMatchObject({ code: 'network' })
+    const steps = db.calls.filter(c => ['upload', 'remove'].includes(c.kind) || (c.kind === 'delete' && c.name === 'ai_build_files')).map(c => c.kind)
+    expect(steps).toEqual(['upload', 'remove', 'delete'])
+    const removed = db.calls.find(c => c.kind === 'remove')!.payload as string[]
+    expect(removed).toHaveLength(1)
+    expect(removed[0]).toMatch(new RegExp(`^${ME}/${B1}/`))
+    expect(db.tables.ai_build_files!.filter(r => r.build_id === B1)).toEqual([])
   })
 
   it('registers a file before uploading it, and drops the row when the upload fails (B8)', async () => {

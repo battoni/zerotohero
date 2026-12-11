@@ -37,7 +37,7 @@
         <label class="label" for="settings-about">
           <span class="flex items-baseline justify-between gap-2">
             <span class="text-ink">{{ $t('settings.aboutMe') }}</span>
-            <span class="num text-[12px] font-medium" aria-hidden="true" data-testid="settings-about-count">{{ [...aboutMe].length }}/{{ BUILD_LIMITS.aboutMe }}</span>
+            <span class="num text-[12px] font-medium" aria-hidden="true" data-testid="settings-about-count">{{ [...aboutMe].length.toLocaleString(locale) }}/{{ BUILD_LIMITS.aboutMe.toLocaleString(locale) }}</span>
           </span>
         </label>
         <textarea

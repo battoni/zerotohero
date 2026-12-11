@@ -20,13 +20,19 @@
         </div>
         <div class="mt-auto flex flex-wrap items-center gap-2">
           <UiBtn v-if="!b.trackId" size="sm" variant="primary" :to="localePath(`/tracks/new/ai?build=${b.id}`)" data-testid="build-continue">{{ $t('builds.continue') }}</UiBtn>
+          <UiBtn
+            v-else size="sm" variant="ghost" :disabled="unlinking === b.id"
+            :aria-label="$t('builds.unlinkLabel', { goal: b.goal.trim() || $t('builds.noGoal') })" data-testid="build-unlink" @click="unlink(b.id)"
+          >
+            {{ $t('builds.unlink') }}
+          </UiBtn>
           <UiBtn size="sm" variant="ghost" :aria-label="$t('builds.deleteLabel', { goal: b.goal.trim() || $t('builds.noGoal') })" data-testid="build-delete" @click="pending = b.id">
             {{ $t('builds.delete') }}
           </UiBtn>
         </div>
       </li>
     </ul>
-    <p v-if="error" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert" data-testid="builds-error">{{ $t('builds.error') }}</p>
+    <p v-if="error" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert" data-testid="builds-error">{{ $t(error === 'unlink' ? 'builds.unlinkError' : 'builds.error') }}</p>
     <UiConfirm
       :open="pending !== null" :busy="deleting" danger
       :title="$t('builds.deleteTitle')" :body="$t('builds.deleteBody')" :confirm-label="$t('builds.deleteYes')"
@@ -48,12 +54,29 @@ const repo = useRepo()
 const shown = computed(() => buildsToShow(props.builds, new Date()))
 const pending = ref<string | null>(null)
 const deleting = ref(false)
-const error = ref(false)
+const error = ref<'delete' | 'unlink' | null>(null)
+const unlinking = ref<string | null>(null)
+
+/** Opens a linked build again (B29): the trail stays, the build goes back to "Continue". */
+async function unlink(id: string) {
+  unlinking.value = id
+  error.value = null
+  try {
+    await repo.unlinkBuild(id)
+    emit('changed')
+  }
+  catch {
+    error.value = 'unlink'
+  }
+  finally {
+    unlinking.value = null
+  }
+}
 
 async function confirmDelete() {
   if (!pending.value) return
   deleting.value = true
-  error.value = false
+  error.value = null
   try {
     await repo.deleteBuild(pending.value)
     // A draft open on this build starts over next time.
@@ -62,7 +85,7 @@ async function confirmDelete() {
     emit('changed')
   }
   catch {
-    error.value = true
+    error.value = 'delete'
   }
   finally {
     deleting.value = false

@@ -855,6 +855,9 @@
     "deleteYes": "Apagar",
     "created": "Trilha criada",
     "openTrail": "Abrir a trilha",
-    "error": "Não deu para apagar a montagem. Tente de novo."
+    "unlink": "Desligar",
+    "unlinkLabel": "Desligar a montagem “{goal}” da trilha",
+    "error": "Não deu para apagar a montagem. Tente de novo.",
+    "unlinkError": "Não deu para desligar a montagem. Tente de novo."
   }
 }

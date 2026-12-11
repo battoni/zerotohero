@@ -67,7 +67,7 @@ test('a copied build shows in My trails, continues where it was, and deletes', a
   await expect(card).toHaveCount(0)
 })
 
-test('"Paste a list" after a build links the new trail to it', async ({ page }) => {
+test('"Paste a list" after a build links the new trail to it, and the build can be unlinked', async ({ page }) => {
   await enterDemo(page)
   await go(page, '/tracks/new/ai')
   const id = await page.getByTestId('ai-build').getAttribute('data-build-id')
@@ -75,7 +75,12 @@ test('"Paste a list" after a build links the new trail to it', async ({ page }) 
   await page.getByTestId('ai-copy').click()
   await expect(page.getByTestId('ai-save-status')).toHaveAttribute('data-state', 'saved')
 
+  // Reached without the build: offered, but not ticked (B33).
   await go(page, '/tracks/new?start=paste')
+  await expect(page.getByTestId('paste-link-build')).toContainText('Docker basics')
+  await expect(page.getByTestId('paste-link-build-check')).not.toBeChecked()
+  // From the build (the link on "Build with AI" carries ?build=): ticked.
+  await go(page, `/tracks/new?start=paste&build=${id}`)
   await expect(page.getByTestId('paste-link-build')).toContainText('Docker basics')
   await expect(page.getByTestId('paste-link-build-check')).toBeChecked()
   await page.getByTestId('editor-paste').fill(['# Docker basics', '## Start', '- Install Docker', '- Run hello-world'].join('\n'))
@@ -88,8 +93,28 @@ test('"Paste a list" after a build links the new trail to it', async ({ page }) 
   await expect(card).toHaveAttribute('data-status', 'linked')
   await expect(card.getByTestId('build-created')).toBeVisible()
   await expect(card.getByTestId('build-continue')).toHaveCount(0)
-  await card.getByTestId('build-open-trail').click()
-  await expect(page.getByTestId('track-title')).toHaveText('Docker basics')
+  // Unlink (B29): the build is open again, with "Continue"; the trail stays.
+  await card.getByTestId('build-unlink').click()
+  await expect(card).toHaveAttribute('data-status', 'open')
+  await expect(card.getByTestId('build-continue')).toBeVisible()
+  await expect(card.getByTestId('build-unlink')).toHaveCount(0)
+})
+
+test('a build linked to a trail opens that trail from "In progress with AI"', async ({ page }) => {
+  await enterDemo(page)
+  await go(page, '/tracks/new/ai')
+  const id = await page.getByTestId('ai-build').getAttribute('data-build-id')
+  await page.getByTestId('ai-goal').fill('Kubernetes basics')
+  await page.getByTestId('ai-copy').click()
+  await expect(page.getByTestId('ai-save-status')).toHaveAttribute('data-state', 'saved')
+  await go(page, `/tracks/new?start=paste&build=${id}`)
+  await page.getByTestId('editor-paste').fill(['# Kubernetes basics', '## Start', '- Install kind'].join('\n'))
+  await page.getByTestId('editor-paste-apply').click()
+  await page.getByTestId('editor-save').click()
+  await page.waitForURL(/\/tracks\/[^/]+$/)
+  await go(page, '/tracks')
+  await page.getByTestId(`build-${id}`).getByTestId('build-open-trail').click()
+  await expect(page.getByTestId('track-title')).toHaveText('Kubernetes basics')
 })
 
 test('"About me" lives in Settings › Profile and fills Build with AI', async ({ page }) => {

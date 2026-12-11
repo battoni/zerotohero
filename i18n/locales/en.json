@@ -855,6 +855,9 @@
     "deleteYes": "Delete",
     "created": "Trail created",
     "openTrail": "Open the trail",
-    "error": "Couldn't delete the build. Try again."
+    "unlink": "Unlink",
+    "unlinkLabel": "Unlink the build “{goal}” from its trail",
+    "error": "Couldn't delete the build. Try again.",
+    "unlinkError": "Couldn't unlink the build. Try again."
   }
 }
