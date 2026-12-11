@@ -25,7 +25,7 @@ São três features, nesta ordem, porque cada uma depende da anterior:
 
 ## 2. Montar com IA
 
-**Implementado** em `/tracks/new/ai` (detalhes e divergências em "Notas de implementação (feature 2)", no fim). O prompt abaixo foi o ponto de partida; a versão em uso está em `prompts/`.
+**Implementado** em `/tracks/new/ai` (detalhes e divergências em "Notas de implementação (feature 2)", no fim). A segunda volta (pesquisa e arquivos, "Sobre mim" privado no perfil, ditado pela Groq no lugar da Web Speech API de M5/M10, montagens salvas) está em `docs/spec-ai-builds.md`. O prompt abaixo foi o ponto de partida; a versão em uso está em `prompts/`.
 
 - Botão **"Montar com IA"** em `/tracks/new` (e no vazio de "Minhas trilhas").
 - A pessoa escreve (ou dita, com o microfone do navegador quando houver) **o que quer aprender** e, opcionalmente, algo sobre si.

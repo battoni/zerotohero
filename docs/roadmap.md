@@ -101,6 +101,9 @@ Um desenho só para os itens 3.1–3.3: uma migration coerente, o formato de lis
 ### 6.0 Conectar uma IA (MCP) — em construção (`docs/spec-mcp.md`)
 - Servidor MCP remoto com OAuth do Supabase: a pessoa conecta o Claude (ou outra IA) e cria, edita, conclui marcos e pede opinião sobre as trilhas. Nunca apaga.
 
+### 6.0b Montar com IA, segunda volta — construída (`docs/spec-ai-builds.md`)
+- Pesquisa e arquivos guardados com a montagem, "Sobre mim" privado no perfil, ditado pela Groq e montagens salvas em "Minhas trilhas", ligadas à trilha que nasce delas. A IA conectada lê tudo por `get_build`.
+
 ### 6.1 Gerador de perguntas
 - Gera perguntas de revisão ou de simulado a partir dos marcos, das notas e do checklist de uma trilha.
 - **Decidido:** a pessoa traz a própria chave da API do Claude. O app não paga o uso.
