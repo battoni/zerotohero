@@ -212,6 +212,34 @@ export interface Database {
         storage_path: string
         created_at: string
       }, 'build_id' | 'name' | 'mime_type' | 'size_bytes' | 'storage_path'>
+      // Courses (20261211000200, docs/spec-courses.md). Written through save_course; the API
+      // roles may insert and update only title, goal, emoji, color and visibility.
+      courses: Table<{
+        id: string
+        owner_id: string
+        title: string
+        goal: string | null
+        emoji: string
+        color: TrackColor
+        visibility: TrackVisibility
+        /** Set by trigger from the title (K8). */
+        slug: string
+        created_at: string
+        updated_at: string
+      }, 'title'>
+      course_tracks: Table<{
+        course_id: string
+        track_id: string
+        position: number
+        created_at: string
+      }, 'course_id' | 'track_id' | 'position'>
+      // RLS on and no policy: only the slug trigger and resolve_course use it.
+      course_slugs_old: Table<{
+        owner_id: string
+        slug: string
+        course_id: string
+        created_at: string
+      }, 'owner_id' | 'slug' | 'course_id'>
     }
     Views: {
       track_progress: {
@@ -263,6 +291,9 @@ export interface Database {
       refund_transcribe_slot: { Args: { p_user: string }, Returns: undefined }
       /** service_role only (the keep-alive tick's sweep). */
       ai_build_files_to_sweep: { Args: { p_limit?: number }, Returns: { name: string, file_id: string | null, reason: 'orphan' | 'size' }[] }
+      save_course: { Args: { p_course: string | null, payload: Json }, Returns: string }
+      resolve_course: { Args: { p_handle: string, p_slug: string }, Returns: { course_id: string, handle: string, slug: string }[] }
+      course_slug_base: { Args: { p_title: string }, Returns: string }
     }
     Enums: {
       track_color: TrackColor

@@ -3,6 +3,7 @@
 // and the app. They must agree on every title.
 import { beforeAll, describe, expect, it } from 'vitest'
 import { slugify } from '../../shared/utils/slug'
+import { courseSlugBase } from '../../shared/utils/course'
 import { createDb, rows, type Db } from './harness'
 
 let db: Db
@@ -44,6 +45,20 @@ describe('slug parity between SQL and TypeScript', () => {
   it.each(TITLES)('%j', async (title) => {
     const [r] = await rows<{ s: string }>(db, 'select public.slugify($1) as s', [title])
     expect(r!.s).toBe(slugify(title))
+  })
+})
+
+describe('course slug base parity (public.course_slug_base, shared/utils/course.ts)', () => {
+  it.each(TITLES)('%j', async (title) => {
+    const [r] = await rows<{ s: string }>(db, 'select public.course_slug_base($1) as s', [title])
+    expect(r!.s).toBe(courseSlugBase(title))
+  })
+
+  it('only a title with nothing usable becomes "curso"', () => {
+    expect(courseSlugBase('🚀🔥')).toBe('curso')
+    expect(courseSlugBase('')).toBe('curso')
+    expect(courseSlugBase('Trilha')).toBe('trilha')
+    expect(courseSlugBase('X')).toBe('x')
   })
 })
 

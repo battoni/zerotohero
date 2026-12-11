@@ -342,3 +342,86 @@ export interface AiBuildInput {
   goal: string
   research: string
 }
+
+// ---------------------------------------------------------------------------
+// Courses (docs/spec-courses.md)
+// ---------------------------------------------------------------------------
+
+/** A course: several of the owner's trails, in order (K1, K3). */
+export interface Course {
+  id: string
+  ownerId: string
+  title: string
+  goal: string | null
+  emoji: string
+  color: TrackColor
+  visibility: TrackVisibility
+  /** Follows the title; only public courses get /u/<handle>/c/<slug> (K8). */
+  slug: string
+  createdAt: string
+  updatedAt: string
+}
+
+/** Where a course stands for the viewer: only the trails they may see count (K2). */
+export interface CourseProgress {
+  done: number
+  total: number
+  /** The first unfinished trail (in course order) and its next milestone; null when all is done. */
+  next: { trackId: string, trackTitle: string, milestoneTitle: string | null } | null
+}
+
+export interface CourseSummary extends Course, CourseProgress {
+  owner: Profile
+  /** How many trails the viewer sees in it. */
+  trackCount: number
+}
+
+export interface CourseDetail extends CourseSummary {
+  isOwner: boolean
+  /** The trails the viewer may see, in course order. */
+  trails: TrackSummary[]
+}
+
+/** What the course form sends. */
+export interface CourseInput {
+  title: string
+  goal: string | null
+  emoji: string
+  color: TrackColor
+  visibility: TrackVisibility
+  /** My own trails, in order (K1). */
+  trackIds: string[]
+}
+
+/** Where a course's pretty URL points now (resolve_course). */
+export interface ResolvedCourse {
+  id: string
+  handle: string
+  slug: string
+}
+
+/** A trail of a public course, as a signed-out visitor sees it. */
+export interface PublicCourseTrail {
+  id: string
+  slug: string
+  title: string
+  emoji: string
+  color: TrackColor
+  done: number
+  total: number
+  nextMilestoneTitle: string | null
+}
+
+/** What a signed-out visitor sees of a public course: its public trails only (K2). */
+export interface PublicCourseData {
+  id: string
+  slug: string
+  title: string
+  goal: string | null
+  emoji: string
+  color: TrackColor
+  owner: PublicOwner
+  done: number
+  total: number
+  trails: PublicCourseTrail[]
+}
