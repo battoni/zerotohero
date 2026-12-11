@@ -2,7 +2,7 @@
 
 App genérico de **trilhas de estudo com marcos**. Qualquer pessoa cria uma trilha, divide em fases e marcos, conclui cada marco com uma evidência opcional, usa trilhas públicas como modelo e acompanha amigos.
 
-**Fonte da verdade do produto:** `docs/spec-mvp.md`. Leia antes de implementar qualquer coisa. A ordem e as decisões do que vem depois do MVP ficam em `docs/roadmap.md`; cada feature pós-MVP tem a própria spec em `docs/spec-<feature>.md` (hoje `spec-previews.md` e `spec-mcp.md`). Se precisar divergir da spec, registre o porquê na própria spec, na mesma mudança.
+**Fonte da verdade do produto:** `docs/spec-mvp.md`. Leia antes de implementar qualquer coisa. A ordem e as decisões do que vem depois do MVP ficam em `docs/roadmap.md`; cada feature pós-MVP tem a própria spec em `docs/spec-<feature>.md` (hoje `spec-previews.md`, `spec-mcp.md`, `spec-pretty-urls.md`, `spec-landing.md` e `spec-ai-trails.md`). Se precisar divergir da spec, registre o porquê na própria spec, na mesma mudança.
 
 ## Regras que não se negociam
 - **O repositório é PÚBLICO.**
@@ -24,7 +24,8 @@ App genérico de **trilhas de estudo com marcos**. Qualquer pessoa cria uma tril
 | `app/components/<área>/` | Componentes, prefixados pela pasta (`UiAppLogo`) |
 | `app/composables/` | `useRepo`, `useSession` (dados via `app/repositories/`) |
 | `app/repositories/` | Contrato `DataRepository` e as implementações demo e Supabase |
-| `shared/utils/` | Código puro compartilhado entre cliente, servidor e seed (parser de lista) |
+| `shared/utils/` | Código puro compartilhado entre cliente, servidor e seed: parser do formato de lista, Markdown das notas, slugs, progresso, datas, vitrine da landing e o preenchimento do prompt de "Montar com IA" |
+| `shared/prompts/` | Prompts versionados, um arquivo por língua (`build-trail.<lang>.md`, de "Montar com IA") |
 | `shared/types/database.ts` | Espelho escrito à mão das migrations até `npm run db:types` rodar |
 | `server/api/` | `evidence/[id]/file.get.ts`: URL assinada de evidência; `tick.get.ts`: keep-alive do Supabase via Vercel Cron (escritas compostas são RPCs SQL) |
 | `server/api/public/` | Leitura anônima de trilhas e perfis públicos (spec-previews) |
