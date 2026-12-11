@@ -220,7 +220,7 @@ export interface Database {
         course_id: string | null
       }, never>
       // Shares (20261211000600): the log for dedupe and the hourly limit; no API access. The
-      // tick prunes it after 2 days (20261211000800).
+      // tick prunes it after 2 days (20261211000700).
       shares: Table<{
         id: string
         sender_id: string
@@ -229,7 +229,7 @@ export interface Database {
         item_id: string
         created_at: string
       }, never>
-      // Undo and redo of a cheer, follow or copy within the window (20261211000800, N28); no
+      // Undo and redo of a cheer, follow or copy within the window (20261211000700, N28); no
       // API access, pruned by the tick after a day.
       notification_retractions: Table<{
         recipient_id: string

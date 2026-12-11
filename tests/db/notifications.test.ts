@@ -400,7 +400,7 @@ describe('the tick', () => {
   })
 })
 
-// Review fixes (20261211000800_notifications_fixes.sql, N27-N30).
+// Review fixes (20261211000700_notifications_fixes.sql, N27-N30).
 describe('a state that ends and begins again is told again (N27)', () => {
   it('a re-invite after removal resurfaces the read invite', async () => {
     await clear()

@@ -109,7 +109,7 @@ export interface DemoState {
   notifications: DemoNotification[]
   /** Shares (20261211000600): dedupe and the hourly limit. Optional: older state starts empty. */
   shares?: { senderId: string, recipientId: string, kind: ShareKind, itemId: string, createdAt: string }[]
-  /** As public.notification_retractions (20261211000800, N28): an undo remembered for the window. Optional: older state starts empty. */
+  /** As public.notification_retractions (20261211000700, N28): an undo remembered for the window. Optional: older state starts empty. */
   retractions?: { actorId: string, row: DemoNotification, retractedAt: string }[]
 }
 
@@ -623,7 +623,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
   /** Kinds where the same actor again is a duplicate (N27); every other kind resurfaces. */
   const ADDITIVE: readonly NotificationKind[] = ['kudos', 'track_followed', 'track_copied']
   /**
-   * As public.notify (20261211000800): never the actor; inside the window the newest row of the
+   * As public.notify (20261211000700): never the actor; inside the window the newest row of the
    * group absorbs the event (N3, N4); the same actor again resurfaces a state kind (N27); an
    * additive undo and redo inside the window is put back quietly (N28).
    */
