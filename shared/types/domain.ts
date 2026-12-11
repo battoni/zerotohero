@@ -510,12 +510,17 @@ export interface AppNotification {
   message: string | null
   /** Milestone or suggestion title, only with the trail. */
   subject: string | null
-  /** Events folded into a count (a collaborator's completions). */
+  /** Events folded into a count (a collaborator's completions, comments on an idea). */
   count: number
+  /** The idea or bug report (docs/spec-ideas.md), only while I can still read it (N6). */
+  idea?: NotificationIdea | null
   /** The latest event. */
   at: string
   read: boolean
 }
+
+/** An idea or bug report as a notification shows it; status = the one the notification announced. */
+export interface NotificationIdea { id: string, title: string, type: IdeaType, status: IdeaStatus }
 
 /** Keyset cursor for the next page: the last item's `at` and `id`. */
 export interface NotificationCursor { at: string, id: string }
@@ -532,4 +537,79 @@ export interface ShareTarget {
   shared: boolean
   /** Already in it: the trail's owner or collaborator, the course's owner. */
   member: boolean
+}
+
+// ---- Ideas & bug reports (docs/spec-ideas.md) ----
+
+export type IdeaType = 'idea' | 'bug'
+export type IdeaStatus = 'received' | 'under_review' | 'planned' | 'in_progress' | 'delivered' | 'declined' | 'merged'
+export type IdeaArea = 'trails' | 'courses' | 'friends' | 'ai' | 'notifications' | 'other'
+export type IdeaSort = 'top' | 'new'
+/** The board's status filter: everything still open, one status, or all of them. */
+export type IdeaStatusFilter = 'open' | 'all' | IdeaStatus
+
+export interface IdeaQuery {
+  type: IdeaType
+  sort: IdeaSort
+  status: IdeaStatusFilter
+}
+
+export interface IdeaSummary {
+  id: string
+  type: IdeaType
+  title: string
+  area: IdeaArea | null
+  status: IdeaStatus
+  votes: number
+  comments: number
+  /** I voted for it. */
+  voted: boolean
+  /** null once the author's account is gone. */
+  author: Pick<Profile, 'id' | 'handle' | 'displayName' | 'avatarUrl'> | null
+  mine: boolean
+  /** Hidden by an admin: only admins see it (flagged). */
+  hidden: boolean
+  mergedInto: string | null
+  createdAt: string
+}
+
+export interface IdeaAttachment {
+  id: string
+  ideaId: string
+  mimeType: string
+  size: number
+  /** A short-lived link to show it; null when it cannot be shown (demo after a reload). */
+  url: string | null
+  createdAt: string
+}
+
+export interface IdeaComment {
+  id: string
+  ideaId: string
+  author: Pick<Profile, 'id' | 'handle' | 'displayName' | 'avatarUrl'> | null
+  body: string
+  /** An admin's reply on behalf of the board. */
+  official: boolean
+  /** Hidden by an admin: only admins see it. */
+  hidden: boolean
+  mine: boolean
+  createdAt: string
+}
+
+export interface IdeaDetail extends IdeaSummary {
+  description: string
+  adminNote: string | null
+  statusChangedAt: string | null
+  deliveredAt: string | null
+  /** The original a merged one points at, when I can read it. */
+  mergedIntoTitle: string | null
+  attachments: IdeaAttachment[]
+  thread: IdeaComment[]
+}
+
+export interface IdeaInput {
+  type: IdeaType
+  title: string
+  description: string
+  area: IdeaArea | null
 }

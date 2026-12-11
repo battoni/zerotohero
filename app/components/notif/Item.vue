@@ -18,6 +18,7 @@
         <template #track><span class="font-semibold" data-testid="notif-track">{{ trackText }}</span></template>
         <template #subject><span class="font-semibold">“{{ item.subject }}”</span></template>
         <template #count>{{ item.count }}</template>
+        <template #status><span class="font-semibold">{{ item.idea ? $t(`ideas.status.${item.idea.status}`) : '' }}</span></template>
       </i18n-t>
       <span v-if="item.message" class="line-clamp-3 text-[13px] italic text-muted" data-testid="notif-message">“{{ item.message }}”</span>
       <span class="text-xs text-muted"><time :datetime="item.at">{{ relativeTime(item.at, locale) }}</time></span>
@@ -40,7 +41,7 @@ const { t, locale } = useI18n()
 
 const key = computed(() => notificationKey(props.item))
 const link = computed(() => notificationLink(props.item))
-const icon = computed(() => ({ milestone_overdue: '⏰', trail_stale: '🌱' } as Record<string, string>)[props.item.kind] ?? '🔔')
+const icon = computed(() => ({ milestone_overdue: '⏰', trail_stale: '🌱', idea_status: '💡', idea_reply: '💡' } as Record<string, string>)[props.item.kind] ?? '🔔')
 const actorText = computed(() => {
   const a = props.item.actor
   if (!a) return ''
@@ -49,6 +50,8 @@ const actorText = computed(() => {
   return others > 0 ? t('notifications.actorOthers', { name, count: others }, others) : name
 })
 const trackText = computed(() => {
+  // An idea or bug report (docs/spec-ideas.md): its title only while I can read it (N6).
+  if (props.item.idea) return `${props.item.idea.type === 'bug' ? '🐞' : '💡'} ${props.item.idea.title}`
   const place = props.item.track ?? props.item.course
   if (place) return `${place.emoji} ${place.title}`
   return props.item.kind === 'course_shared' ? t('notifications.aCourse') : t('notifications.aTrail')

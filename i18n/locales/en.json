@@ -607,7 +607,13 @@
     "aboutMe": "About me (private)",
     "aboutMeHint": "Only you and the AI apps you connect see this; it never shows on your public profile. Build with AI uses it.",
     "aboutMePlaceholder": "Your level, hours per week, budget, how you like to learn…",
-    "aboutMeError": "Couldn't save “About me”. Try again."
+    "aboutMeError": "Couldn't save “About me”. Try again.",
+    "ideas": {
+      "title": "Ideas & bug reports",
+      "body": "Missing something, or something broke? The board is where you tell us, and where you see what's planned.",
+      "open": "Open the board",
+      "report": "Report a bug"
+    }
   },
   "consent": {
     "title": "Connect an AI app",
@@ -1038,7 +1044,16 @@
       "trail_stale": "No progress on {track} in two weeks. One small step today?",
       "generic": "You have something new",
       "track_shared": "{actor} shared {track} with you",
-      "course_shared": "{actor} shared the course {track} with you"
+      "course_shared": "{actor} shared the course {track} with you",
+      "idea_status": "{track} is now {status}",
+      "idea_statusHidden": "One of your ideas changed status",
+      "idea_reply": "{actor} replied officially to {track}",
+      "idea_replyHidden": "The team replied to one of your ideas",
+      "idea_comment": "{actor} commented on {track}",
+      "idea_commentBug": "{actor} commented on the bug report {track}",
+      "idea_commentHidden": "{actor} commented on an idea",
+      "bug_report": "{actor} reported a bug: {track}",
+      "bug_reportHidden": "{actor} reported a bug"
     },
     "aCourse": "a course"
   },
@@ -1076,5 +1091,149 @@
     "sentSome": "Sent to {count} of {total}. The others already got it today. | Sent to {count} of {total}. The others already got it today. | Sent to {count} of {total}. The others already got it today.",
     "tooMany": "That's a lot of sharing for one hour. Try again later.",
     "sendError": "Couldn't send. Try again."
+  },
+  "ideas": {
+    "title": "Ideas & bug reports",
+    "lede": "Suggest what Zero to Hero should do next, vote for what others asked, and tell us when something breaks.",
+    "navLink": "Ideas & bugs",
+    "new": "Suggest an idea",
+    "report": "Report a bug",
+    "tabsLabel": "What to show",
+    "tabs": {
+      "ideas": "Ideas",
+      "myBugs": "My bug reports",
+      "allBugs": "All bugs"
+    },
+    "sort": {
+      "label": "Order",
+      "top": "Top",
+      "new": "New"
+    },
+    "filter": {
+      "label": "Status",
+      "open": "Open",
+      "all": "All"
+    },
+    "status": {
+      "received": "Received",
+      "under_review": "Under review",
+      "planned": "Planned",
+      "in_progress": "In progress",
+      "delivered": "Delivered",
+      "declined": "Declined",
+      "merged": "Merged"
+    },
+    "area": {
+      "label": "Area",
+      "none": "No particular area",
+      "trails": "Trails",
+      "courses": "Courses",
+      "friends": "Friends",
+      "ai": "Build with AI",
+      "notifications": "Notifications",
+      "other": "Something else"
+    },
+    "empty": {
+      "ideas": "No ideas here yet. Be the first to suggest one.",
+      "bugs": "No bug reports here. If something breaks, tell us.",
+      "filtered": "Nothing with this status."
+    },
+    "comments": "No comments | {count} comment | {count} comments",
+    "vote": "Vote for “{title}”",
+    "unvote": "Remove your vote for “{title}”",
+    "voteClosed": "Votes are closed on this one",
+    "by": "by {name}",
+    "formerMember": "a former member",
+    "you": "you",
+    "hiddenFlag": "Hidden",
+    "mergedInto": "Merged into {title}",
+    "mergedIntoUnknown": "Merged into another idea",
+    "bugPrivate": "Only you and the Zero to Hero team see this report, screenshots included.",
+    "form": {
+      "titleIdea": "Suggest an idea",
+      "titleBug": "Report a bug",
+      "type": "What is it?",
+      "typeIdea": "An idea",
+      "typeBug": "A bug",
+      "title": "Title",
+      "titlePlaceholderIdea": "A weekly email with my progress",
+      "titlePlaceholderBug": "The bell still shows 1 after I read everything",
+      "description": "Explanation",
+      "descriptionPlaceholderIdea": "What would you like, and why would it help you?",
+      "descriptionPlaceholderBug": "What happened, what you expected, and how to see it again.",
+      "micField": "the explanation",
+      "area": "Area",
+      "optional": "(optional)",
+      "shots": "Screenshots",
+      "shotsHint": "PNG, JPEG, WebP or GIF, up to 5 MB each, at most 5.",
+      "shotsAdd": "Add screenshots",
+      "shotRemove": "Remove {name}",
+      "shotsDemo": "In the demo, screenshots stay only until you reload the page.",
+      "publicIdea": "Ideas are public to everyone signed in: they can vote and comment.",
+      "privateBug": "Bug reports are private: only you and the team see them, screenshots included.",
+      "submit": "Send",
+      "submitting": "Sending…",
+      "cancel": "Cancel",
+      "errors": {
+        "title": "Give it a title of 3 to 120 characters.",
+        "description": "The explanation can have up to 5,000 characters.",
+        "throttle": "You've sent a lot in a short time. Try again in an hour.",
+        "generic": "Couldn't send it. Try again.",
+        "upload": "Sent, but a screenshot didn't upload. | Sent, but a screenshot didn't upload. | Sent, but {count} screenshots didn't upload.",
+        "file": {
+          "type": "Only PNG, JPEG, WebP or GIF images.",
+          "size": "Each screenshot can have up to 5 MB.",
+          "count": "At most 5 screenshots.",
+          "empty": "That file is empty."
+        }
+      }
+    },
+    "page": {
+      "back": "All ideas",
+      "backBugs": "Bug reports",
+      "note": "From the team",
+      "shots": "Screenshots",
+      "shotAlt": "Screenshot {n}",
+      "shotOpen": "Open screenshot {n} in full size",
+      "shotGone": "Added in the demo: gone after a reload.",
+      "thread": "Comments",
+      "noComments": "No comments yet.",
+      "official": "Official reply",
+      "hiddenComment": "Hidden",
+      "commentLabel": "Add a comment",
+      "commentPlaceholder": "Add to the conversation",
+      "commentSend": "Comment",
+      "officialToggle": "Post as the official reply",
+      "deleteComment": "Delete comment",
+      "closed": "Comments are closed on this one.",
+      "withdraw": "Withdraw",
+      "withdrawTitle": "Withdraw this?",
+      "withdrawBody": "It goes away with its screenshots. You can do this until someone votes or comments.",
+      "remove": "Delete",
+      "removeTitle": "Delete this for good?",
+      "removeBody": "It goes away with its votes, comments and screenshots.",
+      "notFound": "This doesn't exist, or you can't see it.",
+      "submitted": "Thanks! It's on the board.",
+      "submittedBug": "Thanks! The team will take a look.",
+      "commentError": "Couldn't send the comment. Try again."
+    },
+    "admin": {
+      "title": "Admin",
+      "badge": "Admin",
+      "status": "Status",
+      "note": "Note shown with the status",
+      "notePlaceholder": "Planned for January, or why it was declined",
+      "save": "Save",
+      "saved": "Saved",
+      "merge": "Merge into",
+      "mergeNone": "Pick the original",
+      "mergeAction": "Merge",
+      "mergeHint": "Its votes move to the original, and it points there.",
+      "hide": "Hide as spam",
+      "unhide": "Show again",
+      "hideComment": "Hide",
+      "unhideComment": "Show",
+      "error": "That didn't work. Try again."
+    }
   }
 }

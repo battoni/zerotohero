@@ -607,7 +607,13 @@
     "aboutMe": "Sobre mim (privado)",
     "aboutMeHint": "Só você e os apps de IA que você conectar veem isto; nunca aparece no seu perfil público. O Montar com IA usa.",
     "aboutMePlaceholder": "Seu nível, horas por semana, orçamento, como gosta de aprender…",
-    "aboutMeError": "Não deu para salvar o “Sobre mim”. Tente de novo."
+    "aboutMeError": "Não deu para salvar o “Sobre mim”. Tente de novo.",
+    "ideas": {
+      "title": "Ideias e bugs",
+      "body": "Sentiu falta de algo, ou algo quebrou? É no quadro que você conta pra gente e vê o que está planejado.",
+      "open": "Abrir o quadro",
+      "report": "Relatar um bug"
+    }
   },
   "consent": {
     "title": "Conectar um app de IA",
@@ -1038,7 +1044,16 @@
       "trail_stale": "Nenhum progresso em {track} há duas semanas. Que tal um passo hoje?",
       "generic": "Você tem uma novidade",
       "track_shared": "{actor} compartilhou {track} com você",
-      "course_shared": "{actor} compartilhou o curso {track} com você"
+      "course_shared": "{actor} compartilhou o curso {track} com você",
+      "idea_status": "{track} agora está {status}",
+      "idea_statusHidden": "Uma ideia sua mudou de situação",
+      "idea_reply": "{actor} respondeu oficialmente a {track}",
+      "idea_replyHidden": "A equipe respondeu a uma ideia sua",
+      "idea_comment": "{actor} comentou em {track}",
+      "idea_commentBug": "{actor} comentou no relato de bug {track}",
+      "idea_commentHidden": "{actor} comentou numa ideia",
+      "bug_report": "{actor} relatou um bug: {track}",
+      "bug_reportHidden": "{actor} relatou um bug"
     },
     "aCourse": "um curso"
   },
@@ -1076,5 +1091,149 @@
     "sentSome": "Enviado para {count} de {total}. Os outros já receberam hoje. | Enviado para {count} de {total}. Os outros já receberam hoje. | Enviado para {count} de {total}. Os outros já receberam hoje.",
     "tooMany": "Muito compartilhamento em uma hora. Tente mais tarde.",
     "sendError": "Não deu para enviar. Tente de novo."
+  },
+  "ideas": {
+    "title": "Ideias e bugs",
+    "lede": "Sugira o que o Zero to Hero deve fazer a seguir, vote no que os outros pediram e avise quando algo quebrar.",
+    "navLink": "Ideias e bugs",
+    "new": "Sugerir uma ideia",
+    "report": "Relatar um bug",
+    "tabsLabel": "O que mostrar",
+    "tabs": {
+      "ideas": "Ideias",
+      "myBugs": "Meus bugs",
+      "allBugs": "Todos os bugs"
+    },
+    "sort": {
+      "label": "Ordem",
+      "top": "Mais votadas",
+      "new": "Novas"
+    },
+    "filter": {
+      "label": "Situação",
+      "open": "Abertas",
+      "all": "Todas"
+    },
+    "status": {
+      "received": "Recebida",
+      "under_review": "Em análise",
+      "planned": "Planejada",
+      "in_progress": "Em andamento",
+      "delivered": "Entregue",
+      "declined": "Recusada",
+      "merged": "Unificada"
+    },
+    "area": {
+      "label": "Área",
+      "none": "Nenhuma área em especial",
+      "trails": "Trilhas",
+      "courses": "Cursos",
+      "friends": "Amigos",
+      "ai": "Montar com IA",
+      "notifications": "Notificações",
+      "other": "Outra coisa"
+    },
+    "empty": {
+      "ideas": "Nenhuma ideia ainda. Seja a primeira pessoa a sugerir.",
+      "bugs": "Nenhum bug por aqui. Se algo quebrar, conte pra gente.",
+      "filtered": "Nada com essa situação."
+    },
+    "comments": "Nenhum comentário | {count} comentário | {count} comentários",
+    "vote": "Votar em “{title}”",
+    "unvote": "Tirar seu voto de “{title}”",
+    "voteClosed": "Esta não recebe mais votos",
+    "by": "por {name}",
+    "formerMember": "uma conta removida",
+    "you": "você",
+    "hiddenFlag": "Escondida",
+    "mergedInto": "Unificada com {title}",
+    "mergedIntoUnknown": "Unificada com outra ideia",
+    "bugPrivate": "Só você e a equipe do Zero to Hero veem este relato, imagens incluídas.",
+    "form": {
+      "titleIdea": "Sugerir uma ideia",
+      "titleBug": "Relatar um bug",
+      "type": "O que é?",
+      "typeIdea": "Uma ideia",
+      "typeBug": "Um bug",
+      "title": "Título",
+      "titlePlaceholderIdea": "Um e-mail semanal com meu progresso",
+      "titlePlaceholderBug": "O sino continua com 1 depois que li tudo",
+      "description": "Explicação",
+      "descriptionPlaceholderIdea": "O que você gostaria, e por que isso ajudaria?",
+      "descriptionPlaceholderBug": "O que aconteceu, o que você esperava e como ver de novo.",
+      "micField": "a explicação",
+      "area": "Área",
+      "optional": "(opcional)",
+      "shots": "Capturas de tela",
+      "shotsHint": "PNG, JPEG, WebP ou GIF, até 5 MB cada, no máximo 5.",
+      "shotsAdd": "Anexar capturas",
+      "shotRemove": "Remover {name}",
+      "shotsDemo": "Na demonstração, as capturas ficam só até você recarregar a página.",
+      "publicIdea": "Ideias são públicas para quem está logado: dá para votar e comentar.",
+      "privateBug": "Relatos de bug são privados: só você e a equipe veem, capturas incluídas.",
+      "submit": "Enviar",
+      "submitting": "Enviando…",
+      "cancel": "Cancelar",
+      "errors": {
+        "title": "Dê um título de 3 a 120 caracteres.",
+        "description": "A explicação pode ter até 5.000 caracteres.",
+        "throttle": "Você enviou muita coisa em pouco tempo. Tente de novo daqui a uma hora.",
+        "generic": "Não deu para enviar. Tente de novo.",
+        "upload": "Enviado, mas uma captura não subiu. | Enviado, mas uma captura não subiu. | Enviado, mas {count} capturas não subiram.",
+        "file": {
+          "type": "Só imagens PNG, JPEG, WebP ou GIF.",
+          "size": "Cada captura pode ter até 5 MB.",
+          "count": "No máximo 5 capturas.",
+          "empty": "Esse arquivo está vazio."
+        }
+      }
+    },
+    "page": {
+      "back": "Todas as ideias",
+      "backBugs": "Relatos de bug",
+      "note": "Da equipe",
+      "shots": "Capturas de tela",
+      "shotAlt": "Captura {n}",
+      "shotOpen": "Abrir a captura {n} em tamanho real",
+      "shotGone": "Anexada na demonstração: some ao recarregar.",
+      "thread": "Comentários",
+      "noComments": "Nenhum comentário ainda.",
+      "official": "Resposta oficial",
+      "hiddenComment": "Escondido",
+      "commentLabel": "Comentar",
+      "commentPlaceholder": "Participe da conversa",
+      "commentSend": "Comentar",
+      "officialToggle": "Publicar como resposta oficial",
+      "deleteComment": "Apagar comentário",
+      "closed": "Os comentários estão fechados aqui.",
+      "withdraw": "Retirar",
+      "withdrawTitle": "Retirar isto?",
+      "withdrawBody": "Some junto com as capturas. Dá para fazer isso até alguém votar ou comentar.",
+      "remove": "Apagar",
+      "removeTitle": "Apagar de vez?",
+      "removeBody": "Some junto com os votos, comentários e capturas.",
+      "notFound": "Isto não existe, ou você não pode ver.",
+      "submitted": "Valeu! Já está no quadro.",
+      "submittedBug": "Valeu! A equipe vai dar uma olhada.",
+      "commentError": "Não deu para enviar o comentário. Tente de novo."
+    },
+    "admin": {
+      "title": "Administração",
+      "badge": "Admin",
+      "status": "Situação",
+      "note": "Nota mostrada com a situação",
+      "notePlaceholder": "Planejada para janeiro, ou por que foi recusada",
+      "save": "Salvar",
+      "saved": "Salvo",
+      "merge": "Unificar com",
+      "mergeNone": "Escolha a original",
+      "mergeAction": "Unificar",
+      "mergeHint": "Os votos vão para a original, e esta passa a apontar para lá.",
+      "hide": "Esconder como spam",
+      "unhide": "Mostrar de novo",
+      "hideComment": "Esconder",
+      "unhideComment": "Mostrar",
+      "error": "Não deu certo. Tente de novo."
+    }
   }
 }

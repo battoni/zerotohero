@@ -81,6 +81,15 @@
 
     <SettingsAiApps />
 
+    <section class="flex flex-col items-start gap-3 rounded-card bg-surface p-5 shadow-soft" data-testid="settings-ideas">
+      <h2 class="font-extrabold">💡 {{ $t('settings.ideas.title') }}</h2>
+      <p class="text-muted">{{ $t('settings.ideas.body') }}</p>
+      <div class="flex flex-wrap gap-2">
+        <UiBtn variant="primary" size="sm" :to="localePath('/ideas')" data-testid="settings-ideas-open">{{ $t('settings.ideas.open') }}</UiBtn>
+        <UiBtn size="sm" :to="localePath({ path: '/ideas/new', query: { type: 'bug' } })" data-testid="settings-ideas-report">🐞 {{ $t('settings.ideas.report') }}</UiBtn>
+      </div>
+    </section>
+
     <section class="flex flex-col items-start gap-3 rounded-card bg-surface p-5 shadow-soft">
       <h2 class="font-extrabold">{{ $t('settings.account') }}</h2>
       <UiBtn variant="danger" data-testid="settings-signout" @click="leave">{{ $t('nav.signOut') }}</UiBtn>

@@ -1,6 +1,6 @@
 import type {
   AiActivity, AiBuild, AppNotification, NotificationCursor, ShareKind, ShareTarget, AiBuildFile, AiBuildInput, CollabBadges, CourseDetail, CourseInput, CourseSummary, ResolvedCourse, CollabInvite, Collaboration, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile,
-  IncomingJoinRequest, JoinChoice, JoinOptions, ProfileDetail, ResolvedTrail, SuggestionInput, SuggestionPayload, TrackDetail, TrackInput, TrackSummary,
+  IdeaAttachment, IdeaDetail, IdeaInput, IdeaQuery, IdeaStatus, IdeaSummary, IncomingJoinRequest, JoinChoice, JoinOptions, ProfileDetail, ResolvedTrail, SuggestionInput, SuggestionPayload, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 
 export type DataMode = 'demo' | 'supabase'
@@ -131,6 +131,30 @@ export interface DataRepository {
   saveCourse(id: string | null, input: CourseInput): Promise<string>
   /** Deletes one of my courses; its trails stay (K5). */
   deleteCourse(id: string): Promise<void>
+
+  // Ideas & bug reports (docs/spec-ideas.md).
+  /** Whether I run the board (app_admins). Only shows the tools: the database checks every act. */
+  isAdmin(): Promise<boolean>
+  /** Ideas for the board, or bug reports (mine; all of them for an admin), filtered and sorted. */
+  listIdeas(query: IdeaQuery): Promise<IdeaSummary[]>
+  /** One I may read, with its screenshots and thread; null otherwise. */
+  getIdea(id: string): Promise<IdeaDetail | null>
+  /** Submits; returns the id. Screenshots follow through addIdeaAttachment. */
+  createIdea(input: IdeaInput): Promise<string>
+  /** The author takes back an untouched one, or an admin removes one: screenshots first. */
+  deleteIdea(id: string): Promise<void>
+  /** Registers the screenshot, then uploads it (row before upload, I2). */
+  addIdeaAttachment(ideaId: string, file: File): Promise<IdeaAttachment>
+  setIdeaVote(id: string, on: boolean): Promise<void>
+  /** official: an admin's reply on behalf of the board. */
+  addIdeaComment(ideaId: string, body: string, official?: boolean): Promise<void>
+  deleteIdeaComment(id: string): Promise<void>
+  /** Admins: status with its public note ('merged' only through mergeIdea). */
+  setIdeaStatus(id: string, status: Exclude<IdeaStatus, 'merged'>, note: string | null): Promise<void>
+  /** Admins: a duplicate into its original; votes move over. */
+  mergeIdea(id: string, into: string): Promise<void>
+  setIdeaHidden(id: string, hidden: boolean): Promise<void>
+  setIdeaCommentHidden(id: string, hidden: boolean): Promise<void>
 }
 
 export class RepoError extends Error {

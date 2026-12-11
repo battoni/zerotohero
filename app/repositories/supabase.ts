@@ -4,7 +4,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~~/shared/types/database'
 import type {
-  AiBuild, AiBuildFile, AppNotification, CollabMember, NotificationKind, CompleteInput, CourseDetail, CourseInput, Evidence, FeedItem, FriendState, Friends, Milestone, MilestoneInput, Phase, Profile, ProfileDetail,
+  AiBuild, AiBuildFile, AppNotification, IdeaAttachment, IdeaComment, IdeaSummary, CollabMember, NotificationKind, CompleteInput, CourseDetail, CourseInput, Evidence, FeedItem, FriendState, Friends, Milestone, MilestoneInput, Phase, Profile, ProfileDetail,
   Suggestion, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 import { BUILD_LIMITS, buildFileIssue, buildFileType, storagePathOf } from '~~/shared/utils/ai-build'
@@ -12,6 +12,7 @@ import { fromDbPayload, normalizeSuggestion, overlayOwnProgress, toDbPayload, ty
 import { trailPath } from '~~/shared/utils/slug'
 import { NOTIFICATION_LIMITS } from '~~/shared/utils/notifications'
 import { coursePath, courseProgress } from '~~/shared/utils/course'
+import { IDEA_OPEN_STATUSES, ideaFileIssue, ideaFileType, ideaStoragePath, isIdeaArea, isIdeaStatus } from '~~/shared/utils/ideas'
 import { asResources, normalizeNotes, type TrackColor, type TrackVisibility } from '~~/shared/utils/track-list'
 import { RepoError, type DataRepository } from './types'
 
@@ -31,9 +32,16 @@ type CollabProgressRow = Tables['collab_progress']['Row']
 type BuildRow = Tables['ai_builds']['Row']
 type BuildFileRow = Tables['ai_build_files']['Row']
 type CourseRow = Tables['courses']['Row']
+type IdeaRow = Tables['ideas']['Row']
+type IdeaCommentRow = Tables['idea_comments']['Row']
+type IdeaAttachmentRow = Tables['idea_attachments']['Row']
 
 /** Private bucket of build files (20261211000100_ai_builds.sql). */
 export const BUILD_BUCKET = 'ai-build-files'
+/** Private bucket of idea and bug screenshots (20261211000800_ideas.sql). */
+export const IDEA_BUCKET = 'idea-files'
+/** How long a screenshot link lasts: the idea page asks again on every load. */
+const IDEA_URL_SECONDS = 3600
 
 interface PgError { code?: string, message: string }
 
@@ -84,6 +92,49 @@ export const toNotification = (r: NotificationRow): AppNotification => ({
   count: r.event_count,
   at: r.at,
   read: r.read_at !== null,
+  idea: r.idea_id && r.idea_title !== null
+    ? { id: r.idea_id, title: r.idea_title, type: r.idea_type === 'bug' ? 'bug' : 'idea', status: isIdeaStatus(r.idea_status) ? r.idea_status : 'received' }
+    : null,
+})
+
+type MiniProfile = Pick<Profile, 'id' | 'handle' | 'displayName' | 'avatarUrl'>
+const mini = (p: Profile | undefined): MiniProfile | null => (p ? { id: p.id, handle: p.handle, displayName: p.displayName, avatarUrl: p.avatarUrl } : null)
+
+/** A row of ideas, as the board shows it. */
+export const toIdeaSummary = (r: IdeaRow, me: string, voted: Set<string>, authors: Map<string, Profile>): IdeaSummary => ({
+  id: r.id,
+  type: r.type,
+  title: r.title,
+  area: isIdeaArea(r.area) ? r.area : null,
+  status: isIdeaStatus(r.status) ? r.status : 'received',
+  votes: r.votes_count,
+  comments: r.comments_count,
+  voted: voted.has(r.id),
+  author: r.author_id ? mini(authors.get(r.author_id)) : null,
+  mine: r.author_id === me,
+  hidden: r.hidden_at !== null,
+  mergedInto: r.merged_into,
+  createdAt: r.created_at,
+})
+
+const toIdeaComment = (r: IdeaCommentRow, me: string, authors: Map<string, Profile>): IdeaComment => ({
+  id: r.id,
+  ideaId: r.idea_id,
+  author: r.author_id ? mini(authors.get(r.author_id)) : null,
+  body: r.body,
+  official: r.is_official,
+  hidden: r.hidden_at !== null,
+  mine: r.author_id === me,
+  createdAt: r.created_at,
+})
+
+const toIdeaAttachment = (r: IdeaAttachmentRow, url: string | null): IdeaAttachment => ({
+  id: r.id,
+  ideaId: r.idea_id,
+  mimeType: r.mime_type,
+  size: r.size_bytes,
+  url,
+  createdAt: r.created_at,
 })
 
 const toTrack = (r: TrackRow): Track => ({
@@ -1201,6 +1252,167 @@ export function createSupabaseRepository(client: Client): DataRepository {
       fail(error)
       if (!data?.length) throw new RepoError('not_found')
     },
+
+    // ---- Ideas & bug reports (docs/spec-ideas.md). RLS decides who reads what (I1). ----
+
+    async isAdmin() {
+      const { data, error } = await client.rpc('is_app_admin', {})
+      fail(error)
+      return data === true
+    },
+
+    async listIdeas(query) {
+      const me = await uid()
+      let req = client.from('ideas').select('*').eq('type', query.type)
+      if (query.status === 'open') req = req.in('status', [...IDEA_OPEN_STATUSES])
+      else if (query.status !== 'all') req = req.eq('status', query.status)
+      req = query.sort === 'top'
+        ? req.order('votes_count', { ascending: false }).order('created_at', { ascending: false })
+        : req.order('created_at', { ascending: false })
+      const { data, error } = await req.limit(200)
+      fail(error)
+      return toIdeas(data ?? [], me)
+    },
+
+    async getIdea(id) {
+      if (!UUID.test(id)) return null
+      const me = await uid()
+      const { data: row, error } = await client.from('ideas').select('*').eq('id', id).maybeSingle()
+      fail(error)
+      if (!row) return null
+      const [summaries, comments, files, target] = await Promise.all([
+        toIdeas([row], me),
+        client.from('idea_comments').select('*').eq('idea_id', id).order('created_at'),
+        client.from('idea_attachments').select('*').eq('idea_id', id).order('created_at'),
+        row.merged_into
+          ? client.from('ideas').select('title').eq('id', row.merged_into).maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+      ])
+      fail(comments.error)
+      fail(files.error)
+      const authors = await profilesByIds((comments.data ?? []).map(c => c.author_id).filter((x): x is string => !!x))
+      const urls = new Map<string, string>()
+      if (files.data?.length) {
+        // Signed links to show them; the bucket's read policy follows the idea's (a bug's: reporter + admins).
+        const { data: signed } = await client.storage.from(IDEA_BUCKET).createSignedUrls(files.data.map(f => f.storage_path), IDEA_URL_SECONDS)
+        for (const x of signed ?? []) if (x.path && x.signedUrl) urls.set(x.path, x.signedUrl)
+      }
+      return {
+        ...summaries[0]!,
+        description: row.description,
+        adminNote: row.admin_note,
+        statusChangedAt: row.status_changed_at,
+        deliveredAt: row.delivered_at,
+        mergedIntoTitle: target.data?.title ?? null,
+        attachments: (files.data ?? []).map(f => toIdeaAttachment(f, urls.get(f.storage_path) ?? null)),
+        thread: (comments.data ?? []).map(c => toIdeaComment(c, me, authors)),
+      }
+    },
+
+    async createIdea(input) {
+      const id = crypto.randomUUID()
+      const { error } = await client.from('ideas').insert({
+        id, type: input.type, title: input.title.trim(), description: input.description.trim(), area: input.area,
+      })
+      fail(error)
+      return id
+    },
+
+    async deleteIdea(id) {
+      const { data: files, error } = await client.from('idea_attachments').select('storage_path').eq('idea_id', id)
+      fail(error)
+      // Screenshots first, as deleteBuild (B9): a failure leaves everything in place.
+      const paths = (files ?? []).map(f => f.storage_path)
+      if (paths.length) {
+        const { error: rmError } = await client.storage.from(IDEA_BUCKET).remove(paths)
+        if (rmError) throw new RepoError('network', rmError.message)
+      }
+      const { data, error: delError } = await client.from('ideas').delete().eq('id', id).select('id')
+      fail(delError)
+      if (!data?.length) throw new RepoError('forbidden')
+    },
+
+    async addIdeaAttachment(ideaId, file) {
+      const { count, error: countError } = await client.from('idea_attachments').select('id', { count: 'exact', head: true }).eq('idea_id', ideaId)
+      fail(countError)
+      const issue = ideaFileIssue(file, count ?? 0)
+      if (issue) throw new RepoError('invalid', issue)
+      const type = ideaFileType(file.name, file.type)!
+      const id = crypto.randomUUID()
+      const path = ideaStoragePath(ideaId, id)
+      // Row first (I2): the database checks type, size, count and authorship; Storage takes only a registered path.
+      const { data, error } = await client.from('idea_attachments')
+        .insert({ id, idea_id: ideaId, mime_type: type, size_bytes: file.size, storage_path: path })
+        .select('*').single()
+      fail(error)
+      const { error: upError } = await client.storage.from(IDEA_BUCKET).upload(path, file, { contentType: type, upsert: false })
+      if (upError) {
+        // As addBuildFile (B28): the object too, then the row; if the object stays, the row stays and the sweep decides.
+        await client.storage.from(IDEA_BUCKET).remove([path]).catch(() => null)
+        await client.from('idea_attachments').delete().eq('id', id)
+        throw new RepoError('network', upError.message)
+      }
+      const { data: signed } = await client.storage.from(IDEA_BUCKET).createSignedUrl(path, IDEA_URL_SECONDS)
+      return toIdeaAttachment(data!, signed?.signedUrl ?? null)
+    },
+
+    async setIdeaVote(id, on) {
+      if (on) {
+        const { error } = await client.from('idea_votes').insert({ idea_id: id })
+        // Already voted (another tab): the vote is there, which is what was asked.
+        if (error?.code === '23505') return
+        fail(error)
+        return
+      }
+      const me = await uid()
+      const { error } = await client.from('idea_votes').delete().eq('idea_id', id).eq('user_id', me)
+      fail(error)
+    },
+
+    async addIdeaComment(ideaId, body, official = false) {
+      const { error } = await client.from('idea_comments').insert({ idea_id: ideaId, body: body.trim(), is_official: official })
+      fail(error)
+    },
+
+    async deleteIdeaComment(id) {
+      const { data, error } = await client.from('idea_comments').delete().eq('id', id).select('id')
+      fail(error)
+      if (!data?.length) throw new RepoError('forbidden')
+    },
+
+    async setIdeaStatus(id, status, note) {
+      const { error } = await client.rpc('admin_set_idea_status', { p_idea: id, p_status: status, p_note: note })
+      fail(error)
+    },
+
+    async mergeIdea(id, into) {
+      if (!UUID.test(into)) throw new RepoError('invalid', 'target')
+      const { error } = await client.rpc('admin_merge_idea', { p_idea: id, p_into: into })
+      fail(error)
+    },
+
+    async setIdeaHidden(id, hidden) {
+      const { error } = await client.rpc('admin_set_idea_hidden', { p_idea: id, p_hidden: hidden })
+      fail(error)
+    },
+
+    async setIdeaCommentHidden(id, hidden) {
+      const { error } = await client.rpc('admin_set_comment_hidden', { p_comment: id, p_hidden: hidden })
+      fail(error)
+    },
+  }
+
+  /** Rows of ideas with their authors and my votes. */
+  async function toIdeas(rows: IdeaRow[], me: string): Promise<IdeaSummary[]> {
+    if (!rows.length) return []
+    const ids = rows.map(r => r.id)
+    const [{ data: votes, error }, authors] = await Promise.all([
+      client.from('idea_votes').select('idea_id').eq('user_id', me).in('idea_id', ids),
+      profilesByIds(rows.map(r => r.author_id).filter((x): x is string => !!x)),
+    ])
+    fail(error)
+    const voted = new Set((votes ?? []).map(v => v.idea_id))
+    return rows.map(r => toIdeaSummary(r, me, voted, authors))
   }
 
   /** Rows of ai_builds with their files and the current path of a linked trail. */

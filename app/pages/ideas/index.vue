@@ -1,0 +1,152 @@
+<template>
+  <div class="flex flex-col gap-5 pt-4" data-testid="ideas-board">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div class="flex min-w-0 flex-col gap-1.5">
+        <h1 class="flex flex-wrap items-center gap-2 text-3xl font-black">
+          {{ $t('ideas.title') }}
+          <ClientOnly>
+            <span v-if="admin" class="rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-surface" data-testid="ideas-admin-badge">{{ $t('ideas.admin.badge') }}</span>
+          </ClientOnly>
+        </h1>
+        <p class="text-muted">{{ $t('ideas.lede') }}</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <UiBtn variant="primary" :to="localePath('/ideas/new')" data-testid="ideas-new">💡 {{ $t('ideas.new') }}</UiBtn>
+        <UiBtn :to="localePath({ path: '/ideas/new', query: { type: 'bug' } })" data-testid="ideas-report">🐞 {{ $t('ideas.report') }}</UiBtn>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex w-fit gap-1 rounded-full bg-surface-2 p-1" role="group" :aria-label="$t('ideas.tabsLabel')" data-testid="ideas-tabs">
+        <button
+          v-for="tab in tabs" :key="tab.type" type="button"
+          class="rounded-full px-3.5 py-1.5 text-[13px] font-semibold text-muted hover:text-ink"
+          :class="{ 'bg-surface text-ink! shadow-sm': type === tab.type }"
+          :aria-pressed="type === tab.type"
+          :data-testid="`ideas-tab-${tab.type}`"
+          @click="setQuery({ type: tab.type })"
+        >
+          {{ $t(tab.label) }}
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div v-if="type === 'idea'" class="flex gap-1 rounded-full bg-surface-2 p-1" role="group" :aria-label="$t('ideas.sort.label')" data-testid="ideas-sort">
+          <button
+            v-for="s in sorts" :key="s" type="button"
+            class="rounded-full px-3 py-1 text-[13px] font-semibold text-muted hover:text-ink"
+            :class="{ 'bg-surface text-ink! shadow-sm': sort === s }"
+            :aria-pressed="sort === s"
+            :data-testid="`ideas-sort-${s}`"
+            @click="setQuery({ sort: s })"
+          >
+            {{ $t(`ideas.sort.${s}`) }}
+          </button>
+        </div>
+        <label class="flex items-center gap-2 text-[13px] font-semibold text-muted">
+          <span>{{ $t('ideas.filter.label') }}</span>
+          <select
+            class="rounded-full border-0 bg-surface-2 py-1.5 pl-3 pr-8 text-[13px] font-semibold text-ink"
+            :value="status" data-testid="ideas-status"
+            @change="setQuery({ status: ($event.target as HTMLSelectElement).value as IdeaStatusFilter })"
+          >
+            <option value="open">{{ $t('ideas.filter.open') }}</option>
+            <option value="all">{{ $t('ideas.filter.all') }}</option>
+            <option v-for="s in IDEA_STATUSES" :key="s" :value="s">{{ $t(`ideas.status.${s}`) }}</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <p v-if="type === 'bug' && !admin" class="flex items-center gap-2 rounded-2xl bg-sky-soft px-4 py-2.5 text-sm font-semibold text-sky" data-testid="ideas-bugs-private">
+      <span aria-hidden="true">🔒</span>{{ $t('ideas.bugPrivate') }}
+    </p>
+
+    <UiState :pending="items === null && !error" :error="error" @retry="load">
+      <p v-if="!items?.length" class="rounded-card bg-surface px-4 py-12 text-center text-muted shadow-soft" data-testid="ideas-empty">
+        {{ status !== 'open' && status !== 'all' ? $t('ideas.empty.filtered') : $t(type === 'idea' ? 'ideas.empty.ideas' : 'ideas.empty.bugs') }}
+      </p>
+      <ul v-else class="grid gap-3 lg:grid-cols-2" data-testid="ideas-list">
+        <li v-for="i in items" :key="i.id">
+          <IdeaCard :item="i" :busy="voting.has(i.id)" @vote="toggleVote" />
+        </li>
+      </ul>
+    </UiState>
+  </div>
+</template>
+
+<script setup lang="ts">
+import type { IdeaSort, IdeaStatusFilter, IdeaSummary, IdeaType } from '~~/shared/types/domain'
+import { IDEA_STATUSES, isStatusFilter } from '~~/shared/utils/ideas'
+
+const { t } = useI18n()
+useHead({ title: () => t('ideas.title') })
+const localePath = useLocalePath()
+const route = useRoute()
+const router = useRouter()
+const repo = useRepo()
+
+const sorts: IdeaSort[] = ['top', 'new']
+const type = computed<IdeaType>(() => (route.query.type === 'bug' ? 'bug' : 'idea'))
+const sort = computed<IdeaSort>(() => (route.query.sort === 'new' ? 'new' : 'top'))
+const status = computed<IdeaStatusFilter>(() => (isStatusFilter(route.query.status) ? route.query.status : 'open'))
+
+const admin = ref(false)
+const tabs = computed(() => [
+  { type: 'idea' as const, label: 'ideas.tabs.ideas' },
+  { type: 'bug' as const, label: admin.value ? 'ideas.tabs.allBugs' : 'ideas.tabs.myBugs' },
+])
+
+const items = ref<IdeaSummary[] | null>(null)
+const error = ref<unknown>(null)
+const voting = reactive(new Set<string>())
+let seq = 0
+
+function setQuery(patch: Partial<{ type: IdeaType, sort: IdeaSort, status: IdeaStatusFilter }>) {
+  const next = { type: type.value, sort: sort.value, status: status.value, ...patch }
+  router.replace({
+    query: {
+      ...(next.type === 'bug' ? { type: 'bug' } : {}),
+      ...(next.sort === 'new' ? { sort: 'new' } : {}),
+      ...(next.status !== 'open' ? { status: next.status } : {}),
+    },
+  })
+}
+
+async function load() {
+  const mine = ++seq
+  error.value = null
+  items.value = null
+  try {
+    const list = await repo.listIdeas({ type: type.value, sort: type.value === 'bug' ? 'new' : sort.value, status: status.value })
+    if (mine === seq) items.value = list
+  }
+  catch (e) {
+    if (mine === seq) error.value = e
+  }
+}
+
+async function toggleVote(item: IdeaSummary) {
+  if (voting.has(item.id)) return
+  voting.add(item.id)
+  const on = !item.voted
+  // Optimistic: the count moves now and comes back if the database says no.
+  item.voted = on
+  item.votes += on ? 1 : -1
+  try {
+    await repo.setIdeaVote(item.id, on)
+  }
+  catch {
+    item.voted = !on
+    item.votes += on ? -1 : 1
+  }
+  finally {
+    voting.delete(item.id)
+  }
+}
+
+watch(() => [type.value, sort.value, status.value], load)
+onMounted(async () => {
+  load()
+  admin.value = await repo.isAdmin().catch(() => false)
+})
+</script>

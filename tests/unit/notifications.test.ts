@@ -24,13 +24,18 @@ const base: AppNotification = {
 }
 
 describe('the pure rules', () => {
-  it('picks the message: plain without a subject, many for a count, generic for reserved kinds', () => {
+  it('picks the message: plain without a subject, many for a count, generic for unknown kinds, hidden for an idea I cannot read', () => {
     expect(notificationKey(base)).toBe('kudos')
     expect(notificationKey({ ...base, subject: null })).toBe('kudosPlain')
     expect(notificationKey({ ...base, kind: 'collab_milestone', count: 3 })).toBe('collab_milestoneMany')
     expect(notificationKey({ ...base, kind: 'collab_milestone', count: 1 })).toBe('collab_milestone')
     expect(notificationKey({ ...base, kind: 'friend_request', subject: null })).toBe('friend_request')
-    expect(notificationKey({ ...base, kind: 'idea_status' })).toBe('generic')
+    expect(notificationKey({ ...base, kind: 'from_the_future' as never })).toBe('generic')
+    expect(notificationKey({ ...base, kind: 'idea_status' })).toBe('idea_statusHidden')
+    const idea = { id: 'i1', title: 'Dark mode', type: 'idea' as const, status: 'planned' as const }
+    expect(notificationKey({ ...base, kind: 'idea_status', idea })).toBe('idea_status')
+    expect(notificationKey({ ...base, kind: 'idea_comment', idea: { ...idea, type: 'bug' } })).toBe('idea_commentBug')
+    expect(notificationLink({ ...base, kind: 'idea_reply', idea })).toBe('/ideas/i1')
   })
 
   it('links to the place it is about, and nowhere when the trail is hidden', () => {
@@ -95,10 +100,10 @@ describe('the demo repository', () => {
     repo = createDemoRepository({ files, now: () => now })
   })
 
-  it('seeds a handful for Alex, five unread, consistent with the rest of the seed', async () => {
+  it('seeds a handful for Alex, six unread (Ana’s bug report among them), consistent with the rest of the seed', async () => {
     const list = await repo.notifications()
     expect(list.length).toBeGreaterThanOrEqual(6)
-    expect(await repo.unreadNotifications()).toBe(5)
+    expect(await repo.unreadNotifications()).toBe(6)
     const kudos = list.find(n => n.kind === 'kudos')!
     expect(kudos).toMatchObject({ actorCount: 2, actor: { handle: 'luiza' }, read: false })
     expect(list.find(n => n.kind === 'collab_invite')).toMatchObject({ actor: { handle: 'rafa' }, hidden: false })
@@ -113,7 +118,7 @@ describe('the demo repository', () => {
     expect(new Set([...first, ...rest].map(n => n.id)).size).toBe(first.length + rest.length)
     expect((await repo.notifications({ unreadOnly: true })).every(n => !n.read)).toBe(true)
     await repo.markNotificationsRead([first[0]!.id])
-    expect(await repo.unreadNotifications()).toBe(4)
+    expect(await repo.unreadNotifications()).toBe(5)
     await repo.markNotificationsRead()
     expect(await repo.unreadNotifications()).toBe(0)
   })

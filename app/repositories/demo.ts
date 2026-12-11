@@ -9,8 +9,9 @@ import { COLLAB_LIMITS, normalizeSuggestion, overlayOwnProgress, suggestionIssue
 import { JOIN_LIMITS, isJoinChoice } from '~~/shared/utils/join'
 import { NOTIFICATION_LIMITS } from '~~/shared/utils/notifications'
 import { SHARE_LIMITS } from '~~/shared/utils/share'
+import { IDEA_LIMITS, ideaFileIssue, ideaFileType, ideaInputIssue, isIdeaArea, matchesStatus, sortIdeas } from '~~/shared/utils/ideas'
 import type {
-  AiBuild, AppNotification, CollabMember, NotificationKind, ShareKind, CollabStatus, CourseDetail, JoinChoice, JoinRequest, CourseInput, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
+  AiBuild, AppNotification, IdeaArea, IdeaAttachment, IdeaComment, IdeaDetail, IdeaStatus, IdeaSummary, IdeaType, CollabMember, NotificationKind, ShareKind, CollabStatus, CourseDetail, JoinChoice, JoinRequest, CourseInput, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
   ProfileDetail, Suggestion, SuggestionKind, SuggestionPayload, SuggestionStatus, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 import { RepoError, type DataRepository } from './types'
@@ -59,11 +60,33 @@ interface DemoNotification {
   groupKey: string
   /** The sender's note on a share. */
   message?: string | null
+  /** An idea or bug report (docs/spec-ideas.md), and the status an idea_status announced. */
+  ideaId?: string | null
+  ideaStatus?: IdeaStatus | null
   count: number
   createdAt: string
   updatedAt: string
   readAt: string | null
 }
+/** As public.ideas, idea_comments and idea_attachments (docs/spec-ideas.md). */
+interface DemoIdea {
+  id: string
+  authorId: string | null
+  type: IdeaType
+  title: string
+  description: string
+  area: IdeaArea | null
+  status: IdeaStatus
+  adminNote: string | null
+  mergedInto: string | null
+  hiddenAt: string | null
+  statusChangedAt: string | null
+  deliveredAt: string | null
+  createdAt: string
+}
+interface DemoIdeaComment { id: string, ideaId: string, authorId: string | null, body: string, official: boolean, hiddenAt: string | null, createdAt: string }
+/** url: a static file for the seed; uploads live only for the session (createObjectURL), so null after a reload. */
+interface DemoIdeaAttachment { id: string, ideaId: string, uploaderId: string, mimeType: string, size: number, url: string | null, createdAt: string }
 interface CollabProgress {
   trackId: string
   milestoneId: string
@@ -111,6 +134,12 @@ export interface DemoState {
   shares?: { senderId: string, recipientId: string, kind: ShareKind, itemId: string, createdAt: string }[]
   /** As public.notification_retractions (20261211000700, N28): an undo remembered for the window. Optional: older state starts empty. */
   retractions?: { actorId: string, row: DemoNotification, retractedAt: string }[]
+  /** Ideas & bug reports (docs/spec-ideas.md): app_admins and the four tables. */
+  admins: string[]
+  ideas: DemoIdea[]
+  ideaVotes: { ideaId: string, userId: string, createdAt: string }[]
+  ideaComments: DemoIdeaComment[]
+  ideaAttachments: DemoIdeaAttachment[]
 }
 
 interface DemoCourse {
@@ -151,7 +180,7 @@ export const DEMO_PERSONAS: Profile[] = PEOPLE.filter(p => ['alex', 'ana', 'luiz
 
 const DAY = 86_400_000
 /** Bump whenever the stored shape or its rules change: older browser state is then re-seeded. */
-export const DEMO_STATE_VERSION = 9
+export const DEMO_STATE_VERSION = 10
 
 let seq = 0
 function newId(prefix: string): string {
@@ -196,6 +225,11 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
     joinRequests: [],
     joinChoices: [],
     notifications: [],
+    admins: [],
+    ideas: [],
+    ideaVotes: [],
+    ideaComments: [],
+    ideaAttachments: [],
   }
 
   const parsed = Object.entries(files)
@@ -296,7 +330,65 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
   seedCourses(state, now)
   seedJoinRequests(state, now)
   seedNotifications(state, now)
+  seedIdeas(state, now)
   return state
+}
+
+/** The seeded bug report's screenshot (public/demo/bug-screenshot.jpg). */
+export const DEMO_BUG_SCREENSHOT = '/demo/bug-screenshot.jpg'
+
+/**
+ * The ideas board (docs/spec-ideas.md, I13): Alex runs it (app_admins), so the admin tools show.
+ * Six ideas across the statuses, one merged duplicate, and Ana's bug report with a screenshot,
+ * whose notification is Alex's sixth unread one; Lu's comment on Alex's own idea is read.
+ */
+function seedIdeas(state: DemoState, now: Date) {
+  const ago = (days: number) => new Date(now.getTime() - days * DAY).toISOString()
+  state.admins = [DEMO_ME]
+  const idea = (id: string, authorId: string, days: number, title: string, description: string, extra: Partial<DemoIdea> = {}, voters: string[] = []) => {
+    state.ideas.push({
+      id, authorId, type: 'idea', title, description, area: null, status: 'received', adminNote: null, mergedInto: null, hiddenAt: null,
+      statusChangedAt: null, deliveredAt: null, createdAt: ago(days), ...extra,
+    })
+    for (const [k, u] of voters.entries()) state.ideaVotes.push({ ideaId: id, userId: u, createdAt: ago(days - 0.1 * (k + 1)) })
+  }
+  const comment = (ideaId: string, authorId: string, days: number, body: string, official = false) => {
+    state.ideaComments.push({ id: `ic-${state.ideaComments.length + 1}`, ideaId, authorId, body, official, hiddenAt: null, createdAt: ago(days) })
+  }
+  idea('i-weekly', 'u-ana', 12, 'A weekly email with my progress', 'Every Sunday evening, a short email with the milestones I finished and the next one on each trail. It would keep me going on the weeks I forget to open the app.', {
+    area: 'notifications', status: 'planned', adminNote: 'Planned once the notification center settles: it already knows what to say.', statusChangedAt: ago(3),
+  }, ['u-rafa', 'u-luiza', 'u-bruno', 'u-carla', DEMO_ME])
+  comment('i-weekly', 'u-rafa', 10, 'Yes please. Sunday evening is perfect.')
+  comment('i-weekly', DEMO_ME, 3, 'Planned. It will reuse the bell: same events, one summary a week, and you can turn it off.', true)
+  idea('i-streaks', 'u-bruno', 30, 'Streaks for days in a row', 'Show how many days in a row I finished something. A small flame next to my avatar would be enough.', {
+    area: 'trails', status: 'delivered', adminNote: 'Shipped: the trail page shows your streak.', statusChangedAt: ago(8), deliveredAt: ago(8),
+  }, ['u-ana', 'u-rafa', 'u-luiza', 'u-carla'])
+  comment('i-streaks', 'u-luiza', 7, 'Love the flame!')
+  idea('i-notion', 'u-luiza', 6, 'Import a trail from a Notion page', 'My study plans live in Notion. Pasting the page link and getting phases and milestones would save me an evening.', {
+    area: 'ai', status: 'under_review', statusChangedAt: ago(2),
+  }, ['u-ana', 'u-rafa', DEMO_ME])
+  idea('i-pomodoro', 'u-rafa', 2, 'A focus timer inside a milestone', 'A 25-minute timer on the milestone, and the time I spent goes into "time spent" when I finish it.', { area: 'trails' }, ['u-luiza', 'u-carla'])
+  idea('i-pin', DEMO_ME, 4, 'Pin a trail to the top of My trails', 'The trail I am on this month should stay first, whatever I touched last.', { area: 'trails', status: 'in_progress', statusChangedAt: ago(1) }, ['u-ana'])
+  comment('i-pin', 'u-luiza', 1.5, 'Same here: my main trail keeps sinking under the side ones.')
+  idea('i-certificate', 'u-carla', 20, 'A printable certificate when I finish a trail', 'Something to show at work, with the trail and the date.', {
+    area: 'other', status: 'declined', adminNote: 'Not for now: a certificate from us would not mean much. Your evidence on each milestone is the real proof.', statusChangedAt: ago(15),
+  }, ['u-bruno'])
+  idea('i-weekly-dup', 'u-bruno', 5, 'Email me a summary every week', 'Like a newsletter of my own progress.', {
+    area: 'notifications', status: 'merged', mergedInto: 'i-weekly', statusChangedAt: ago(4),
+  })
+  state.ideas.push({
+    id: 'i-bug-bell', authorId: 'u-ana', type: 'bug', title: 'The bell still says 1 after I read everything',
+    description: 'On my phone, after "Mark all as read", the red badge keeps showing 1 until I reload the page. Screenshot attached.',
+    area: 'notifications', status: 'received', adminNote: null, mergedInto: null, hiddenAt: null, statusChangedAt: null, deliveredAt: null, createdAt: ago(0.15),
+  })
+  state.ideaAttachments.push({ id: 'ia-bell', ideaId: 'i-bug-bell', uploaderId: 'u-ana', mimeType: 'image/jpeg', size: 48_000, url: DEMO_BUG_SCREENSHOT, createdAt: ago(0.15) })
+  comment('i-bug-bell', 'u-ana', 0.14, 'It happens on Safari, not on Chrome.')
+  const n = (kind: NotificationKind, actor: string, ideaId: string, group: string, days: number, read: boolean) => state.notifications.push({
+    id: `n-seed-${state.notifications.length + 1}`, recipientId: DEMO_ME, kind, actorIds: [actor], trackId: null, milestoneId: null, activityId: null,
+    suggestionId: null, ideaId, groupKey: group, count: 1, createdAt: ago(days), updatedAt: ago(days), readAt: read ? ago(days * 0.9) : null,
+  })
+  n('bug_report', 'u-ana', 'i-bug-bell', 'bug:i-bug-bell', 0.15, false)
+  n('idea_comment', 'u-luiza', 'i-pin', 'comment:i-pin', 1.5, true)
 }
 
 /**
@@ -472,7 +564,7 @@ export function localStorageDemo(key = `zth_demo_v${DEMO_STATE_VERSION}`): DemoS
         if (!raw) return null
         const parsed = JSON.parse(raw) as DemoState
         // Anything older or malformed starts over from the seed.
-        const lists = [parsed?.tracks, parsed?.activities, parsed?.profiles, parsed?.evidences, parsed?.friendships, parsed?.follows, parsed?.kudos, parsed?.slugHistory, parsed?.handleHistory, parsed?.collaborators, parsed?.suggestions, parsed?.collabProgress, parsed?.courses, parsed?.courseSlugHistory, parsed?.joinRequests, parsed?.joinChoices, parsed?.notifications]
+        const lists = [parsed?.tracks, parsed?.activities, parsed?.profiles, parsed?.evidences, parsed?.friendships, parsed?.follows, parsed?.kudos, parsed?.slugHistory, parsed?.handleHistory, parsed?.collaborators, parsed?.suggestions, parsed?.collabProgress, parsed?.courses, parsed?.courseSlugHistory, parsed?.joinRequests, parsed?.joinChoices, parsed?.notifications, parsed?.admins, parsed?.ideas, parsed?.ideaVotes, parsed?.ideaComments, parsed?.ideaAttachments]
         const ok = parsed?.version === DEMO_STATE_VERSION && lists.every(Array.isArray)
           && parsed.profiles.some(p => p.id === parsed.meId)
         return ok ? parsed : null
@@ -496,6 +588,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
   const now = opts.now ?? (() => new Date())
   let state: DemoState = opts.storage?.load() ?? buildDemoState(opts.files, now())
   const persist = () => opts.storage?.save(state)
+  /** Screenshots uploaded in the demo: object URLs, alive for this session only. */
+  const sessionUrls = new Map<string, string>()
 
   const me = () => state.profiles.find(p => p.id === state.meId)!
   const profileOf = (id: string) => state.profiles.find(p => p.id === id)!
@@ -619,7 +713,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
 
   // ---- Notifications: the rules of 20261211000500_notifications.sql ----
   const COLLAPSE = NOTIFICATION_LIMITS.collapseMinutes * 60_000
-  type Refs = Partial<Pick<DemoNotification, 'trackId' | 'milestoneId' | 'activityId' | 'suggestionId'>>
+  type Refs = Partial<Pick<DemoNotification, 'trackId' | 'milestoneId' | 'activityId' | 'suggestionId' | 'ideaId' | 'ideaStatus'>>
   /** Kinds where the same actor again is a duplicate (N27); every other kind resurfaces. */
   const ADDITIVE: readonly NotificationKind[] = ['kudos', 'track_followed', 'track_copied']
   /**
@@ -663,6 +757,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     state.notifications.push({
       id: newId('n'), recipientId: recipient, kind, actorIds: actor ? [actor] : [], trackId: refs.trackId ?? null, milestoneId: refs.milestoneId ?? null,
       activityId: refs.activityId ?? null, suggestionId: refs.suggestionId ?? null, groupKey: group, count: 1, createdAt: at, updatedAt: at, readAt: null,
+      ...(refs.ideaId ? { ideaId: refs.ideaId, ideaStatus: refs.ideaStatus ?? null } : {}),
     })
   }
   /** As public.notify_retract: the actor leaves the collapsed rows (remembered, N28); an empty row goes. */
@@ -699,6 +794,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     && (!n.activityId || state.activities.some(a => a.id === n.activityId))
     && (!n.suggestionId || state.suggestions.some(x => x.id === n.suggestionId))
     && (!n.actorIds.length || n.actorIds.some(id => state.profiles.some(p => p.id === id)))
+    && (!n.ideaId || !!ideaById(n.ideaId))
   const toNotification = (n: DemoNotification): AppNotification => {
     const t = n.trackId ? trackById(n.trackId) : undefined
     const ok = !!t && (canView(t) || (n.kind === 'collab_invite' && state.collaborators.some(c => c.trackId === t.id && c.userId === n.recipientId && c.status === 'pending')))
@@ -708,6 +804,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     const courseOk = !!c && canViewCourse(c)
     const suggestion = n.suggestionId ? state.suggestions.find(x => x.id === n.suggestionId) : undefined
     const milestone = n.milestoneId ? findMilestone(n.milestoneId)?.milestone : undefined
+    const idea = n.ideaId ? ideaById(n.ideaId) : undefined
+    const ideaOk = !!idea && canViewIdea(idea, n.recipientId)
     return {
       id: n.id,
       kind: n.kind,
@@ -715,14 +813,46 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       actorCount: Math.max(actors.length, 1),
       track: ok && t ? { id: t.id, title: t.title, emoji: t.emoji, color: t.color, slug: t.slug, visibility: t.visibility, archived: t.archived, ownerHandle: profileOf(t.ownerId).handle } : null,
       course: courseOk && c ? { id: c.id, title: c.title, emoji: c.emoji, color: c.color, slug: c.slug, visibility: c.visibility, ownerHandle: profileOf(c.ownerId).handle } : null,
-      hidden: (!!n.trackId && !ok) || (!!n.courseId && !courseOk),
+      hidden: (!!n.trackId && !ok) || (!!n.courseId && !courseOk) || (!!n.ideaId && !ideaOk),
       message: (!n.trackId || ok) && (!n.courseId || courseOk) ? (n.message ?? null) : null,
       subject: ok ? (suggestion?.payload.title ?? milestone?.title ?? null) : null,
       count: n.count,
       at: n.updatedAt,
       read: n.readAt !== null,
+      idea: ideaOk && idea ? { id: idea.id, title: idea.title, type: idea.type, status: n.ideaStatus ?? idea.status } : null,
     }
   }
+
+  // ---- Ideas & bug reports: the rules of 20261211000800_ideas.sql ----
+  const isAdmin = (userId = state.meId) => state.admins.includes(userId)
+  const ideaById = (id: string) => state.ideas.find(i => i.id === id)
+  /** As can_view_idea: ideas for everyone signed in, a bug for its reporter, hidden ones for nobody but the admins. */
+  const canViewIdea = (i: DemoIdea, userId = state.meId) => isAdmin(userId) || (!i.hiddenAt && (i.type === 'idea' || i.authorId === userId))
+  const votesOf = (id: string) => state.ideaVotes.filter(v => v.ideaId === id).length
+  const visibleComments = (id: string) => state.ideaComments.filter(c => c.ideaId === id && !c.hiddenAt)
+  const miniOf = (id: string | null) => {
+    const p = id ? state.profiles.find(x => x.id === id) : undefined
+    return p ? { id: p.id, handle: p.handle, displayName: p.displayName, avatarUrl: p.avatarUrl } : null
+  }
+  const ideaSummary = (i: DemoIdea): IdeaSummary => ({
+    id: i.id, type: i.type, title: i.title, area: i.area, status: i.status, votes: votesOf(i.id), comments: visibleComments(i.id).length,
+    voted: state.ideaVotes.some(v => v.ideaId === i.id && v.userId === state.meId), author: miniOf(i.authorId), mine: i.authorId === state.meId,
+    hidden: !!i.hiddenAt, mergedInto: i.mergedInto, createdAt: i.createdAt,
+  })
+  const toIdeaAttachment = (a: DemoIdeaAttachment): IdeaAttachment => ({
+    id: a.id, ideaId: a.ideaId, mimeType: a.mimeType, size: a.size, url: sessionUrls.get(a.id) ?? a.url, createdAt: a.createdAt,
+  })
+  const readableIdea = (id: string) => {
+    const i = ideaById(id)
+    if (!i || !canViewIdea(i)) throw new RepoError('not_found')
+    return i
+  }
+  const requireAdmin = () => {
+    if (!isAdmin()) throw new RepoError('forbidden', 'admins only')
+  }
+  const withinHour = (iso: string) => Date.parse(iso) > now().getTime() - 3_600_000
+  /** As notify_idea_status: the author hears about every change, never from themselves. */
+  const statusChanged = (i: DemoIdea) => notify(i.authorId ?? undefined, 'idea_status', state.meId, `status:${i.id}`, null, { ideaId: i.id, ideaStatus: i.status })
 
   /** As update_track: an absent key keeps the kept milestone's value; null or blank clears it. */
   const content = (m: MilestoneInput, prev?: Milestone) => ({
@@ -1838,6 +1968,182 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (!c || c.ownerId !== state.meId) throw new RepoError('not_found')
       state.courses = state.courses.filter(x => x.id !== id)
       state.courseSlugHistory = state.courseSlugHistory.filter(h => h.courseId !== id)
+      persist()
+    },
+
+    // ---- Ideas & bug reports (20261211000800_ideas.sql) ----
+
+    async isAdmin() {
+      return isAdmin()
+    },
+
+    async listIdeas(query) {
+      const list = state.ideas.filter(i => i.type === query.type && canViewIdea(i) && matchesStatus(i.status, query.status)).map(ideaSummary)
+      return sortIdeas(list, query.sort)
+    },
+
+    async getIdea(id) {
+      const i = ideaById(id)
+      if (!i || !canViewIdea(i)) return null
+      const target = i.mergedInto ? ideaById(i.mergedInto) : undefined
+      const thread: IdeaComment[] = state.ideaComments
+        .filter(c => c.ideaId === id && (!c.hiddenAt || isAdmin()))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map(c => ({ id: c.id, ideaId: c.ideaId, author: miniOf(c.authorId), body: c.body, official: c.official, hidden: !!c.hiddenAt, mine: c.authorId === state.meId, createdAt: c.createdAt }))
+      const detail: IdeaDetail = {
+        ...ideaSummary(i),
+        description: i.description,
+        adminNote: i.adminNote,
+        statusChangedAt: i.statusChangedAt,
+        deliveredAt: i.deliveredAt,
+        mergedIntoTitle: target && canViewIdea(target) ? target.title : null,
+        attachments: state.ideaAttachments.filter(a => a.ideaId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(toIdeaAttachment),
+        thread,
+      }
+      return clone(detail)
+    },
+
+    async createIdea(input) {
+      if (input.type !== 'idea' && input.type !== 'bug') throw new RepoError('invalid', 'type')
+      if (ideaInputIssue(input)) throw new RepoError('invalid', ideaInputIssue(input)!)
+      if (input.area !== null && !isIdeaArea(input.area)) throw new RepoError('invalid', 'area')
+      if (!isAdmin()) {
+        const mine = state.ideas.filter(i => i.authorId === state.meId)
+        if (mine.filter(i => withinHour(i.createdAt)).length >= IDEA_LIMITS.perHour) throw new RepoError('invalid', 'too many ideas this hour')
+        if (mine.filter(i => Date.parse(i.createdAt) > now().getTime() - DAY).length >= IDEA_LIMITS.perDay) throw new RepoError('invalid', 'too many ideas today')
+      }
+      const id = newId('i')
+      const i: DemoIdea = {
+        id, authorId: state.meId, type: input.type, title: input.title.trim(), description: input.description.trim(), area: input.area,
+        status: 'received', adminNote: null, mergedInto: null, hiddenAt: null, statusChangedAt: null, deliveredAt: null, createdAt: now().toISOString(),
+      }
+      state.ideas.push(i)
+      // As notify_idea_created: a bug report goes to every admin.
+      if (i.type === 'bug') for (const a of state.admins) notify(a, 'bug_report', state.meId, `bug:${id}`, null, { ideaId: id })
+      persist()
+      return id
+    },
+
+    async deleteIdea(id) {
+      const i = readableIdea(id)
+      const untouched = i.authorId === state.meId && i.status === 'received' && votesOf(id) === 0 && visibleComments(id).length === 0
+      if (!untouched && !isAdmin()) throw new RepoError('forbidden')
+      for (const a of state.ideaAttachments.filter(x => x.ideaId === id)) {
+        const url = sessionUrls.get(a.id)
+        if (url) globalThis.URL?.revokeObjectURL?.(url)
+        sessionUrls.delete(a.id)
+      }
+      state.ideas = state.ideas.filter(x => x.id !== id)
+      for (const x of state.ideas) if (x.mergedInto === id) x.mergedInto = null
+      state.ideaVotes = state.ideaVotes.filter(v => v.ideaId !== id)
+      state.ideaComments = state.ideaComments.filter(c => c.ideaId !== id)
+      state.ideaAttachments = state.ideaAttachments.filter(a => a.ideaId !== id)
+      state.notifications = state.notifications.filter(n => n.ideaId !== id)
+      persist()
+    },
+
+    async addIdeaAttachment(ideaId, file) {
+      const i = readableIdea(ideaId)
+      if (i.authorId !== state.meId || i.status !== 'received' || i.hiddenAt) throw new RepoError('forbidden')
+      const issue = ideaFileIssue(file, state.ideaAttachments.filter(a => a.ideaId === ideaId).length)
+      if (issue) throw new RepoError('invalid', issue)
+      // The demo has no bucket: the picture lives for this session only.
+      const a: DemoIdeaAttachment = { id: newId('ia'), ideaId, uploaderId: state.meId, mimeType: ideaFileType(file.name, file.type)!, size: file.size, url: null, createdAt: now().toISOString() }
+      const url = globalThis.URL?.createObjectURL?.(file)
+      if (url) sessionUrls.set(a.id, url)
+      state.ideaAttachments.push(a)
+      persist()
+      return toIdeaAttachment(a)
+    },
+
+    async setIdeaVote(id, on) {
+      const i = readableIdea(id)
+      const had = state.ideaVotes.some(v => v.ideaId === id && v.userId === state.meId)
+      if (on && !had) {
+        if (i.type !== 'idea' || i.hiddenAt || i.status === 'merged') throw new RepoError('forbidden')
+        state.ideaVotes.push({ ideaId: id, userId: state.meId, createdAt: now().toISOString() })
+      }
+      if (!on) state.ideaVotes = state.ideaVotes.filter(v => !(v.ideaId === id && v.userId === state.meId))
+      persist()
+    },
+
+    async addIdeaComment(ideaId, body, official = false) {
+      const i = readableIdea(ideaId)
+      const text = body.trim()
+      if (!text || [...text].length > IDEA_LIMITS.comment) throw new RepoError('invalid', 'body')
+      if (i.hiddenAt || i.status === 'merged') throw new RepoError('forbidden')
+      if (official && !isAdmin()) throw new RepoError('forbidden', 'admins only')
+      if (!isAdmin() && state.ideaComments.filter(c => c.authorId === state.meId && withinHour(c.createdAt)).length >= IDEA_LIMITS.commentsPerHour) {
+        throw new RepoError('invalid', 'too many comments this hour')
+      }
+      const c: DemoIdeaComment = { id: newId('ic'), ideaId, authorId: state.meId, body: text, official, hiddenAt: null, createdAt: now().toISOString() }
+      state.ideaComments.push(c)
+      // As notify_idea_comment.
+      const author = i.authorId ?? undefined
+      if (official) notify(author, 'idea_reply', state.meId, `reply:${c.id}`, null, { ideaId })
+      else {
+        notify(author, 'idea_comment', state.meId, `comment:${ideaId}`, COLLAPSE, { ideaId }, true)
+        if (i.type === 'bug' && i.authorId === state.meId) for (const a of state.admins) notify(a, 'idea_comment', state.meId, `comment:${ideaId}`, COLLAPSE, { ideaId }, true)
+      }
+      persist()
+    },
+
+    async deleteIdeaComment(id) {
+      const c = state.ideaComments.find(x => x.id === id)
+      if (!c || (c.authorId !== state.meId && !isAdmin())) throw new RepoError('forbidden')
+      state.ideaComments = state.ideaComments.filter(x => x.id !== id)
+      persist()
+    },
+
+    async setIdeaStatus(id, status, note) {
+      requireAdmin()
+      if (!(['received', 'under_review', 'planned', 'in_progress', 'delivered', 'declined'] as string[]).includes(status)) throw new RepoError('invalid', 'status')
+      const text = note?.trim() || null
+      if (text && [...text].length > IDEA_LIMITS.note) throw new RepoError('invalid', 'note')
+      const i = ideaById(id)
+      if (!i) throw new RepoError('not_found')
+      const changed = i.status !== status
+      if (changed) i.statusChangedAt = now().toISOString()
+      i.deliveredAt = status === 'delivered' ? (i.deliveredAt ?? now().toISOString()) : null
+      i.status = status
+      i.mergedInto = null
+      i.adminNote = text
+      if (changed) statusChanged(i)
+      persist()
+    },
+
+    async mergeIdea(id, into) {
+      requireAdmin()
+      if (id === into) throw new RepoError('invalid', 'itself')
+      const src = ideaById(id)
+      const dst = ideaById(into)
+      if (!src || !dst) throw new RepoError('not_found')
+      if (src.status === 'merged' || dst.status === 'merged' || dst.hiddenAt || dst.type !== src.type) throw new RepoError('invalid', 'target')
+      for (const v of state.ideaVotes.filter(x => x.ideaId === id)) {
+        if (!state.ideaVotes.some(x => x.ideaId === into && x.userId === v.userId)) state.ideaVotes.push({ ...v, ideaId: into })
+      }
+      state.ideaVotes = state.ideaVotes.filter(x => x.ideaId !== id)
+      src.status = 'merged'
+      src.mergedInto = into
+      src.statusChangedAt = now().toISOString()
+      src.deliveredAt = null
+      statusChanged(src)
+      persist()
+    },
+
+    async setIdeaHidden(id, hidden) {
+      requireAdmin()
+      const i = ideaById(id)
+      if (!i) throw new RepoError('not_found')
+      i.hiddenAt = hidden ? (i.hiddenAt ?? now().toISOString()) : null
+      persist()
+    },
+
+    async setIdeaCommentHidden(id, hidden) {
+      requireAdmin()
+      const c = state.ideaComments.find(x => x.id === id)
+      if (!c) throw new RepoError('not_found')
+      c.hiddenAt = hidden ? (c.hiddenAt ?? now().toISOString()) : null
       persist()
     },
   }

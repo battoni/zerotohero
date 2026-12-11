@@ -3,6 +3,7 @@
 import type { AppNotification, NotificationKind } from '../types/domain'
 import { trailPath } from './slug'
 import { coursePath } from './course'
+import { ideaPath } from './ideas'
 
 /** Numbers of the feature, as in 20261211000500_notifications.sql. */
 export const NOTIFICATION_LIMITS = {
@@ -26,7 +27,11 @@ export const KNOWN_KINDS: readonly NotificationKind[] = [
   'collab_invite', 'join_request', 'join_accepted', 'suggestion_received', 'suggestion_accepted',
   'suggestion_declined', 'collab_milestone', 'milestone_overdue', 'trail_stale',
   'track_shared', 'course_shared',
+  'idea_status', 'idea_reply', 'idea_comment', 'bug_report',
 ]
+
+/** The idea-board kinds (docs/spec-ideas.md, I4): they name an idea or a bug report. */
+export const IDEA_KINDS: readonly NotificationKind[] = ['idea_status', 'idea_reply', 'idea_comment', 'bug_report']
 
 /** Kinds whose text names a milestone or suggestion, with a plain variant when it is hidden. */
 const WITH_SUBJECT: readonly NotificationKind[] = ['kudos', 'suggestion_received', 'suggestion_accepted', 'suggestion_declined', 'collab_milestone', 'milestone_overdue']
@@ -34,10 +39,15 @@ const WITH_SUBJECT: readonly NotificationKind[] = ['kudos', 'suggestion_received
 /**
  * The i18n key under `notifications.kind` for an item: the kind, `<kind>Plain` when its
  * milestone or suggestion title is not available, `<kind>Many` for a count above one, or
- * `generic` for a kind this version does not know (reserved idea-board kinds).
+ * `generic` for a kind this version does not know. An idea-board kind whose idea I can no longer
+ * read becomes `<kind>Hidden` ("an idea", no title, N6).
  */
-export function notificationKey(n: Pick<AppNotification, 'kind' | 'subject' | 'count'>): string {
+export function notificationKey(n: Pick<AppNotification, 'kind' | 'subject' | 'count'> & { idea?: AppNotification['idea'], hidden?: boolean }): string {
   if (!KNOWN_KINDS.includes(n.kind)) return 'generic'
+  if (IDEA_KINDS.includes(n.kind)) {
+    if (!n.idea) return `${n.kind}Hidden`
+    return n.kind === 'idea_comment' && n.idea.type === 'bug' ? 'idea_commentBug' : n.kind
+  }
   if (n.kind === 'collab_milestone' && n.count > 1) return 'collab_milestoneMany'
   if (WITH_SUBJECT.includes(n.kind) && !n.subject) return `${n.kind}Plain`
   return n.kind
@@ -47,7 +57,8 @@ export function notificationKey(n: Pick<AppNotification, 'kind' | 'subject' | 'c
  * Where clicking an item goes, without the locale prefix; null when there is nowhere to go
  * (the trail is gone or I lost access to it, N6), and the click only marks it read.
  */
-export function notificationLink(n: Pick<AppNotification, 'kind' | 'actor' | 'track' | 'course'>): string | null {
+export function notificationLink(n: Pick<AppNotification, 'kind' | 'actor' | 'track' | 'course'> & { idea?: AppNotification['idea'] }): string | null {
+  if (IDEA_KINDS.includes(n.kind)) return n.idea ? ideaPath(n.idea.id) : null
   switch (n.kind) {
     case 'friend_request':
       return '/friends'

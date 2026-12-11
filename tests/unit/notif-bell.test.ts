@@ -37,9 +37,9 @@ describe('the bell', () => {
     const w = await mount()
     const bell = w.find('[data-testid="nav-bell"]')
     expect(bell.element.tagName).toBe('BUTTON')
-    expect(bell.attributes('aria-label')).toBe('Notifications, 5 unread')
+    expect(bell.attributes('aria-label')).toBe('Notifications, 6 unread')
     expect(bell.attributes('aria-expanded')).toBe('false')
-    expect(w.find('[data-testid="nav-bell-badge"]').text()).toBe('5')
+    expect(w.find('[data-testid="nav-bell-badge"]').text()).toBe('6')
   })
 
   it('opens the latest, marks one read on click, all on "Mark all as read"', async () => {
@@ -52,8 +52,8 @@ describe('the bell', () => {
     const first = w.find('[data-testid="notif-list"] [data-read="false"]')
     await first.trigger('click')
     await flushPromises()
-    expect(await demo.unreadNotifications()).toBe(4)
-    expect(useNotifications().unread.value).toBe(4)
+    expect(await demo.unreadNotifications()).toBe(5)
+    expect(useNotifications().unread.value).toBe(5)
     await w.find('[data-testid="nav-bell"]').trigger('click')
     await flushPromises()
     await w.find('[data-testid="notif-mark-all"]').trigger('click')

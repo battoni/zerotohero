@@ -218,7 +218,55 @@ export interface Database {
         updated_at: string
         read_at: string | null
         course_id: string | null
+        idea_id: string | null
       }, never>
+      // Ideas & bug reports (20261211000800, docs/spec-ideas.md). app_admins has no API access.
+      app_admins: Table<{
+        user_id: string
+        created_at: string
+      }, never>
+      ideas: Table<{
+        id: string
+        author_id: string | null
+        type: 'idea' | 'bug'
+        title: string
+        description: string
+        area: string | null
+        status: string
+        admin_note: string | null
+        votes_count: number
+        comments_count: number
+        merged_into: string | null
+        hidden_at: string | null
+        status_changed_at: string | null
+        delivered_at: string | null
+        created_at: string
+        updated_at: string
+      }, 'type' | 'title'>
+      idea_votes: Table<{
+        idea_id: string
+        user_id: string
+        created_at: string
+      }, 'idea_id'>
+      idea_comments: Table<{
+        id: string
+        idea_id: string
+        author_id: string | null
+        body: string
+        is_official: boolean
+        hidden_at: string | null
+        created_at: string
+      }, 'idea_id' | 'body'>
+      idea_attachments: Table<{
+        id: string
+        idea_id: string
+        uploader_id: string
+        mime_type: string
+        size_bytes: number
+        /** Always {idea_id}/{id}. */
+        storage_path: string
+        created_at: string
+      }, 'idea_id' | 'mime_type' | 'size_bytes' | 'storage_path'>
       // Shares (20261211000600): the log for dedupe and the hourly limit; no API access. The
       // tick prunes it after 2 days (20261211000700).
       shares: Table<{
@@ -356,6 +404,7 @@ export interface Database {
           track_archived: boolean | null, track_owner_handle: string | null, hidden: boolean, subject: string | null, event_count: number, at: string, read_at: string | null
           course_id: string | null, course_title: string | null, course_emoji: string | null, course_color: string | null, course_slug: string | null
           course_visibility: string | null, course_owner_handle: string | null, message: string | null
+          idea_id: string | null, idea_title: string | null, idea_type: string | null, idea_status: string | null
         }[]
       }
       share_targets: { Args: { p_kind: 'track' | 'course', p_id: string }, Returns: { user_id: string, handle: string, display_name: string | null, avatar_url: string | null, can_see: boolean, shared: boolean, member: boolean }[] }
@@ -371,6 +420,14 @@ export interface Database {
       refund_transcribe_slot: { Args: { p_user: string }, Returns: undefined }
       /** service_role only (the keep-alive tick's sweep). */
       ai_build_files_to_sweep: { Args: { p_limit?: number }, Returns: { name: string, file_id: string | null, reason: 'orphan' | 'size' }[] }
+      is_app_admin: { Args: Record<string, never>, Returns: boolean }
+      can_view_idea: { Args: { p_idea: string }, Returns: boolean }
+      admin_set_idea_status: { Args: { p_idea: string, p_status: string, p_note?: string | null }, Returns: undefined }
+      admin_merge_idea: { Args: { p_idea: string, p_into: string }, Returns: undefined }
+      admin_set_idea_hidden: { Args: { p_idea: string, p_hidden: boolean }, Returns: undefined }
+      admin_set_comment_hidden: { Args: { p_comment: string, p_hidden: boolean }, Returns: undefined }
+      /** service_role only (the keep-alive tick's sweep). */
+      idea_files_to_sweep: { Args: { p_limit?: number }, Returns: { name: string, file_id: string | null, reason: 'orphan' | 'size' }[] }
       save_course: { Args: { p_course: string | null, payload: Json }, Returns: string }
       resolve_course: { Args: { p_handle: string, p_slug: string }, Returns: { course_id: string, handle: string, slug: string }[] }
       /** The trails of these courses the caller sees, numbered 1..n per course (K19). */
