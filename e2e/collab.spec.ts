@@ -106,3 +106,16 @@ test('a member leaves, and the owner ends a collaboration', async ({ page }) => 
   await expect(page.getByTestId('collab-queue')).toHaveCount(0)
   await expect(page.getByTestId('collab-together')).toHaveCount(0)
 })
+
+test('after switching persona, a full page load hydrates without mismatches', async ({ page }) => {
+  await enterDemo(page)
+  await seeAs(page, 'luiza')
+  const mismatches: string[] = []
+  page.on('console', (m) => {
+    if (/hydration/i.test(m.text())) mismatches.push(m.text())
+  })
+  // The server has no persona (demo state lives in the browser); the first frame must match it.
+  for (const path of ['/settings', '/u/luiza/vue-3-from-zero-to-senior', '/tracks/new', '/tracks', '/settings']) await go(page, path)
+  await expect(page.getByTestId('settings-demo-as-luiza')).toHaveAttribute('aria-pressed', 'true')
+  expect(mismatches).toEqual([])
+})

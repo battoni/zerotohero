@@ -20,7 +20,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // First visit after sign-up: pick a handle before anything else.
   if (import.meta.client && loggedIn.value && !PUBLIC.has(path) && path !== '/welcome') {
     try {
-      const me = await loadMe()
+      // On the first load this runs before hydration: filling the shared profile now would
+      // make the client's first frame differ from the server's (which has no profile), e.g.
+      // the persona switch in Settings or the handle in the editor's preview. Check it
+      // without storing; the layout loads it into the shared state once mounted.
+      const me = useNuxtApp().isHydrating ? await useRepo().me() : await loadMe()
       if (me && !me.onboarded) {
         if (returnsAfterSignIn(path)) rememberReturn(to.fullPath)
         return navigateTo(localePath('/welcome'))
