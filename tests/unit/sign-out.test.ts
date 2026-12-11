@@ -22,7 +22,7 @@ describe('signOut', () => {
     const session = useSession()
     session.enterDemo()
     await session.signOut()
-    expect(useCollabBadges().badges.value).toEqual({ invites: 0, suggestions: 0 })
+    expect(useCollabBadges().badges.value).toEqual({ invites: 0, suggestions: 0, requests: 0 })
     expect(total.value).toBe(0)
   })
 })

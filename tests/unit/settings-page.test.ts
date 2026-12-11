@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
   mode: 'supabase' as 'demo' | 'supabase',
   switchUser: vi.fn(),
   loadMe: vi.fn(),
-  collabBadges: vi.fn(async () => ({ invites: 0, suggestions: 0 })),
+  collabBadges: vi.fn(async () => ({ invites: 0, suggestions: 0, requests: 0 })),
   aboutMe: 'I study at night',
   setAboutMe: vi.fn(async (_text: string) => {}),
 }))

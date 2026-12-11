@@ -6,8 +6,9 @@ import { slugify, trailPath, uniqueSlug } from '~~/shared/utils/slug'
 import { COURSE_DEFAULT_EMOJI, COURSE_LIMITS, courseProgress, coursePath, courseSlugBase } from '~~/shared/utils/course'
 import { BUILD_LIMITS } from '~~/shared/utils/ai-build'
 import { COLLAB_LIMITS, normalizeSuggestion, overlayOwnProgress, suggestionIssue } from '~~/shared/utils/collab'
+import { JOIN_LIMITS, isJoinChoice } from '~~/shared/utils/join'
 import type {
-  AiBuild, CollabMember, CollabStatus, CourseDetail, CourseInput, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
+  AiBuild, CollabMember, CollabStatus, CourseDetail, JoinChoice, JoinRequest, CourseInput, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
   ProfileDetail, Suggestion, SuggestionKind, SuggestionPayload, SuggestionStatus, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 import { RepoError, type DataRepository } from './types'
@@ -30,6 +31,15 @@ interface StoredSuggestion {
   decidedBy: string | null
   decidedAt: string | null
   createdAt: string
+}
+/** As join_requests (docs/spec-join.md): one row per trail and person; accepting deletes it. */
+interface DemoJoinRequest {
+  trackId: string
+  userId: string
+  status: 'pending' | 'declined'
+  askedAt: string
+  decidedAt: string | null
+  withdrawnAt: string | null
 }
 interface CollabProgress {
   trackId: string
@@ -69,6 +79,9 @@ export interface DemoState {
   /** Courses (docs/spec-courses.md), as courses + course_tracks, and course_slugs_old. */
   courses: DemoCourse[]
   courseSlugHistory: { ownerId: string, slug: string, courseId: string }[]
+  /** The shared-link choice screen (docs/spec-join.md), as join_requests and join_choices. */
+  joinRequests: DemoJoinRequest[]
+  joinChoices: { userId: string, trackId: string, choice: JoinChoice, chosenAt: string }[]
 }
 
 interface DemoCourse {
@@ -109,7 +122,7 @@ export const DEMO_PERSONAS: Profile[] = PEOPLE.filter(p => ['alex', 'ana', 'luiz
 
 const DAY = 86_400_000
 /** Bump whenever the stored shape or its rules change: older browser state is then re-seeded. */
-export const DEMO_STATE_VERSION = 7
+export const DEMO_STATE_VERSION = 8
 
 let seq = 0
 function newId(prefix: string): string {
@@ -151,6 +164,8 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
     collabProgress: [],
     courses: [],
     courseSlugHistory: [],
+    joinRequests: [],
+    joinChoices: [],
   }
 
   const parsed = Object.entries(files)
@@ -249,6 +264,7 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
 
   seedCollaboration(state, now)
   seedCourses(state, now)
+  seedJoinRequests(state, now)
   return state
 }
 
@@ -264,6 +280,18 @@ function seedCourses(state: DemoState, now: Date) {
   state.courses.push({
     id: 'c-alex.become-a-developer', ownerId: DEMO_ME, title, goal: 'From my first Python script to a portfolio I can show in interviews.',
     emoji: '🧭', color: 'sky', visibility: 'public', slug: courseSlugBase(title), createdAt: at, updatedAt: at, trackIds,
+  })
+}
+
+/**
+ * A request to join for the owner's queue (docs/spec-join.md, J12): Bruno, who is not Alex's
+ * friend yet (his friend request is still pending), asks to collaborate on Alex's portfolio.
+ */
+function seedJoinRequests(state: DemoState, now: Date) {
+  if (!state.tracks.some(t => t.id === 't-alex.first-portfolio')) return
+  state.joinRequests.push({
+    trackId: 't-alex.first-portfolio', userId: 'u-bruno', status: 'pending',
+    askedAt: new Date(now.getTime() - 0.1 * DAY).toISOString(), decidedAt: null, withdrawnAt: null,
   })
 }
 
@@ -365,7 +393,7 @@ export function localStorageDemo(key = `zth_demo_v${DEMO_STATE_VERSION}`): DemoS
         if (!raw) return null
         const parsed = JSON.parse(raw) as DemoState
         // Anything older or malformed starts over from the seed.
-        const lists = [parsed?.tracks, parsed?.activities, parsed?.profiles, parsed?.evidences, parsed?.friendships, parsed?.follows, parsed?.kudos, parsed?.slugHistory, parsed?.handleHistory, parsed?.collaborators, parsed?.suggestions, parsed?.collabProgress, parsed?.courses, parsed?.courseSlugHistory]
+        const lists = [parsed?.tracks, parsed?.activities, parsed?.profiles, parsed?.evidences, parsed?.friendships, parsed?.follows, parsed?.kudos, parsed?.slugHistory, parsed?.handleHistory, parsed?.collaborators, parsed?.suggestions, parsed?.collabProgress, parsed?.courses, parsed?.courseSlugHistory, parsed?.joinRequests, parsed?.joinChoices]
         const ok = parsed?.version === DEMO_STATE_VERSION && lists.every(Array.isArray)
           && parsed.profiles.some(p => p.id === parsed.meId)
         return ok ? parsed : null
@@ -499,6 +527,12 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     }
     state.collaborators = state.collaborators.filter(c => !(c.trackId === trackId && c.userId === userId))
   }
+
+  // Requests to join (docs/spec-join.md): the owner sees open ones; the person asking sees
+  // "sent" while open and for 30 days after a silent decline (J5).
+  const openRequests = (trackId: string) => state.joinRequests.filter(r => r.trackId === trackId && r.status === 'pending' && !r.withdrawnAt)
+  const recentlyDeclined = (r: DemoJoinRequest) => r.status === 'declined' && !!r.decidedAt && Date.parse(r.decidedAt) > now().getTime() - JOIN_LIMITS.declineDays * DAY
+  const looksRequested = (r: DemoJoinRequest | undefined) => !!r && !r.withdrawnAt && (r.status === 'pending' || recentlyDeclined(r))
 
   /** As update_track: an absent key keeps the kept milestone's value; null or blank clears it. */
   const content = (m: MilestoneInput, prev?: Milestone) => ({
@@ -796,6 +830,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       state.collaborators = state.collaborators.filter(c => c.trackId !== id)
       state.suggestions = state.suggestions.filter(x => x.trackId !== id)
       state.collabProgress = state.collabProgress.filter(r => r.trackId !== id)
+      state.joinRequests = state.joinRequests.filter(r => r.trackId !== id)
+      state.joinChoices = state.joinChoices.filter(c => c.trackId !== id)
       // As course_tracks on delete cascade (K6): out of every course; the courses stay.
       for (const c of state.courses) c.trackIds = c.trackIds.filter(x => x !== id)
       dropActivities(a => a.trackId === id)
@@ -1052,7 +1088,11 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         payload: clone(x.payload), appliedPayload: x.appliedPayload ? clone(x.appliedPayload) : null, message: x.message,
         status: x.status, createdAt: x.createdAt, decidedAt: x.decidedAt,
       }))
-      return { role, members, suggestions }
+      const requests: JoinRequest[] = role === 'owner'
+        ? openRequests(t.id).sort((a, b) => a.askedAt.localeCompare(b.askedAt))
+            .map(r => ({ profile: clone(profileOf(r.userId)), askedAt: r.askedAt, friends: areFriends(state.meId, r.userId) }))
+        : []
+      return { role, members, suggestions, requests }
     },
 
     async inviteCollaborator(trackId, userId) {
@@ -1102,6 +1142,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       else {
         if (!areFriends(t.ownerId, state.meId)) throw new RepoError('forbidden', 'only friends')
         c.status = 'accepted'
+        // As the join_request_settled trigger: a request is gone once the person is in.
+        state.joinRequests = state.joinRequests.filter(r => !(r.trackId === trackId && r.userId === state.meId))
       }
       persist()
     },
@@ -1226,7 +1268,107 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       return {
         invites: state.collaborators.filter(c => c.userId === state.meId && c.status === 'pending').length,
         suggestions: state.suggestions.filter(x => x.status === 'pending' && trackById(x.trackId)?.ownerId === state.meId).length,
+        requests: state.joinRequests.filter(r => r.status === 'pending' && !r.withdrawnAt && trackById(r.trackId)?.ownerId === state.meId).length,
       }
+    },
+
+    // ---- The shared-link choice screen (docs/spec-join.md): the rules of 20261211000300 ----
+
+    async joinOptions(trackId) {
+      const t = trackById(trackId)
+      if (!t || t.ownerId === state.meId || !canView(t)) return null
+      const mine = state.collaborators.find(c => c.trackId === t.id && c.userId === state.meId)
+      const copy = state.tracks.filter(x => x.ownerId === state.meId && x.sourceTrackId === t.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+      return {
+        choice: state.joinChoices.find(c => c.userId === state.meId && c.trackId === t.id)?.choice ?? null,
+        following: state.follows.some(f => f.userId === state.meId && f.trackId === t.id),
+        copyId: copy?.id ?? null,
+        requested: looksRequested(state.joinRequests.find(r => r.trackId === t.id && r.userId === state.meId)),
+        invited: mine?.status === 'pending',
+        collaborator: mine?.status === 'accepted',
+        friends: areFriends(t.ownerId, state.meId),
+        full: state.collaborators.filter(c => c.trackId === t.id).length >= COLLAB_LIMITS.members,
+      }
+    },
+
+    async setJoinChoice(trackId, choice) {
+      if (!isJoinChoice(choice)) throw new RepoError('invalid', 'unknown choice')
+      const t = trackById(trackId)
+      if (!t || t.ownerId === state.meId || !canView(t)) throw new RepoError('not_found')
+      const at = now().toISOString()
+      const row = state.joinChoices.find(c => c.userId === state.meId && c.trackId === trackId)
+      if (row) Object.assign(row, { choice, chosenAt: at })
+      else state.joinChoices.push({ userId: state.meId, trackId, choice, chosenAt: at })
+      persist()
+    },
+
+    async askToJoin(trackId) {
+      const t = trackById(trackId)
+      if (!t || t.archived || !canView(t)) throw new RepoError('not_found')
+      if (t.ownerId === state.meId) throw new RepoError('invalid', 'own trail')
+      const mine = state.collaborators.find(c => c.trackId === t.id && c.userId === state.meId)
+      if (mine?.status === 'accepted') return
+      if (mine) throw new RepoError('invalid', 'already invited')
+      const row = state.joinRequests.find(r => r.trackId === t.id && r.userId === state.meId)
+      if (looksRequested(row)) return
+      if (row && recentlyDeclined(row)) {
+        // Withdrawn after a silent decline: back to "sent", still declined (J5).
+        row.withdrawnAt = null
+        persist()
+        return
+      }
+      if (state.collaborators.filter(c => c.trackId === t.id).length >= COLLAB_LIMITS.members) throw new RepoError('invalid', 'members')
+      if (state.joinRequests.filter(r => r.userId === state.meId && r.status === 'pending' && !r.withdrawnAt).length >= JOIN_LIMITS.openPerPerson) {
+        throw new RepoError('invalid', 'open requests')
+      }
+      const dayAgo = now().getTime() - DAY
+      if (state.joinRequests.filter(r => r.userId === state.meId && Date.parse(r.askedAt) > dayAgo).length >= JOIN_LIMITS.perDay) {
+        throw new RepoError('invalid', 'today')
+      }
+      const at = now().toISOString()
+      if (row) Object.assign(row, { status: 'pending', askedAt: at, decidedAt: null, withdrawnAt: null })
+      else state.joinRequests.push({ trackId: t.id, userId: state.meId, status: 'pending', askedAt: at, decidedAt: null, withdrawnAt: null })
+      persist()
+    },
+
+    async withdrawJoinRequest(trackId) {
+      const row = state.joinRequests.find(r => r.trackId === trackId && r.userId === state.meId && !r.withdrawnAt)
+      if (!row) return
+      row.withdrawnAt = now().toISOString()
+      persist()
+    },
+
+    async incomingJoinRequests() {
+      return state.joinRequests
+        .filter(r => r.status === 'pending' && !r.withdrawnAt && trackById(r.trackId)?.ownerId === state.meId)
+        .sort((a, b) => a.askedAt.localeCompare(b.askedAt))
+        .map((r) => {
+          const t = trackById(r.trackId)!
+          return { trackId: t.id, trackTitle: t.title, trackEmoji: t.emoji, profile: clone(profileOf(r.userId)), askedAt: r.askedAt, friends: areFriends(state.meId, r.userId) }
+        })
+    },
+
+    async decideJoinRequest(trackId, userId, accept) {
+      const t = trackById(trackId)
+      if (!t || t.ownerId !== state.meId) throw new RepoError('not_found')
+      const row = state.joinRequests.find(r => r.trackId === trackId && r.userId === userId && r.status === 'pending' && !r.withdrawnAt)
+      if (!row) throw new RepoError('not_found')
+      if (!accept) {
+        row.status = 'declined'
+        row.decidedAt = now().toISOString()
+        persist()
+        return
+      }
+      const existing = state.collaborators.find(c => c.trackId === trackId && c.userId === userId)
+      if (!existing && state.collaborators.filter(c => c.trackId === trackId).length >= COLLAB_LIMITS.members) throw new RepoError('invalid', 'members')
+      // Friends first (J1): a pending request either way becomes accepted; none yet, one is made.
+      const pair = state.friendships.find(f => (f.requesterId === userId && f.addresseeId === state.meId) || (f.requesterId === state.meId && f.addresseeId === userId))
+      if (pair) pair.status = 'accepted'
+      else state.friendships.push({ requesterId: userId, addresseeId: state.meId, status: 'accepted' })
+      if (existing) existing.status = 'accepted'
+      else state.collaborators.push({ trackId, userId, invitedBy: state.meId, status: 'accepted', createdAt: now().toISOString() })
+      state.joinRequests = state.joinRequests.filter(r => r !== row)
+      persist()
     },
 
     // AI apps connect only to the real backend.

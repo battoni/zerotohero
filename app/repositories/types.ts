@@ -1,6 +1,6 @@
 import type {
   AiActivity, AiBuild, AiBuildFile, AiBuildInput, CollabBadges, CourseDetail, CourseInput, CourseSummary, ResolvedCourse, CollabInvite, Collaboration, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile,
-  ProfileDetail, ResolvedTrail, SuggestionInput, SuggestionPayload, TrackDetail, TrackInput, TrackSummary,
+  IncomingJoinRequest, JoinChoice, JoinOptions, ProfileDetail, ResolvedTrail, SuggestionInput, SuggestionPayload, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 
 export type DataMode = 'demo' | 'supabase'
@@ -70,6 +70,20 @@ export interface DataRepository {
   completeSharedMilestone(milestoneId: string, input?: CompleteInput): Promise<void>
   reopenSharedMilestone(milestoneId: string): Promise<void>
   collabBadges(): Promise<CollabBadges>
+
+  // The shared-link choice screen (docs/spec-join.md).
+  /** My ways into someone else's trail; null for my own, for a trail I cannot see, or signed out. */
+  joinOptions(trackId: string): Promise<JoinOptions | null>
+  /** Remembers what I chose, so the screen stops opening by itself (J2). */
+  setJoinChoice(trackId: string, choice: JoinChoice): Promise<void>
+  /** Asks the owner to let me collaborate (J1). Harmless when already asked. */
+  askToJoin(trackId: string): Promise<void>
+  /** Takes my request back. Harmless when there is none. */
+  withdrawJoinRequest(trackId: string): Promise<void>
+  /** Owner: open requests on all my trails, oldest first. */
+  incomingJoinRequests(): Promise<IncomingJoinRequest[]>
+  /** Owner: accept (membership, and friendship when needed) or decline, silently. */
+  decideJoinRequest(trackId: string, userId: string, accept: boolean): Promise<void>
 
   // "Build with AI", second round (docs/spec-ai-builds.md).
   /** My private "About me" (B3): only me and my AI apps read it; '' when never written. */

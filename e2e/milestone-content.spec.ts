@@ -123,6 +123,8 @@ test('someone else\'s public trail shows the content read-only', async ({ page }
   await page.getByTestId('settings-demo-as-ana').click()
   await go(page, '/u/luiza/vue-3-from-zero-to-senior')
   await expect(page.getByTestId('track-title')).toHaveText('Vue 3 from zero to senior')
+  // First visit: the shared-link choice screen (docs/spec-join.md); she just looks around.
+  await page.getByTestId('join-look').click()
   await page.getByRole('button', { name: /Composables that return refs/ }).click()
   const detail = page.getByTestId('milestone-detail')
   await expect(detail.getByTestId('milestone-notes')).toContainText('A composable is a function')

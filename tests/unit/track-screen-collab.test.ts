@@ -23,7 +23,7 @@ enableAutoUnmount(afterEach)
 beforeEach(() => {
   demo = createDemoRepository({ files, now: () => new Date('2026-09-17T12:00:00Z') })
   demo.switchUser(DEMO_ME) // Alex collaborates on Lu's trail
-  h.repo = Object.assign(Object.create(demo), { collabBadges: async () => ({ invites: 0, suggestions: 0 }) }) as DataRepository
+  h.repo = Object.assign(Object.create(demo), { collabBadges: async () => ({ invites: 0, suggestions: 0, requests: 0 }) }) as DataRepository
 })
 
 const mount = async () => {

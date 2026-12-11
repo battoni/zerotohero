@@ -20,6 +20,9 @@
           <UiAvatar :profile="track.owner" :size="26" />
           <span>{{ $t('track.by', { name: track.owner.displayName || track.owner.handle }) }} · @{{ track.owner.handle }}</span>
         </NuxtLink>
+        <UiBtn size="sm" variant="ink" class="mt-2 self-start" data-testid="public-join-open" @click="joinOpen = true">
+          <span aria-hidden="true">✦</span> {{ $t('join.open') }}
+        </UiBtn>
       </div>
       <div class="relative flex items-center gap-3 md:flex-col">
         <UiProgressRing :value="percent(track.done, track.total)" :size="104" :stroke="3.5" light data-testid="public-track-progress" />
@@ -32,15 +35,61 @@
     </section>
 
     <TrackMilestoneDetail :open="detailOpen" :milestone="detailMilestone" :editable="false" @close="detailOpen = false" />
+
+    <JoinChoice
+      :open="joinOpen"
+      :trail="track"
+      :options="null"
+      visitor
+      @choose="choose"
+      @look="look"
+      @close="look"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import type { Milestone, PublicTrackData } from '~~/shared/types/domain'
+import type { JoinChoice, Milestone, PublicTrackData } from '~~/shared/types/domain'
 import { percent } from '~~/shared/utils/progress'
+import { joinReturnPath, visitorChoiceKey } from '~~/shared/utils/join'
 
 const props = defineProps<{ track: PublicTrackData }>()
 const localePath = useLocalePath()
+const loginPath = useLoginPath()
+
+// The shared-link choice screen for a signed-out visitor (docs/spec-join.md, J2): opens on the
+// first visit in this browser; a card signs in first and comes back with that choice done.
+const joinOpen = ref(false)
+const stored = () => {
+  try {
+    return globalThis.localStorage?.getItem(visitorChoiceKey(props.track.id)) ?? null
+  }
+  catch {
+    return null
+  }
+}
+const store = (choice: JoinChoice) => {
+  try {
+    globalThis.localStorage?.setItem(visitorChoiceKey(props.track.id), choice)
+  }
+  catch {
+    // Private mode: the screen just opens again next time.
+  }
+}
+onMounted(() => {
+  if (!stored()) joinOpen.value = true
+})
+
+function choose(card: Exclude<JoinChoice, 'look'>) {
+  store(card)
+  return navigateTo(loginPath(joinReturnPath(`/u/${props.track.owner.handle}/${props.track.slug}`, card)))
+}
+
+function look() {
+  if (!joinOpen.value) return
+  joinOpen.value = false
+  if (!stored()) store('look')
+}
 
 const detailOpen = ref(false)
 const detailId = ref<string | null>(null)

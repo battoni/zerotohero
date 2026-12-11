@@ -742,16 +742,21 @@ export function createSupabaseRepository(client: Client): DataRepository {
       if (!t) return null
       // Pending and decided apart: every pending one (the database caps them at 50), and only
       // the latest decided ones, so a long history never pushes a pending one out (C18).
-      const [rowsRes, progressRes, pendingRes, decidedRes] = await Promise.all([
+      // Open requests to join (docs/spec-join.md): RLS shows them to the owner only.
+      const [rowsRes, progressRes, pendingRes, decidedRes, requestsRes] = await Promise.all([
         client.from('track_collaborators').select('*').eq('track_id', trackId).order('created_at'),
         client.rpc('track_members_progress', { p_track: trackId }),
         client.from('track_suggestions').select('*').eq('track_id', trackId).eq('status', 'pending').order('created_at'),
         client.from('track_suggestions').select('*').eq('track_id', trackId).neq('status', 'pending').order('decided_at', { ascending: false }).limit(DECIDED_SHOWN),
+        t.owner_id === me
+          ? client.from('join_requests').select('user_id, asked_at').eq('track_id', trackId).order('asked_at')
+          : Promise.resolve({ data: [] as { user_id: string, asked_at: string }[], error: null }),
       ])
       fail(rowsRes.error)
       fail(progressRes.error)
       fail(pendingRes.error)
       fail(decidedRes.error)
+      fail(requestsRes.error)
       const role = t.owner_id === me ? 'owner' : (rowsRes.data ?? []).some(r => r.user_id === me && r.status === 'accepted') ? 'collaborator' : null
       if (!role) return null
       const progress = new Map((progressRes.data ?? []).map(p => [p.user_id, p]))
@@ -761,7 +766,14 @@ export function createSupabaseRepository(client: Client): DataRepository {
       const pending = pendingRes.data ?? []
       const decided = (decidedRes.data ?? []).slice(0, role === 'owner' ? 10 : DECIDED_SHOWN)
       const suggestionRows = [...pending, ...decided]
-      const people = await profilesByIds([t.owner_id, ...collabRows.map(r => r.user_id), ...suggestionRows.map(r => r.author_id)])
+      const requestRows = requestsRes.data ?? []
+      const people = await profilesByIds([t.owner_id, ...collabRows.map(r => r.user_id), ...suggestionRows.map(r => r.author_id), ...requestRows.map(r => r.user_id)])
+      let friendIds = new Set<string>()
+      if (requestRows.length) {
+        const { data: fr, error: frError } = await client.from('friendships').select('requester_id, addressee_id').eq('status', 'accepted')
+        fail(frError)
+        friendIds = new Set((fr ?? []).map(f => (f.requester_id === me ? f.addressee_id : f.requester_id)))
+      }
       const owner = people.get(t.owner_id)
       const members: CollabMember[] = [
         ...(owner ? [{ profile: owner, role: 'owner' as const, status: 'accepted' as const, done: progress.get(t.owner_id)?.done ?? 0, total }] : []),
@@ -774,7 +786,11 @@ export function createSupabaseRepository(client: Client): DataRepository {
         const author = people.get(r.author_id)
         return author ? [toSuggestion(r, author)] : []
       })
-      return { role, members, suggestions }
+      const requests = requestRows.flatMap((r) => {
+        const p = people.get(r.user_id)
+        return p ? [{ profile: p, askedAt: r.asked_at, friends: friendIds.has(r.user_id) }] : []
+      })
+      return { role, members, suggestions, requests }
     },
 
     async inviteCollaborator(trackId, userId) {
@@ -893,7 +909,64 @@ export function createSupabaseRepository(client: Client): DataRepository {
     async collabBadges() {
       const { data, error } = await client.rpc('collab_badges', {})
       fail(error)
-      return { invites: data?.[0]?.invites ?? 0, suggestions: data?.[0]?.suggestions ?? 0 }
+      return { invites: data?.[0]?.invites ?? 0, suggestions: data?.[0]?.suggestions ?? 0, requests: data?.[0]?.requests ?? 0 }
+    },
+
+    // ---- The shared-link choice screen (docs/spec-join.md) ----
+
+    async joinOptions(trackId) {
+      if (!UUID.test(trackId)) return null
+      const { data, error } = await client.rpc('join_options', { p_track: trackId })
+      fail(error)
+      const r = data?.[0]
+      if (!r) return null
+      return {
+        choice: r.choice, following: r.following, copyId: r.copy_id, requested: r.requested,
+        invited: r.invited, collaborator: r.collaborator, friends: r.friends, full: r.full,
+      }
+    },
+
+    async setJoinChoice(trackId, choice) {
+      const { error } = await client.rpc('set_join_choice', { p_track: trackId, p_choice: choice })
+      fail(error)
+    },
+
+    async askToJoin(trackId) {
+      const { error } = await client.rpc('ask_to_join', { p_track: trackId })
+      fail(error)
+    },
+
+    async withdrawJoinRequest(trackId) {
+      const { error } = await client.rpc('withdraw_join_request', { p_track: trackId })
+      fail(error)
+    },
+
+    async incomingJoinRequests() {
+      const me = await uid()
+      // RLS shows the owner only the open requests on their own trails.
+      const { data, error } = await client.from('join_requests').select('track_id, user_id, asked_at').order('asked_at')
+      fail(error)
+      const rows = data ?? []
+      if (!rows.length) return []
+      const [tracksRes, friendsRes, people] = await Promise.all([
+        client.from('tracks').select('id, title, emoji').in('id', [...new Set(rows.map(r => r.track_id))]),
+        client.from('friendships').select('requester_id, addressee_id').eq('status', 'accepted'),
+        profilesByIds(rows.map(r => r.user_id)),
+      ])
+      fail(tracksRes.error)
+      fail(friendsRes.error)
+      const trails = new Map((tracksRes.data ?? []).map(t => [t.id, t]))
+      const friendIds = new Set((friendsRes.data ?? []).map(f => (f.requester_id === me ? f.addressee_id : f.requester_id)))
+      return rows.flatMap((r) => {
+        const t = trails.get(r.track_id)
+        const p = people.get(r.user_id)
+        return t && p ? [{ trackId: t.id, trackTitle: t.title, trackEmoji: t.emoji, profile: p, askedAt: r.asked_at, friends: friendIds.has(r.user_id) }] : []
+      })
+    },
+
+    async decideJoinRequest(trackId, userId, accept) {
+      const { error } = await client.rpc('decide_join_request', { p_track: trackId, p_user: userId, p_accept: accept })
+      fail(error)
     },
 
     // ---- "Build with AI", second round (docs/spec-ai-builds.md) ----

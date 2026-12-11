@@ -29,6 +29,13 @@
       <p v-if="respondError" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert">{{ $t('collab.error') }}</p>
     </section>
 
+    <!-- Requests to join my trails (docs/spec-join.md, J1). -->
+    <div v-if="requests.length || decideNotice || decideError" class="flex flex-col gap-2">
+      <CollabRequests v-if="requests.length" :requests="requests" :busy="responding" @decide="decide" />
+      <p v-if="decideError" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert">{{ $t('join.error') }}</p>
+      <p v-if="decideNotice" class="rounded-xl bg-mint-soft px-4 py-3 text-sm font-semibold text-mint" role="status" data-testid="home-join-notice">{{ decideNotice }}</p>
+    </div>
+
     <!-- Trails | Courses (docs/spec-courses.md): pill tabs, kept in ?tab= so Back returns to the same one. -->
     <div class="flex flex-wrap gap-1.5 self-start rounded-full bg-surface-2 p-1" role="tablist" :aria-label="$t('home.tabsLabel')" data-testid="home-tabs" @keydown="onTabKey">
       <button
@@ -98,6 +105,7 @@
 </template>
 
 <script setup lang="ts">
+import type { JoinRequest } from '~~/shared/types/domain'
 import { completedThisWeek } from '~~/shared/utils/progress'
 
 const repo = useRepo()
@@ -117,13 +125,15 @@ const today = computed(() => formatDate(new Date(), locale.value, { weekday: 'lo
 const { data, error, refresh } = useAsyncData('home', async () => {
   // The feed is capped, so this week's count comes from my own completions.
   const since = new Date(Date.now() - 7 * 86_400_000)
-  const [tracks, feed, completedAt, shared, invites, builds] = await Promise.all([
+  const [tracks, feed, completedAt, shared, invites, builds, requests] = await Promise.all([
     repo.listMyTracks(), repo.feed(), repo.myCompletionsSince(since),
     repo.listSharedTracks().catch(() => []), repo.myInvites().catch(() => []),
     // "In progress with AI" (docs/spec-ai-builds.md, B12): a failure only hides the section.
-    repo.listBuilds().catch(() => []), loadMe(),
+    repo.listBuilds().catch(() => []),
+    // Requests to join (docs/spec-join.md): a failure only hides the section.
+    repo.incomingJoinRequests().catch(() => []), loadMe(),
   ])
-  return { tracks, feed, completedAt, shared, invites, builds }
+  return { tracks, feed, completedAt, shared, invites, builds, requests }
 }, { server: false })
 
 // Courses load on their own: a failure there never hides the trails.
@@ -150,6 +160,7 @@ const tracks = computed(() => data.value?.tracks ?? [])
 const shared = computed(() => data.value?.shared ?? [])
 const invites = computed(() => data.value?.invites ?? [])
 const builds = computed(() => data.value?.builds ?? [])
+const requests = computed(() => data.value?.requests ?? [])
 
 // Invites to collaborate (docs/spec-ai-trails.md, C17): accept opens the trail.
 const collabBadges = useCollabBadges()
@@ -166,6 +177,28 @@ async function respond(trackId: string, accept: boolean) {
   }
   catch {
     respondError.value = true
+  }
+  finally {
+    responding.value = false
+  }
+}
+// Accept or decline a request to join one of my trails, right here (J11).
+const decideNotice = ref('')
+const decideError = ref(false)
+async function decide(r: JoinRequest & { trackId?: string }, accept: boolean) {
+  if (!r.trackId) return
+  responding.value = true
+  decideError.value = false
+  decideNotice.value = ''
+  try {
+    await repo.decideJoinRequest(r.trackId, r.profile.id, accept)
+    const name = r.profile.displayName || r.profile.handle
+    decideNotice.value = t(accept ? 'join.requests.acceptedNotice' : 'join.requests.declinedNotice', { name })
+    collabBadges.refresh()
+    await refresh()
+  }
+  catch {
+    decideError.value = true
   }
   finally {
     responding.value = false

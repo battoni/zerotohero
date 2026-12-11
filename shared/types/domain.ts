@@ -309,6 +309,8 @@ export interface Collaboration {
   members: CollabMember[]
   /** Owner: pending first, then the latest decided. Collaborator: their own. */
   suggestions: Suggestion[]
+  /** Owner: open requests to join, oldest first (docs/spec-join.md). Collaborator: none. */
+  requests: JoinRequest[]
 }
 
 /** An invite waiting for me: just enough of the trail to decide. */
@@ -324,6 +326,44 @@ export interface CollabInvite {
 export interface CollabBadges {
   invites: number
   suggestions: number
+  /** Requests to join waiting on my trails (docs/spec-join.md). */
+  requests: number
+}
+
+/** What someone picked on the shared-link choice screen (docs/spec-join.md, J2). */
+export type JoinChoice = 'follow' | 'template' | 'collaborate' | 'look'
+
+/** The viewer's ways into someone else's trail, for the choice screen. */
+export interface JoinOptions {
+  /** Their remembered choice; null until they choose. */
+  choice: JoinChoice | null
+  following: boolean
+  /** My latest copy of this trail, if I made one. */
+  copyId: string | null
+  /** A request is open (or was declined lately, which looks the same: J5). */
+  requested: boolean
+  /** The owner already invited me. */
+  invited: boolean
+  collaborator: boolean
+  /** The viewer and the owner are friends. */
+  friends: boolean
+  /** 20 people already (C1): no new request. */
+  full: boolean
+}
+
+/** Someone asking to collaborate on my trail (docs/spec-join.md, J1). */
+export interface JoinRequest {
+  profile: Profile
+  askedAt: string
+  /** Already my friend; accepting someone who is not also makes us friends. */
+  friends: boolean
+}
+
+/** A request on any of my trails, for "My trails". */
+export interface IncomingJoinRequest extends JoinRequest {
+  trackId: string
+  trackTitle: string
+  trackEmoji: string
 }
 
 /** A file attached to a saved build (docs/spec-ai-builds.md, B2). */

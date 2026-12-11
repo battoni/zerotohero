@@ -927,5 +927,73 @@
     "deleteConfirm": "Apagar este curso?",
     "deleteBody": "Só o curso some. As trilhas ficam como estão, com todo o progresso.",
     "deleteYes": "Apagar curso"
+  },
+  "join": {
+    "open": "Formas de participar",
+    "titleFriend": "{name} compartilhou uma trilha com você",
+    "titleOther": "Uma trilha de {name}",
+    "lede": "Escolha como quer usar. Dá para mudar depois em \"Formas de participar\", na trilha.",
+    "legend": "Como você quer usar esta trilha?",
+    "cards": {
+      "follow": {
+        "title": "Seguir",
+        "body": "Acompanhe o progresso de {name} no seu feed. Aqui você não tem progresso próprio e vê sempre a versão mais nova."
+      },
+      "template": {
+        "title": "Usar como modelo",
+        "body": "Ganhe sua própria cópia, com seu próprio progresso. Mude à vontade; as edições futuras de {name} não chegam até você."
+      },
+      "collaborate": {
+        "title": "Colaborar",
+        "body": "Entre na trilha de {name}: seu próprio progresso lado a lado, e sugira marcos ou mudanças para aprovação. Sempre a versão mais nova."
+      }
+    },
+    "ownerDecides": "{name} decide se você entra.",
+    "ownerDecidesFriends": "{name} decide se você entra. Se aceitar, vocês também viram amigos.",
+    "state": {
+      "following": "Você segue",
+      "copied": "Você tem uma cópia",
+      "requested": "Pedido enviado",
+      "invited": "{name} convidou você",
+      "full": "Lotada: 20 pessoas"
+    },
+    "pick": "Escolha uma",
+    "confirm": {
+      "follow": "Seguir",
+      "keepFollowing": "Continuar seguindo",
+      "template": "Fazer minha cópia",
+      "openCopy": "Abrir minha cópia",
+      "collaborate": "Pedir para colaborar",
+      "acceptInvite": "Aceitar o convite",
+      "requested": "Pedido enviado",
+      "full": "Esta trilha está lotada"
+    },
+    "signIn": {
+      "follow": "Entrar para seguir",
+      "template": "Entrar para copiar",
+      "collaborate": "Entrar para pedir"
+    },
+    "look": "Só dar uma olhada",
+    "withdraw": "Retirar pedido",
+    "error": "Não deu certo. Tente de novo.",
+    "limitError": "Não dá para pedir agora: a trilha está lotada ou você tem pedidos abertos demais. Tente mais tarde.",
+    "done": {
+      "follow": "Você está seguindo a trilha de {name}. O progresso aparece no seu feed.",
+      "requested": "Pedido enviado. {name} decide; quando aceitar, a trilha aparece em \"Compartilhadas comigo\".",
+      "joined": "Você entrou! Esta é a trilha de {name}, com o seu próprio progresso."
+    },
+    "requests": {
+      "title": "Pedidos para colaborar",
+      "count": "{count} esperando | {count} esperando",
+      "asks": "pede para colaborar nesta trilha",
+      "asksOn": "pede para colaborar em",
+      "friend": "seu amigo",
+      "notFriend": "ainda não é seu amigo: aceitar também faz vocês amigos",
+      "accept": "Aceitar",
+      "decline": "Recusar",
+      "hint": "Recusar é discreto: a pessoa não fica sabendo.",
+      "acceptedNotice": "{name} entrou. Agora acompanha o próprio progresso aqui.",
+      "declinedNotice": "Recusado. {name} não fica sabendo."
+    }
   }
 }

@@ -37,6 +37,9 @@
                 <UiBtn v-if="!track.isCollaborator" size="sm" variant="ghost" class="bg-white/15! text-white!" :disabled="busy" :data-on="track.isFollowing" data-testid="track-follow" @click="toggleFollow">
                   {{ track.isFollowing ? $t('track.following') : $t('track.follow') }}
                 </UiBtn>
+                <UiBtn v-if="canJoin" size="sm" variant="ghost" class="bg-white/15! text-white!" :disabled="joinOpts === undefined" data-testid="track-join-open" @click="openJoin">
+                  <span aria-hidden="true">✦</span> {{ $t('join.open') }}
+                </UiBtn>
               </template>
             </div>
           </div>
@@ -51,6 +54,7 @@
         <p v-if="notice" class="rounded-xl bg-mint-soft px-4 py-3 text-sm font-semibold text-mint" role="status" data-testid="track-notice">{{ notice }}</p>
 
         <CollabTogether v-if="showTogether" :members="collab!.members" :me-id="me?.id" />
+        <CollabRequests v-if="track.isOwner && collab?.requests.length" :requests="collab.requests" :busy="busy" @decide="decideRequest" />
         <CollabQueue
           v-if="track.isOwner && collab && pendingSuggestions.length"
           :suggestions="collab.suggestions"
@@ -161,6 +165,19 @@
           @submit="submitSuggestion"
         />
 
+        <JoinChoice
+          v-if="canJoin"
+          :open="joinOpen"
+          :trail="{ title: track.title, emoji: track.emoji, color: track.color, goal: track.goal, owner: track.owner, done: track.done, total: track.total }"
+          :options="joinOpts ?? null"
+          :busy="joinBusy"
+          :error="joinError"
+          @choose="runJoin"
+          @look="runJoin('look')"
+          @withdraw="withdrawRequest"
+          @close="onJoinClose"
+        />
+
         <UiConfirm
           :open="confirmDelete"
           :title="$t('track.deleteConfirm')"
@@ -183,8 +200,9 @@
 </template>
 
 <script setup lang="ts">
-import type { CompleteInput, Milestone, PublicTrackData, Suggestion, SuggestionInput, SuggestionKind, SuggestionPayload, TrackDetail } from '~~/shared/types/domain'
+import type { CompleteInput, JoinChoice, JoinRequest, Milestone, PublicTrackData, Suggestion, SuggestionInput, SuggestionKind, SuggestionPayload, TrackDetail } from '~~/shared/types/domain'
 import { forecastFinish, percent } from '~~/shared/utils/progress'
+import { joinFromQuery, opensByItself } from '~~/shared/utils/join'
 import { pathOf } from '~~/shared/utils/slug'
 import { RepoError } from '~/repositories/types'
 
@@ -267,7 +285,7 @@ onMounted(() => {
 })
 watch([address, mounted], ([to, ready]) => {
   if (!ready || !to || to === unlocalizedPath(route.path)) return
-  navigateTo({ path: localePath(to), query: route.query, hash: route.hash }, { replace: true })
+  navigateTo({ path: localePath(to), query: queryWithoutJoin(), hash: route.hash }, { replace: true })
 })
 
 // Warm the link preview: a public trail's card is drawn on first request, and a cold one can be
@@ -508,6 +526,139 @@ async function guarded(fn: () => Promise<void>) {
   finally {
     busy.value = false
   }
+}
+
+// ---- The shared-link choice screen (docs/spec-join.md) ----
+// Someone else's trail, and not in it yet: follow, use as template, or ask to collaborate.
+const { data: joinOpts, refresh: refreshJoin } = useAsyncData(
+  () => `join-${id.value}`,
+  () => (loggedIn.value && id.value ? repo.joinOptions(id.value) : Promise.resolve(null)),
+  { server: false, watch: [id] },
+)
+const canJoin = computed(() => !!track.value && !track.value.isOwner && !track.value.isCollaborator)
+const joinOpen = ref(false)
+const joinBusy = ref(false)
+const joinError = ref<string | null>(null)
+/** The first load of this trail was handled: opened by itself, or a choice from sign-in done. */
+let joinHandled = false
+watch(id, () => {
+  joinHandled = false
+  joinOpen.value = false
+})
+
+function queryWithoutJoin() {
+  const { join: _join, ...rest } = route.query
+  return rest
+}
+
+// Opens by itself on the first visit only (J2); a choice made before signing in (?join=)
+// is performed once the trail and the options are in.
+watch([track, joinOpts], ([tr, opts]) => {
+  if (joinHandled || !tr || opts === undefined) return
+  joinHandled = true
+  const carried = joinFromQuery(route.query.join)
+  if (carried) {
+    navigateTo({ path: route.path, query: queryWithoutJoin(), hash: route.hash }, { replace: true })
+    if (canJoin.value && opts) runJoin(carried)
+    return
+  }
+  if (canJoin.value && opensByItself(opts)) openJoin()
+})
+
+function openJoin() {
+  joinError.value = null
+  joinOpen.value = true
+}
+
+/** Closing without choosing counts as "just look around" the first time (J10). */
+function onJoinClose() {
+  if (!joinOpen.value) return
+  joinOpen.value = false
+  const tr = track.value
+  if (tr && !joinOpts.value?.choice) repo.setJoinChoice(tr.id, 'look').then(() => refreshJoin()).catch(() => {})
+}
+
+async function runJoin(card: JoinChoice) {
+  const tr = track.value
+  const o = joinOpts.value
+  if (!tr || !o || joinBusy.value) return
+  const name = tr.owner.displayName || tr.owner.handle
+  // The way in went through; the remembered choice only stops the screen from opening again.
+  const remember = (c: JoinChoice) => repo.setJoinChoice(tr.id, c).catch(() => {})
+  joinBusy.value = true
+  joinError.value = null
+  try {
+    if (card === 'look') {
+      if (!o.choice) await remember('look')
+      joinOpen.value = false
+      await refreshJoin()
+    }
+    else if (card === 'follow') {
+      if (!o.following) await repo.setFollowing(tr.id, true)
+      await remember('follow')
+      joinOpen.value = false
+      await Promise.all([refresh(), refreshJoin()])
+      say(t('join.done.follow', { name }))
+    }
+    else if (card === 'template') {
+      // A copy I already have opens instead of a second one.
+      const copy = o.copyId ?? await repo.copyTrack(tr.id)
+      await remember('template')
+      joinOpen.value = false
+      const path = await repo.trackPath(copy).catch(() => null)
+      await navigateTo(localePath(path ?? `/tracks/${copy}`))
+    }
+    else if (o.invited) {
+      await repo.respondInvite(tr.id, true)
+      await remember('collaborate')
+      joinOpen.value = false
+      await refreshCollab()
+      say(t('join.done.joined', { name }))
+    }
+    else {
+      if (!o.requested && !o.full) await repo.askToJoin(tr.id)
+      await remember('collaborate')
+      joinOpen.value = false
+      await refreshJoin()
+      say(t('join.done.requested', { name }))
+    }
+  }
+  catch (e) {
+    joinError.value = e instanceof RepoError && e.code === 'invalid' ? t('join.limitError') : t('join.error')
+    joinOpen.value = true
+  }
+  finally {
+    joinBusy.value = false
+  }
+}
+
+async function withdrawRequest() {
+  const tr = track.value
+  if (!tr || joinBusy.value) return
+  joinBusy.value = true
+  joinError.value = null
+  try {
+    await repo.withdrawJoinRequest(tr.id)
+    await refreshJoin()
+  }
+  catch {
+    joinError.value = t('join.error')
+  }
+  finally {
+    joinBusy.value = false
+  }
+}
+
+/** Owner: accept (membership, and friendship when needed) or decline, silently (J1, J5). */
+function decideRequest(r: JoinRequest, accept: boolean) {
+  const tr = track.value
+  if (!tr) return
+  const name = r.profile.displayName || r.profile.handle
+  return guarded(async () => {
+    await repo.decideJoinRequest(tr.id, r.profile.id, accept)
+    await refreshCollab()
+    say(t(accept ? 'join.requests.acceptedNotice' : 'join.requests.declinedNotice', { name }))
+  })
 }
 
 function toggleFollow() {

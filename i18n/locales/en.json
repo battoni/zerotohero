@@ -927,5 +927,73 @@
     "deleteConfirm": "Delete this course?",
     "deleteBody": "Only the course goes. Its trails stay as they are, with all their progress.",
     "deleteYes": "Delete course"
+  },
+  "join": {
+    "open": "Ways to join",
+    "titleFriend": "{name} shared a trail with you",
+    "titleOther": "Here's a trail by {name}",
+    "lede": "Pick how you want to use it. You can change your mind later with \"Ways to join\" on the trail.",
+    "legend": "How do you want to use this trail?",
+    "cards": {
+      "follow": {
+        "title": "Follow",
+        "body": "Watch {name}'s progress in your feed. No progress of your own here, and you always see the latest version."
+      },
+      "template": {
+        "title": "Use as template",
+        "body": "Get your own copy, with your own progress. Change it freely; {name}'s later edits won't reach you."
+      },
+      "collaborate": {
+        "title": "Collaborate",
+        "body": "Join {name}'s trail: your own progress next to theirs, and suggest milestones or changes they approve. Always the latest version."
+      }
+    },
+    "ownerDecides": "{name} decides whether you join.",
+    "ownerDecidesFriends": "{name} decides whether you join. If they say yes, you also become friends.",
+    "state": {
+      "following": "You follow it",
+      "copied": "You have a copy",
+      "requested": "Request sent",
+      "invited": "{name} invited you",
+      "full": "Full: 20 people"
+    },
+    "pick": "Pick one",
+    "confirm": {
+      "follow": "Follow",
+      "keepFollowing": "Keep following",
+      "template": "Make my copy",
+      "openCopy": "Open my copy",
+      "collaborate": "Ask to collaborate",
+      "acceptInvite": "Accept the invite",
+      "requested": "Request sent",
+      "full": "This trail is full"
+    },
+    "signIn": {
+      "follow": "Sign in to follow",
+      "template": "Sign in to copy",
+      "collaborate": "Sign in to ask"
+    },
+    "look": "Just look around",
+    "withdraw": "Withdraw request",
+    "error": "That didn't work. Try again.",
+    "limitError": "You can't ask right now: the trail is full, or you have too many open requests. Try again later.",
+    "done": {
+      "follow": "You're following {name}'s trail. Their progress shows up in your feed.",
+      "requested": "Request sent. {name} decides; you'll see the trail in \"Shared with me\" once they accept.",
+      "joined": "You're in! This is {name}'s trail, with your own progress."
+    },
+    "requests": {
+      "title": "Asking to collaborate",
+      "count": "{count} waiting | {count} waiting",
+      "asks": "asks to collaborate on this trail",
+      "asksOn": "asks to collaborate on",
+      "friend": "your friend",
+      "notFriend": "not your friend yet: accepting also makes you friends",
+      "accept": "Accept",
+      "decline": "Decline",
+      "hint": "Declining is quiet: they aren't told.",
+      "acceptedNotice": "{name} is in. They now track their own progress here.",
+      "declinedNotice": "Declined. {name} isn't told."
+    }
   }
 }

@@ -27,7 +27,7 @@ describe('the seeded collaboration', () => {
     expect(c.role).toBe('owner')
     expect(c.members.map(m => [m.profile.handle, m.role, m.status, m.done])).toEqual([['alex', 'owner', 'accepted', 3], ['ana', 'collaborator', 'accepted', 2]])
     expect(c.suggestions.map(s => [s.id, s.kind, s.status])).toEqual([['s-demo-deploy', 'add_milestone', 'pending'], ['s-demo-api', 'edit_milestone', 'pending']])
-    expect(await repo.collabBadges()).toEqual({ invites: 1, suggestions: 2 })
+    expect(await repo.collabBadges()).toEqual({ invites: 1, suggestions: 2, requests: 1 })
   })
 
   it('shows Alex his own progress on Lu\'s trail, his suggestions and Rafa\'s invite', async () => {
@@ -129,7 +129,7 @@ describe('membership', () => {
   it('ending the collaboration removes everyone', async () => {
     await repo.endCollaboration(PORTFOLIO)
     expect((await repo.collaboration(PORTFOLIO))!.members).toHaveLength(1)
-    expect(await repo.collabBadges()).toEqual({ invites: 1, suggestions: 0 })
+    expect(await repo.collabBadges()).toEqual({ invites: 1, suggestions: 0, requests: 1 })
   })
 })
 
@@ -253,7 +253,7 @@ describe('own progress', () => {
 
   it('deleting the trail removes the collaboration', async () => {
     await repo.deleteTrack(PORTFOLIO)
-    expect(await repo.collabBadges()).toEqual({ invites: 1, suggestions: 0 })
+    expect(await repo.collabBadges()).toEqual({ invites: 1, suggestions: 0, requests: 0 })
     repo.switchUser('u-ana')
     expect(await repo.listSharedTracks()).toEqual([])
   })
