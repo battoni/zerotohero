@@ -27,6 +27,7 @@
     </section>
 
     <UiState :pending="data === undefined && !error" :error="error" @retry="refresh">
+      <AiBuilds :builds="builds" class="mb-6" @changed="refresh" />
       <div class="grid gap-3.5 [grid-template-columns:repeat(auto-fill,minmax(240px,1fr))]" data-testid="home-tracks">
         <TrackCard v-for="tr in tracks" :key="tr.id" :track="tr" />
         <NuxtLink
@@ -74,16 +75,19 @@ const today = computed(() => formatDate(new Date(), locale.value, { weekday: 'lo
 const { data, error, refresh } = useAsyncData('home', async () => {
   // The feed is capped, so this week's count comes from my own completions.
   const since = new Date(Date.now() - 7 * 86_400_000)
-  const [tracks, feed, completedAt, shared, invites] = await Promise.all([
+  const [tracks, feed, completedAt, shared, invites, builds] = await Promise.all([
     repo.listMyTracks(), repo.feed(), repo.myCompletionsSince(since),
-    repo.listSharedTracks().catch(() => []), repo.myInvites().catch(() => []), loadMe(),
+    repo.listSharedTracks().catch(() => []), repo.myInvites().catch(() => []),
+    // "In progress with AI" (docs/spec-ai-builds.md, B12): a failure only hides the section.
+    repo.listBuilds().catch(() => []), loadMe(),
   ])
-  return { tracks, feed, completedAt, shared, invites }
+  return { tracks, feed, completedAt, shared, invites, builds }
 }, { server: false })
 
 const tracks = computed(() => data.value?.tracks ?? [])
 const shared = computed(() => data.value?.shared ?? [])
 const invites = computed(() => data.value?.invites ?? [])
+const builds = computed(() => data.value?.builds ?? [])
 
 // Invites to collaborate (docs/spec-ai-trails.md, C17): accept opens the trail.
 const collabBadges = useCollabBadges()

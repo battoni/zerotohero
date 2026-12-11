@@ -49,6 +49,8 @@
       <div>
         <UiBtn size="sm" variant="primary" :disabled="!parsedCount" data-testid="editor-paste-apply" @click="applyPaste">{{ $t('editor.pasteApply') }}</UiBtn>
       </div>
+      <!-- The new-trail page offers to link a build with AI here (docs/spec-ai-builds.md, B13). -->
+      <slot name="paste-extra" />
     </div>
 
     <!-- Template -->
@@ -321,7 +323,7 @@ const props = defineProps<{
   /** How a new trail starts (`/tracks/new?start=paste`, linked from "Build with AI"). */
   startWith?: 'paste'
 }>()
-const emit = defineEmits<{ save: [input: TrackInput, done: (ok: boolean) => void, sourceId: string | null] }>()
+const emit = defineEmits<{ save: [input: TrackInput, done: (ok: boolean) => void, sourceId: string | null, fromPaste: boolean] }>()
 const { t } = useI18n()
 const repo = useRepo()
 const localePath = useLocalePath()
@@ -683,7 +685,7 @@ function save() {
     saving.value = false
     if (ok) discardDraft()
     else errorKey.value = 'editor.errorSave'
-  }, sourceId.value)
+  }, sourceId.value, isNew.value && start.value === 'paste' && !sourceId.value)
 }
 </script>
 

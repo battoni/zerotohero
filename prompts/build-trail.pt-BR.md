@@ -13,10 +13,25 @@ Quero que você seja quem desenha e pesquisa a minha trilha de estudos. Eu uso o
 Ainda não contei nada sobre mim; é na entrevista abaixo que você vai descobrir.
 
 {{/about}}
+{{#build_id}}
+## Minha pesquisa e meus arquivos
+Estão salvos no Zero to Hero como build {{build_id}}. Com as ferramentas do Zero to Hero, chame `get_build` com esse `build_id` primeiro; sem elas, use o que eu colar ou anexar abaixo.
+
+{{/build_id}}
+{{#research}}
+### Pesquisa que eu já fiz
+{{research}}
+
+{{/research}}
+{{#files}}
+### Arquivos que anexei nesta conversa
+{{files}}
+
+{{/files}}
 ## Como trabalhar
 
 ### 1. Primeiro, me entreviste
-Antes de pesquisar, pergunte o que precisar para deixar a trilha sob medida. Faça isso em duas ou três rodadas curtas, poucas perguntas por vez, nada de formulário enorme. Pule o que eu já respondi acima. Descubra:
+Antes de pesquisar, pergunte o que precisar para deixar a trilha sob medida. Faça isso em duas ou três rodadas curtas, poucas perguntas por vez, nada de formulário enorme. Pule o que eu já respondi (acima ou no build). Descubra:
 - Meu nível hoje nesse assunto e em áreas próximas, e o que eu já tentei.
 - Por que eu quero aprender e como é o "cheguei lá" para mim (um emprego, um projeto, uma prova, um hobby).
 - Quantas horas por semana eu consigo dedicar e se tenho prazo.
@@ -56,6 +71,7 @@ Mostre o esboço (fases, marcos, horas, datas) e o custo total se eu seguir as o
 Se você tem as ferramentas do Zero to Hero (conector MCP):
 - Se quiser, dê uma olhada em `explore_public_trails` para ver trilhas que outras pessoas compartilham sobre o mesmo assunto, como inspiração.
 - Crie a trilha com `create_trail`. O campo `list` recebe a trilha inteira no formato de lista abaixo, com as notas, os materiais, o praticar e o pronto quando de cada marco; não existem campos separados para eles. Deixe privada, a não ser que eu peça outra coisa (o campo `visibility` ou a linha `visibility:` da lista). Você também pode mandar um `share_text` (até 200 caracteres): a frase que aparece embaixo do título quando o link da trilha é compartilhado.
+- Se este prompt cita um build, mande o id dele em `build_id` no `create_trail`.
 - Depois, me passe o link da trilha (a ferramenta devolve).
 - Para mudar depois, siga o passo 6.
 

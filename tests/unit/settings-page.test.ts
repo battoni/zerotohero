@@ -11,11 +11,16 @@ const h = vi.hoisted(() => ({
   switchUser: vi.fn(),
   loadMe: vi.fn(),
   collabBadges: vi.fn(async () => ({ invites: 0, suggestions: 0 })),
+  aboutMe: 'I study at night',
+  setAboutMe: vi.fn(async (_text: string) => {}),
 }))
 const me = ref<{ id: string, handle: string, displayName: string | null } | null>(null)
 mockNuxtImport('useSession', () => () => ({ mode: h.mode, me, loadMe: h.loadMe, signOut: async () => {}, loggedIn: ref(true) }))
 mockNuxtImport('useDemoRepo', () => () => ({ switchUser: h.switchUser, reset: () => {} }))
-mockNuxtImport('useRepo', () => () => ({ collabBadges: h.collabBadges, updateProfile: async () => me.value }))
+mockNuxtImport('useRepo', () => () => ({
+  collabBadges: h.collabBadges, updateProfile: async () => me.value,
+  aboutMe: async () => h.aboutMe, setAboutMe: h.setAboutMe,
+}))
 mockNuxtImport('useSupabaseClient', () => () => ({ auth: { oauth: { listGrants: async () => ({ data: [], error: null }) } } }))
 
 enableAutoUnmount(afterEach)
@@ -23,6 +28,7 @@ beforeEach(() => {
   h.switchUser.mockReset()
   h.loadMe.mockReset()
   h.loadMe.mockImplementation(async () => me.value)
+  h.setAboutMe.mockReset()
   me.value = { id: 'u-alex', handle: 'alex', displayName: 'Alex' }
 })
 
@@ -50,5 +56,22 @@ describe('see the demo as', () => {
     expect(w.find('[data-testid="settings-demo-as-luiza"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-testid="settings-demo-as-alex"]').attributes('aria-pressed')).toBe('false')
     expect(h.collabBadges).toHaveBeenCalled()
+  })
+})
+
+describe('about me (private)', () => {
+  it('loads the private text and saves it with the profile only when it changed', async () => {
+    h.mode = 'supabase'
+    const w = await mountSuspended(Page)
+    await flushPromises()
+    const area = w.find('[data-testid="settings-about"]')
+    expect((area.element as HTMLTextAreaElement).value).toBe('I study at night')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(h.setAboutMe).not.toHaveBeenCalled()
+    await area.setValue('  Beginner, 5 h a week  ')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(h.setAboutMe).toHaveBeenCalledWith('Beginner, 5 h a week')
   })
 })

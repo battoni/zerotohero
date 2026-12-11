@@ -355,30 +355,17 @@
     "errorDoneWhen": "“Pronto quando” de “{title}” passa de {max} caracteres.",
     "errorResources": "“{title}” pode ter no máximo {max} links.",
     "errorResourceUrl": "Um link de “{title}” não é um endereço https válido.",
-    "errorResourceTitle": "Um link de “{title}” precisa de título."
+    "errorResourceTitle": "Um link de “{title}” precisa de título.",
+    "pasteLinkBuild": "Ligar à sua montagem com IA: “{goal}”",
+    "pasteLinkBuildHint": "A montagem passa a mostrar “Trilha criada” com o link desta trilha."
   },
   "aiBuild": {
     "title": "Montar com IA",
-    "lede": "Responda duas perguntas e leve um prompt pronto para o Claude, o ChatGPT ou qualquer IA. Ela entrevista você, pesquisa cursos, vídeos e documentação de verdade, mostra um plano e monta a trilha com notas e links em cada marco.",
-    "questions": "Suas respostas",
+    "lede": "Conte o que você quer aprender, junte a pesquisa que já fez e arquivos, e leve um prompt pronto para o Claude, o ChatGPT ou qualquer IA. Ela entrevista você, pesquisa cursos, vídeos e documentação de verdade, mostra um plano e monta a trilha com notas e links em cada marco.",
+    "questions": "O que a IA recebe",
     "goal": "O que você quer aprender?",
     "goalPlaceholder": "ex.: Rust para back-end, espanhol para conversação, passar na prova AWS Solutions Architect",
-    "about": "Quer contar algo sobre você?",
     "optional": "(opcional)",
-    "aboutPlaceholder": "Seu nível, horas por semana, prazo, orçamento, como gosta de aprender… O resto a IA pergunta.",
-    "mic": "Ditar em “{field}”",
-    "micGoal": "O que aprender",
-    "micAbout": "Sobre você",
-    "micStop": "Parar de ditar",
-    "micListening": "Ouvindo… pode falar.",
-    "micStopped": "Ditado encerrado.",
-    "micPrivacy": "O ditado usa o reconhecimento de voz do seu navegador. O Zero to Hero nunca recebe a sua voz.",
-    "micError": {
-      "denied": "O microfone está bloqueado. Libere nas configurações do site no navegador e tente de novo.",
-      "noSpeech": "Não deu para ouvir nada. Toque no microfone e tente de novo.",
-      "network": "O serviço de voz do navegador não respondeu agora. Digite, ou tente mais tarde.",
-      "generic": "O ditado parou. Tente de novo, ou digite."
-    },
     "preview": "Seu prompt",
     "previewSize": "{count} caracteres",
     "previewGoal": "o que você quer aprender",
@@ -404,7 +391,82 @@
     "notConnectedBody": "Conecte a sua IA para ela criar a trilha por você: adicione este endereço como conector personalizado (MCP).",
     "notConnectedSettings": "O passo a passo está em {settings}.",
     "settingsLink": "Ajustes › Apps de IA conectados",
-    "notConnectedPaste": "Sem conexão, a IA devolve a trilha em formato de lista: é só colar em {paste}."
+    "notConnectedPaste": "Sem conexão, a IA devolve a trilha em formato de lista: é só colar em {paste}.",
+    "research": "Pesquisa que você já fez",
+    "researchPlaceholder": "Anotações, links, cursos que você comparou, o que um amigo indicou… Cole tudo: a IA lê antes de começar.",
+    "researchHint": "Guardada de forma privada com esta montagem, na sua conta.",
+    "files": {
+      "title": "Arquivos",
+      "add": "Anexar arquivos",
+      "uploading": "Enviando…",
+      "hint": "Imagens, PDF, texto ou Markdown. Até 10 arquivos de 10 MB.",
+      "download": "Baixar {name}",
+      "remove": "Remover {name}",
+      "demo": "Anexar arquivos exige uma conta de verdade: o demo não guarda arquivos. O resto funciona.",
+      "error": {
+        "type": "“{name}” não é imagem, PDF, texto nem Markdown.",
+        "size": "“{name}” passa de 10 MB.",
+        "count": "Uma montagem guarda até 10 arquivos.",
+        "empty": "“{name}” está vazio.",
+        "upload": "Não deu para anexar “{name}”. Tente de novo.",
+        "remove": "Não deu para remover o arquivo. Tente de novo.",
+        "download": "Não deu para abrir o arquivo. Tente de novo."
+      }
+    },
+    "aboutMe": {
+      "label": "Sobre mim",
+      "private": "(privado)",
+      "placeholder": "Seu nível, horas por semana, prazo, orçamento, como gosta de aprender… O resto a IA pergunta.",
+      "hint": "Fica no seu perfil privado ({settings}). Só você e os apps de IA que você conectar leem.",
+      "settingsLink": "Ajustes › Perfil",
+      "saved": "Salvo no seu perfil.",
+      "error": "Não deu para salvar o “Sobre mim”. Tente de novo."
+    },
+    "micField": {
+      "goal": "O que aprender",
+      "research": "Pesquisa",
+      "aboutMe": "Sobre mim"
+    },
+    "mic": {
+      "start": "Ditar em “{field}”",
+      "stop": "Parar",
+      "recording": "Gravando… fale e depois toque em Parar.",
+      "processing": "Transformando a sua voz em texto…",
+      "blocked": "O microfone está bloqueado. Libere nas configurações do site no navegador e tente de novo.",
+      "unsupported": "Este navegador não grava áudio. Digite, por favor.",
+      "unavailable": "O ditado está indisponível agora. Digitar funciona como sempre.",
+      "demo": "O ditado exige uma conta de verdade; no demo, digite.",
+      "privacy": "Sua voz vai para a Groq só para virar texto, e não fica guardada. O texto cai no campo para você revisar.",
+      "error": {
+        "generic": "Não deu para transcrever. Tente de novo, ou digite.",
+        "busy": "Muitos ditados agora. Tente daqui a pouco, ou digite.",
+        "tooLong": "A gravação ficou longa demais. Fale menos de 5 minutos.",
+        "empty": "Não deu para ouvir nada. Tente de novo, mais perto do microfone.",
+        "signedOut": "Sua sessão terminou. Entre de novo para ditar."
+      }
+    },
+    "openShort": {
+      "claude": "Claude",
+      "chatgpt": "ChatGPT"
+    },
+    "inline": {
+      "label": "Incluir a minha pesquisa no prompt",
+      "hintConnected": "A IA conectada lê a pesquisa e os arquivos sozinha (get_build). Inclua para uma IA que não está conectada.",
+      "hintNotConnected": "Sem IA conectada, a pesquisa vai no prompt e você anexa os arquivos na conversa."
+    },
+    "attach": {
+      "title": "Anexe estes arquivos na conversa",
+      "body": "O prompt cita cada um pelo nome. Baixe aqui e adicione na conversa."
+    },
+    "saved": {
+      "ok": "Montagem salva na sua conta: continue depois em Minhas trilhas.",
+      "error": "Não deu para salvar esta montagem. O prompt funciona do mesmo jeito."
+    },
+    "linked": {
+      "title": "Trilha criada a partir desta montagem",
+      "open": "Abrir a trilha"
+    },
+    "loadError": "Não deu para abrir essa montagem. Ela pode ter sido apagada."
   },
   "explore": {
     "title": "Explorar trilhas",
@@ -532,7 +594,11 @@
       }
     },
     "demoAs": "Ver a demo como",
-    "demoAsBody": "Troque de pessoa para ver uma trilha compartilhada pelo outro lado."
+    "demoAsBody": "Troque de pessoa para ver uma trilha compartilhada pelo outro lado.",
+    "aboutMe": "Sobre mim (privado)",
+    "aboutMeHint": "Só você e os apps de IA que você conectar veem isto; nunca aparece no seu perfil público. O Montar com IA usa.",
+    "aboutMePlaceholder": "Seu nível, horas por semana, orçamento, como gosta de aprender…",
+    "aboutMeError": "Não deu para salvar o “Sobre mim”. Tente de novo."
   },
   "consent": {
     "title": "Conectar um app de IA",
@@ -603,7 +669,7 @@
       "intro": "O Zero to Hero é um app gratuito de trilhas de estudo, mantido pela battoni.dev. Esta página explica o que guardamos, quem pode ver e como pedir a exclusão.",
       "collect": {
         "title": "O que guardamos",
-        "body": "Quando você entra com Google ou GitHub, recebemos seu nome, e-mail e foto de perfil.\nSeu perfil: nome de usuário, nome exibido e idioma.\nO que você cria: trilhas, fases, marcos, datas de conclusão, tempo gasto e evidências (links, anotações e os arquivos que você envia).\nAtividade social: amizades, as trilhas que você segue e os aplausos que você dá."
+        "body": "Quando você entra com Google ou GitHub, recebemos seu nome, e-mail e foto de perfil.\nSeu perfil: nome de usuário, nome exibido e idioma, além do seu “Sobre mim” privado, que só você e os apps de IA que você conectar podem ler.\nO que você cria: trilhas, fases, marcos, datas de conclusão, tempo gasto e evidências (links, anotações e os arquivos que você envia).\nMontar com IA: o objetivo, a pesquisa e os arquivos que você anexa em cada montagem, guardados de forma privada na sua conta.\nAtividade social: amizades, as trilhas que você segue e os aplausos que você dá."
       },
       "visibility": {
         "title": "Quem pode ver",
@@ -611,11 +677,11 @@
       },
       "processors": {
         "title": "Serviços que usamos",
-        "body": "O Supabase guarda o banco de dados, o login e os arquivos enviados. A Vercel hospeda o app. Google e GitHub cuidam do login. O Google Fonts fornece as fontes, então seu navegador acessa o Google ao carregar uma página. Não vendemos seus dados, não mostramos anúncios e não usamos ferramentas de análise ou rastreamento."
+        "body": "O Supabase guarda o banco de dados, o login e os arquivos enviados. A Vercel hospeda o app. Google e GitHub cuidam do login. Quando você dita no Montar com IA, sua voz vai para a Groq só para virar texto; o Zero to Hero não guarda a gravação, e o texto cai no campo para você revisar. O Google Fonts fornece as fontes, então seu navegador acessa o Google ao carregar uma página. Não vendemos seus dados, não mostramos anúncios e não usamos ferramentas de análise ou rastreamento."
       },
       "ai": {
         "title": "Apps de IA que você conecta",
-        "body": "Você pode conectar um app de IA, como o Claude, à sua conta. Ele só ganha acesso depois que você aprova na nossa tela de consentimento, e você pode desconectá-lo quando quiser em Configurações. Um app conectado pode ler as suas trilhas e as que amigos compartilham com você, criar e editar trilhas, e concluir ou reabrir marcos. Ele não pode apagar trilhas nem mudar o seu perfil, os seus amigos ou os seus arquivos. Guardamos um histórico das mudanças que cada app faz, que só você vê em Configurações. O que você compartilha com o próprio app de IA segue a política de privacidade dele."
+        "body": "Você pode conectar um app de IA, como o Claude, à sua conta. Ele só ganha acesso depois que você aprova na nossa tela de consentimento, e você pode desconectá-lo quando quiser em Configurações. Um app conectado pode ler as suas trilhas e as que amigos compartilham com você, criar e editar trilhas, e concluir ou reabrir marcos. Ele também pode ler as suas montagens salvas (objetivo, pesquisa e arquivos) e o seu “Sobre mim”, e ligar uma montagem a uma trilha que ele criar. Ele não pode apagar trilhas, montagens nem arquivos, nem mudar o seu perfil ou os seus amigos. Guardamos um histórico das mudanças que cada app faz, que só você vê em Configurações. O que você compartilha com o próprio app de IA segue a política de privacidade dele."
       },
       "cookies": {
         "title": "Cookies",
@@ -623,7 +689,7 @@
       },
       "retention": {
         "title": "Por quanto tempo guardamos",
-        "body": "Seus dados ficam enquanto sua conta existir. Apagar uma trilha remove a trilha e os arquivos dela. Para apagar a conta e tudo o que há nela, escreva para {email}; fazemos isso em até 30 dias."
+        "body": "Seus dados ficam enquanto sua conta existir. Apagar uma trilha remove a trilha e os arquivos dela; apagar uma montagem remove a pesquisa e os arquivos dela. Para apagar a conta e tudo o que há nela, escreva para {email}; fazemos isso em até 30 dias."
       },
       "rights": {
         "title": "Seus direitos",
@@ -775,5 +841,20 @@
     "acceptInvite": "Entrar",
     "declineInvite": "Agora não",
     "navBadge": "{count} esperando por você | {count} esperando por você"
+  },
+  "builds": {
+    "title": "Em andamento com IA",
+    "noGoal": "(sem objetivo ainda)",
+    "files": "{count} arquivo | {count} arquivos",
+    "updated": "Atualizada {date}",
+    "continue": "Continuar",
+    "delete": "Apagar",
+    "deleteLabel": "Apagar a montagem “{goal}”",
+    "deleteTitle": "Apagar esta montagem?",
+    "deleteBody": "A pesquisa e os arquivos dela vão junto. Uma trilha feita a partir dela continua.",
+    "deleteYes": "Apagar",
+    "created": "Trilha criada",
+    "openTrail": "Abrir a trilha",
+    "error": "Não deu para apagar a montagem. Tente de novo."
   }
 }

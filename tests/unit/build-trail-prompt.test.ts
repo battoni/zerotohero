@@ -128,6 +128,29 @@ describe('build-trail prompts', () => {
         expect(full).toContain(ABOUT)
       })
 
+      it('names the saved build, with get_build and build_id, and the research and files only when given (docs/spec-ai-builds.md, B2, B7)', () => {
+        const id = '40000000-0000-4000-8000-000000000001'
+        const research = 'Rustlings and the Rust book look like the best start.'
+        const withBuild = buildTrailPrompt(tpl, { goal: GOAL, about: ABOUT, locale, siteUrl: SITE, buildId: id })
+        const inline = buildTrailPrompt(tpl, { goal: GOAL, about: ABOUT, locale, siteUrl: SITE, buildId: id, research, files: ['notes.md', 'syllabus  final.pdf'] })
+        // The build line: the id, get_build and build_id together.
+        const line = withBuild.split('\n').find(l => l.includes(id))!
+        expect(line).toContain('`get_build`')
+        expect(line).toContain('`build_id`')
+        expect(withBuild).not.toContain(research)
+        expect(full).not.toContain('get_build')
+        expect(inline).toContain(`\n${research}\n`)
+        expect(inline).toContain('\n- notes.md\n- syllabus final.pdf\n')
+        for (const p of [withBuild, inline]) {
+          expect(p).not.toContain('{{')
+          expect(p).not.toMatch(/\n{3,}/)
+        }
+        // create_trail is told to send it, so the build links to the trail.
+        expect(tpl.split('\n').some(l => l.includes('`build_id`') && l.includes('`create_trail`'))).toBe(true)
+        // Short with a build and no inline research: it still fits a link.
+        expect(aiLink('claude', withBuild).prefilled).toBe(true)
+      })
+
       it('reads naturally without an "about"', () => {
         expect(noAbout).not.toContain(ABOUT)
         // The section is still there, with a sentence instead of an empty line.
@@ -139,7 +162,7 @@ describe('build-trail prompts', () => {
 
       it('names only real MCP tools, create_trail among them', () => {
         const named = [...new Set([...tpl.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map(m => m[1]!))]
-          .filter(n => !['share_text'].includes(n))
+          .filter(n => !['share_text', 'build_id'].includes(n))
         expect(named).toContain('create_trail')
         for (const n of named) expect(TOOL_NAMES).toContain(n)
       })
@@ -226,10 +249,13 @@ describe('build-trail prompts', () => {
   })
 
   it('cap what the person typed', () => {
-    const p = buildTrailPrompt(template('en'), { goal: 'g'.repeat(900), about: 'a'.repeat(2000), locale: 'en', siteUrl: SITE })
+    const p = buildTrailPrompt(template('en'), { goal: 'g'.repeat(900), about: 'a'.repeat(5000), locale: 'en', siteUrl: SITE, buildId: 'b', research: 'r'.repeat(100_010) })
     expect(p).toContain('g'.repeat(PROMPT_LIMITS.goal))
     expect(p).not.toContain('g'.repeat(PROMPT_LIMITS.goal + 1))
+    expect(p).toContain('a'.repeat(PROMPT_LIMITS.about))
     expect(p).not.toContain('a'.repeat(PROMPT_LIMITS.about + 1))
+    expect(PROMPT_LIMITS).toEqual({ goal: 500, about: 4000, research: 100_000 })
+    expect(p).not.toContain('r'.repeat(PROMPT_LIMITS.research + 1))
   })
 })
 

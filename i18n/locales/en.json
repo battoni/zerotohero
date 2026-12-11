@@ -355,30 +355,17 @@
     "errorDoneWhen": "“Done when” of “{title}” is over {max} characters.",
     "errorResources": "“{title}” can have at most {max} links.",
     "errorResourceUrl": "A link of “{title}” is not a valid https address.",
-    "errorResourceTitle": "A link of “{title}” needs a title."
+    "errorResourceTitle": "A link of “{title}” needs a title.",
+    "pasteLinkBuild": "Link to your build with AI: “{goal}”",
+    "pasteLinkBuildHint": "The build shows “Trail created” with a link to this trail."
   },
   "aiBuild": {
     "title": "Build with AI",
-    "lede": "Answer two questions and get a ready-made prompt for Claude, ChatGPT or any AI. It interviews you, researches real courses, videos and docs, shows you a plan, and drafts the trail with notes and links for each milestone.",
-    "questions": "Your answers",
+    "lede": "Tell it what you want to learn, add the research you already did and any files, and get a ready-made prompt for Claude, ChatGPT or any AI. It interviews you, researches real courses, videos and docs, shows you a plan, and drafts the trail with notes and links for each milestone.",
+    "questions": "What the AI gets",
     "goal": "What do you want to learn?",
     "goalPlaceholder": "e.g. Rust for backend development, conversational Spanish, pass the AWS Solutions Architect exam",
-    "about": "Anything about you?",
     "optional": "(optional)",
-    "aboutPlaceholder": "Your level, hours per week, deadline, budget, how you like to learn… The AI asks about the rest.",
-    "mic": "Dictate into “{field}”",
-    "micGoal": "What to learn",
-    "micAbout": "About you",
-    "micStop": "Stop dictating",
-    "micListening": "Listening… speak now.",
-    "micStopped": "Dictation stopped.",
-    "micPrivacy": "Dictation uses your browser’s speech recognition. Zero to Hero never receives your voice.",
-    "micError": {
-      "denied": "Microphone access is blocked. Allow it in your browser’s site settings, then try again.",
-      "noSpeech": "Didn’t catch anything. Tap the microphone and try again.",
-      "network": "Your browser’s speech service can’t be reached right now. Type instead, or try again later.",
-      "generic": "Dictation stopped. Try again, or type instead."
-    },
     "preview": "Your prompt",
     "previewSize": "{count} characters",
     "previewGoal": "what you want to learn",
@@ -404,7 +391,82 @@
     "notConnectedBody": "Connect your AI so it creates the trail for you: add this server address as a custom connector (MCP).",
     "notConnectedSettings": "Step by step in {settings}.",
     "settingsLink": "Settings › Connected AI apps",
-    "notConnectedPaste": "Without a connection, the AI gives you the trail as a list: paste it in {paste}."
+    "notConnectedPaste": "Without a connection, the AI gives you the trail as a list: paste it in {paste}.",
+    "research": "Research you already did",
+    "researchPlaceholder": "Notes, links, courses you compared, what a friend recommended… Paste it all: the AI reads it before it starts.",
+    "researchHint": "Saved privately with this build, in your account.",
+    "files": {
+      "title": "Files",
+      "add": "Attach files",
+      "uploading": "Uploading…",
+      "hint": "Images, PDF, text or Markdown. Up to 10 files of 10 MB.",
+      "download": "Download {name}",
+      "remove": "Remove {name}",
+      "demo": "Attaching files needs a real account: the demo can't store them. Everything else works.",
+      "error": {
+        "type": "“{name}” isn't an image, PDF, text or Markdown file.",
+        "size": "“{name}” is bigger than 10 MB.",
+        "count": "A build holds up to 10 files.",
+        "empty": "“{name}” is empty.",
+        "upload": "Couldn't attach “{name}”. Try again.",
+        "remove": "Couldn't remove the file. Try again.",
+        "download": "Couldn't open the file. Try again."
+      }
+    },
+    "aboutMe": {
+      "label": "About me",
+      "private": "(private)",
+      "placeholder": "Your level, hours per week, deadline, budget, how you like to learn… The AI asks about the rest.",
+      "hint": "Saved in your private profile ({settings}). Only you and the AI apps you connect read it.",
+      "settingsLink": "Settings › Profile",
+      "saved": "Saved to your profile.",
+      "error": "Couldn't save “About me”. Try again."
+    },
+    "micField": {
+      "goal": "What to learn",
+      "research": "Research",
+      "aboutMe": "About me"
+    },
+    "mic": {
+      "start": "Dictate into “{field}”",
+      "stop": "Stop",
+      "recording": "Recording… speak, then tap Stop.",
+      "processing": "Turning your voice into text…",
+      "blocked": "Microphone access is blocked. Allow it in your browser’s site settings, then try again.",
+      "unsupported": "This browser can't record audio. Type instead.",
+      "unavailable": "Dictation is unavailable right now. Typing works as always.",
+      "demo": "Dictation needs a real account; in the demo, type instead.",
+      "privacy": "Your voice goes to Groq only to be turned into text, and is not stored. The text lands in the field for you to review.",
+      "error": {
+        "generic": "Couldn't transcribe that. Try again, or type instead.",
+        "busy": "Too many dictations right now. Try again in a while, or type instead.",
+        "tooLong": "That recording is too long. Keep it under 5 minutes.",
+        "empty": "Didn't catch anything. Try again, closer to the microphone.",
+        "signedOut": "Your session ended. Sign in again to dictate."
+      }
+    },
+    "openShort": {
+      "claude": "Claude",
+      "chatgpt": "ChatGPT"
+    },
+    "inline": {
+      "label": "Include my research in the prompt",
+      "hintConnected": "Your connected AI reads the research and files by itself (get_build). Include it for an AI that isn't connected.",
+      "hintNotConnected": "Without a connected AI, the research goes in the prompt and you attach the files in the chat."
+    },
+    "attach": {
+      "title": "Attach these files in the chat",
+      "body": "The prompt lists them by name. Download them here, then add them to the conversation."
+    },
+    "saved": {
+      "ok": "Build saved to your account: continue it later from My trails.",
+      "error": "Couldn't save this build. The prompt still works."
+    },
+    "linked": {
+      "title": "Trail created from this build",
+      "open": "Open the trail"
+    },
+    "loadError": "Couldn't open that build. It may have been deleted."
   },
   "explore": {
     "title": "Explore trails",
@@ -532,7 +594,11 @@
       }
     },
     "demoAs": "See the demo as",
-    "demoAsBody": "Switch person to see a shared trail from the other side."
+    "demoAsBody": "Switch person to see a shared trail from the other side.",
+    "aboutMe": "About me (private)",
+    "aboutMeHint": "Only you and the AI apps you connect see this; it never shows on your public profile. Build with AI uses it.",
+    "aboutMePlaceholder": "Your level, hours per week, budget, how you like to learn…",
+    "aboutMeError": "Couldn't save “About me”. Try again."
   },
   "consent": {
     "title": "Connect an AI app",
@@ -603,7 +669,7 @@
       "intro": "Zero to Hero is a free app for study trails, run by battoni.dev. This page explains what we store, who can see it and how to have it deleted.",
       "collect": {
         "title": "What we store",
-        "body": "When you sign in with Google or GitHub we receive your name, email address and profile picture.\nYour profile: username, display name and language.\nWhat you create: trails, phases, milestones, completion dates, time spent and evidence (links, notes and the files you upload).\nSocial activity: friendships, the trails you follow and the cheers you give."
+        "body": "When you sign in with Google or GitHub we receive your name, email address and profile picture.\nYour profile: username, display name and language, plus your private “About me”, which only you and the AI apps you connect can read.\nWhat you create: trails, phases, milestones, completion dates, time spent and evidence (links, notes and the files you upload).\nBuild with AI: the goal, the research and the files you attach to each build, stored privately in your account.\nSocial activity: friendships, the trails you follow and the cheers you give."
       },
       "visibility": {
         "title": "Who can see it",
@@ -611,11 +677,11 @@
       },
       "processors": {
         "title": "Services we use",
-        "body": "Supabase stores the database, the sign-in and the uploaded files. Vercel hosts the app. Google and GitHub handle sign-in. Google Fonts serves the typefaces, so your browser contacts Google when a page loads. We do not sell your data, show ads or use analytics or tracking tools."
+        "body": "Supabase stores the database, the sign-in and the uploaded files. Vercel hosts the app. Google and GitHub handle sign-in. When you dictate in Build with AI, your voice is sent to Groq only to be turned into text; Zero to Hero does not store the recording, and the text goes into the field for you to review. Google Fonts serves the typefaces, so your browser contacts Google when a page loads. We do not sell your data, show ads or use analytics or tracking tools."
       },
       "ai": {
         "title": "AI apps you connect",
-        "body": "You can connect an AI app, such as Claude, to your account. It gets access only after you approve it on our consent page, and you can disconnect it at any time in Settings. A connected app can read your trails and the trails friends share with you, create and edit trails, and complete or reopen milestones. It cannot delete trails or change your profile, friends or files. We keep a history of the changes each app makes, visible only to you in Settings. What you share with the AI app itself is covered by that app's privacy policy."
+        "body": "You can connect an AI app, such as Claude, to your account. It gets access only after you approve it on our consent page, and you can disconnect it at any time in Settings. A connected app can read your trails and the trails friends share with you, create and edit trails, and complete or reopen milestones. It can also read your saved builds (goal, research and files) and your “About me”, and link a build to a trail it creates. It cannot delete trails, builds or files, or change your profile or friends. We keep a history of the changes each app makes, visible only to you in Settings. What you share with the AI app itself is covered by that app's privacy policy."
       },
       "cookies": {
         "title": "Cookies",
@@ -623,7 +689,7 @@
       },
       "retention": {
         "title": "How long we keep it",
-        "body": "Your data stays while your account exists. Deleting a trail removes it and its uploaded files. To delete your account and everything in it, email {email}; we do it within 30 days."
+        "body": "Your data stays while your account exists. Deleting a trail removes it and its uploaded files; deleting a build removes its research and files. To delete your account and everything in it, email {email}; we do it within 30 days."
       },
       "rights": {
         "title": "Your rights",
@@ -775,5 +841,20 @@
     "acceptInvite": "Join",
     "declineInvite": "Not now",
     "navBadge": "{count} waiting for you | {count} waiting for you"
+  },
+  "builds": {
+    "title": "In progress with AI",
+    "noGoal": "(no goal yet)",
+    "files": "{count} file | {count} files",
+    "updated": "Updated {date}",
+    "continue": "Continue",
+    "delete": "Delete",
+    "deleteLabel": "Delete the build “{goal}”",
+    "deleteTitle": "Delete this build?",
+    "deleteBody": "Its research and files are deleted too. A trail made from it stays.",
+    "deleteYes": "Delete",
+    "created": "Trail created",
+    "openTrail": "Open the trail",
+    "error": "Couldn't delete the build. Try again."
   }
 }

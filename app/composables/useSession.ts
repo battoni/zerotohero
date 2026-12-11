@@ -12,6 +12,7 @@ export function useSession() {
   const session = useSupabaseSession()
   const me = useState<Profile | null>('me', () => null)
   const aiBuildDraft = useState(AI_BUILD_DRAFT, emptyAiBuildDraft)
+  const aiAboutMe = useState(AI_ABOUT_ME, emptyAiAboutMe)
   const collabBadges = useCollabBadges()
 
   const loggedIn = computed(() => (mode === 'demo' ? demoSession.value : !!(user.value || session.value)))
@@ -59,6 +60,7 @@ export function useSession() {
     me.value = null
     // Sign-out navigates without a reload: drop what this account typed, so the next one can't see it.
     aiBuildDraft.value = emptyAiBuildDraft()
+    aiAboutMe.value = emptyAiAboutMe()
     collabBadges.clear()
     if (mode === 'demo') {
       demoSession.value = false

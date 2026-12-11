@@ -33,6 +33,19 @@
         {{ $t('welcome.name') }}
         <input id="settings-name" v-model="name" class="field" maxlength="60" data-testid="settings-name">
       </label>
+      <div class="flex flex-col gap-1.5">
+        <label class="label" for="settings-about">
+          <span class="flex items-baseline justify-between gap-2">
+            <span class="text-ink">{{ $t('settings.aboutMe') }}</span>
+            <span class="num text-[12px] font-medium" aria-hidden="true" data-testid="settings-about-count">{{ [...aboutMe].length }}/{{ BUILD_LIMITS.aboutMe }}</span>
+          </span>
+        </label>
+        <textarea
+          id="settings-about" v-model="aboutMe" rows="4" class="field" :maxlength="BUILD_LIMITS.aboutMe"
+          aria-describedby="settings-about-hint" :placeholder="$t('settings.aboutMePlaceholder')" data-testid="settings-about"
+        />
+        <span id="settings-about-hint" class="text-[13px] font-medium text-muted">{{ $t('settings.aboutMeHint') }}</span>
+      </div>
       <p v-if="errorKey" id="settings-error" class="rounded-xl bg-coral-soft px-3 py-2 text-sm font-semibold text-coral" role="alert">{{ $t(errorKey) }}</p>
       <div class="flex items-center gap-3">
         <UiBtn type="submit" variant="primary" :disabled="saving" data-testid="settings-save">{{ $t('settings.save') }}</UiBtn>
@@ -88,6 +101,7 @@
 import { DEMO_PERSONAS } from '~/repositories/demo'
 import type { Locale } from '~~/shared/types/domain'
 import { RepoError } from '~/repositories/types'
+import { BUILD_LIMITS } from '~~/shared/utils/ai-build'
 
 const repo = useRepo()
 const { mode, me, loadMe, signOut } = useSession()
@@ -97,6 +111,9 @@ useHead({ title: () => t('settings.title') })
 
 const handle = ref('')
 const name = ref('')
+// The private "About me" (docs/spec-ai-builds.md, B3): its own owner-only table, saved with the profile.
+const aboutState = useState(AI_ABOUT_ME, emptyAiAboutMe)
+const aboutMe = ref('')
 const errorKey = ref('')
 const handleError = computed(() => errorKey.value === 'welcome.errorHandle' || errorKey.value === 'welcome.errorTaken')
 const saving = ref(false)
@@ -109,8 +126,22 @@ function fillFrom(p: { handle: string, displayName: string | null } | null) {
   name.value = p?.displayName ?? ''
 }
 
-onMounted(async () => fillFrom(await loadMe()))
-watch([handle, name], () => (saved.value = false))
+onMounted(async () => {
+  fillFrom(await loadMe())
+  await loadAbout()
+})
+watch([handle, name, aboutMe], () => (saved.value = false))
+
+async function loadAbout() {
+  try {
+    const text = await repo.aboutMe()
+    aboutMe.value = text
+    aboutState.value = { loaded: true, text, saved: text }
+  }
+  catch {
+    // Shown empty; saving still works.
+  }
+}
 
 async function changeLocale(code: Locale) {
   await setLocale(code)
@@ -135,6 +166,18 @@ async function saveProfile() {
   try {
     me.value = await repo.updateProfile({ handle: h, displayName: name.value })
     fillFrom(me.value)
+    const text = aboutMe.value.trim()
+    if (text !== aboutState.value.saved) {
+      try {
+        await repo.setAboutMe(text)
+        aboutState.value = { loaded: true, text, saved: text }
+        aboutMe.value = text
+      }
+      catch {
+        errorKey.value = 'settings.aboutMeError'
+        return
+      }
+    }
     await nextTick()
     saved.value = true
   }
@@ -158,6 +201,7 @@ async function resetDemo() {
 async function switchPersona(id: string) {
   useDemoRepo().switchUser(id)
   fillFrom(await loadMe(true))
+  await loadAbout()
   clearNuxtData()
   useCollabBadges().refresh()
 }

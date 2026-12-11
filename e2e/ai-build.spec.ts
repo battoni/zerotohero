@@ -23,6 +23,10 @@ test('builds a prompt from /tracks/new and copies it', async ({ page }) => {
 
   await page.getByTestId('ai-about').fill('Python dev, 5 hours a week')
   await expect(page.getByTestId('ai-preview')).toContainText('Python dev, 5 hours a week')
+  // Demo has no connected app, so the research goes in the prompt (docs/spec-ai-builds.md, B7).
+  await page.getByTestId('ai-research').fill('Compared the Rust Book with Zero To Production.')
+  await expect(page.getByTestId('ai-preview')).toContainText('Compared the Rust Book with Zero To Production.')
+  await expect(page.getByTestId('ai-inline')).toBeChecked()
 
   // Open in Claude / ChatGPT carry the same prompt, URL-encoded.
   const copied = async () => page.evaluate(() => navigator.clipboard.readText())
@@ -65,7 +69,7 @@ test('a maxed-out prompt is too long for a link: the button copies and opens the
   await enterDemo(page)
   await go(page, '/pt-BR/tracks/new/ai')
   await page.getByTestId('ai-goal').fill('ã'.repeat(500))
-  await page.getByTestId('ai-about').fill('é'.repeat(1000))
+  await page.getByTestId('ai-research').fill('é'.repeat(3000))
   await expect(page.getByTestId('ai-too-long')).toBeVisible()
   const link = page.getByTestId('ai-open-claude')
   await expect(link).toHaveAttribute('href', 'https://claude.ai/new')
@@ -96,11 +100,11 @@ test('the empty state of My trails offers Build with AI', async ({ page }) => {
   await expect(page.getByTestId('ai-build')).toBeVisible()
 })
 
-test('signing out empties the answers, so the next account in the browser cannot see them', async ({ page }) => {
+test('signing out empties the draft, so the next account in the browser cannot see it', async ({ page }) => {
   await enterDemo(page)
   await go(page, '/tracks/new/ai')
   await page.getByTestId('ai-goal').fill('Rust')
-  await page.getByTestId('ai-about').fill('Something private about me')
+  await page.getByTestId('ai-research').fill('Something private I found')
   // Client-side navigation all the way: a reload would reset the state anyway.
   await page.getByTestId('ai-settings-link').click()
   await page.getByTestId('settings-signout').click()
@@ -111,7 +115,7 @@ test('signing out empties the answers, so the next account in the browser cannot
   await page.getByTestId('editor-start-ai').click()
   await page.waitForURL('**/tracks/new/ai')
   await expect(page.getByTestId('ai-goal')).toHaveValue('')
-  await expect(page.getByTestId('ai-about')).toHaveValue('')
+  await expect(page.getByTestId('ai-research')).toHaveValue('')
 })
 
 test.describe('phone', () => {
