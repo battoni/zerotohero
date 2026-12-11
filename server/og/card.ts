@@ -95,12 +95,18 @@ export interface TrackCardData {
   total: number
 }
 
-export function trackCard(d: TrackCardData): Node {
+export function trackCard(d: TrackCardData, label?: string): Node {
   const pct = d.total ? Math.round((d.done / d.total) * 100) : 0
+  const handle = h('span', { fontSize: 30, fontWeight: 800, opacity: 0.92 }, `@${d.handle}`)
   return frame(COVERS[d.color] ?? COVERS.violet, [
     h('div', { display: 'flex', justifyContent: 'space-between', alignItems: 'center' }, [
       brand(),
-      h('span', { fontSize: 30, fontWeight: 800, opacity: 0.92 }, `@${d.handle}`),
+      label
+        ? h('div', { display: 'flex', alignItems: 'center', gap: 18 }, [
+            h('span', { display: 'flex', padding: '8px 22px', borderRadius: 9999, background: 'rgba(255,255,255,.2)', fontSize: 28, fontWeight: 800 }, label),
+            handle,
+          ])
+        : handle,
     ]),
     h('div', { display: 'flex', alignItems: 'center', gap: 44 }, [
       h('div', {
@@ -119,6 +125,16 @@ export function trackCard(d: TrackCardData): Node {
       h('span', { fontFamily: 'IBM Plex Mono', fontSize: 34, fontWeight: 500, opacity: 0.92 }, `${d.done}/${d.total}`),
     ]),
   ])
+}
+
+export interface CourseCardData extends TrackCardData {
+  /** Already localized, e.g. "Course · 3 trails". */
+  label: string
+}
+
+/** A course (docs/spec-courses.md): the trail card with a "Course · N trails" chip by the handle. */
+export function courseCard(d: CourseCardData): Node {
+  return trackCard(d, d.label)
 }
 
 export interface ProfileCardData {

@@ -9,7 +9,10 @@
           {{ greetName ? $t('home.greeting', { name: greetName }) : $t('home.greetingNoName') }}
         </h1>
       </div>
-      <UiBtn variant="primary" :to="localePath('/tracks/new')" data-testid="home-new">+ {{ $t('home.newTrack') }}</UiBtn>
+      <div class="flex flex-wrap gap-2">
+        <UiBtn :to="localePath('/courses/new')" data-testid="home-new-course">+ {{ $t('home.newCourse') }}</UiBtn>
+        <UiBtn variant="primary" :to="localePath('/tracks/new')" data-testid="home-new">+ {{ $t('home.newTrack') }}</UiBtn>
+      </div>
     </div>
 
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-mint-soft px-4 py-3" data-testid="home-week">
@@ -26,6 +29,42 @@
       <p v-if="respondError" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert">{{ $t('collab.error') }}</p>
     </section>
 
+    <!-- Trails | Courses (docs/spec-courses.md): pill tabs, kept in ?tab= so Back returns to the same one. -->
+    <div class="flex flex-wrap gap-1.5 self-start rounded-full bg-surface-2 p-1" role="tablist" :aria-label="$t('home.tabsLabel')" data-testid="home-tabs" @keydown="onTabKey">
+      <button
+        v-for="tb in TABS" :id="`home-tab-${tb}`" :key="tb" :ref="el => (tabEls[tb] = el as HTMLButtonElement | null)"
+        type="button" role="tab" :aria-selected="tab === tb" :aria-controls="`home-panel-${tb}`" :tabindex="tab === tb ? 0 : -1"
+        class="rounded-full px-4 py-1.5 text-sm font-bold transition-colors"
+        :class="tab === tb ? 'bg-ink text-surface shadow-soft' : 'text-muted hover:text-ink'"
+        :data-testid="`home-tab-${tb}`"
+        @click="selectTab(tb)"
+      >
+        {{ $t(`home.tabs.${tb}`) }}
+        <span v-if="tb === 'courses' && courses?.length" class="num ml-1 text-[12px] opacity-80">{{ courses.length }}</span>
+      </button>
+    </div>
+
+    <div v-show="tab === 'courses'" id="home-panel-courses" role="tabpanel" aria-labelledby="home-tab-courses" data-testid="home-panel-courses">
+      <UiState :pending="courses === undefined && !coursesError" :error="coursesError" :message="$t('course.loadError')" @retry="refreshCourses">
+        <div class="grid gap-3.5 [grid-template-columns:repeat(auto-fill,minmax(240px,1fr))]" data-testid="home-courses">
+          <CourseCard v-for="c in courses" :key="c.id" :course="c" />
+          <NuxtLink
+            :to="localePath('/courses/new')"
+            class="grid min-h-[190px] place-items-center rounded-[20px] border-2 border-dashed border-line p-4 text-center font-bold text-muted hover:bg-surface"
+            data-testid="home-courses-new"
+          >
+            <div>
+              <span class="block text-4xl text-violet">+</span>
+              {{ $t('home.newCourse') }}<br>
+              <span class="text-[13px] font-medium">{{ $t('home.newCourseHint') }}</span>
+            </div>
+          </NuxtLink>
+        </div>
+        <p v-if="!courses?.length" class="mt-4 text-muted" data-testid="courses-empty">{{ $t('course.empty') }}</p>
+      </UiState>
+    </div>
+
+    <div v-show="tab === 'trails'" id="home-panel-trails" role="tabpanel" aria-labelledby="home-tab-trails" data-testid="home-panel-trails">
     <UiState :pending="data === undefined && !error" :error="error" @retry="refresh">
       <AiBuilds :builds="builds" class="mb-6" @changed="refresh" />
       <div class="grid gap-3.5 [grid-template-columns:repeat(auto-fill,minmax(240px,1fr))]" data-testid="home-tracks">
@@ -54,6 +93,7 @@
         </div>
       </section>
     </UiState>
+    </div>
   </div>
 </template>
 
@@ -61,6 +101,8 @@
 import { completedThisWeek } from '~~/shared/utils/progress'
 
 const repo = useRepo()
+const route = useRoute()
+const router = useRouter()
 const { me, loadMe } = useSession()
 const localePath = useLocalePath()
 const { t, locale } = useI18n()
@@ -83,6 +125,26 @@ const { data, error, refresh } = useAsyncData('home', async () => {
   ])
   return { tracks, feed, completedAt, shared, invites, builds }
 }, { server: false })
+
+// Courses load on their own: a failure there never hides the trails.
+const { data: courses, error: coursesError, refresh: refreshCourses } = useAsyncData('home-courses', () => repo.listMyCourses(), { server: false })
+
+const TABS = ['trails', 'courses'] as const
+type Tab = typeof TABS[number]
+const tab = computed<Tab>(() => (route.query.tab === 'courses' ? 'courses' : 'trails'))
+const tabEls: Partial<Record<Tab, HTMLButtonElement | null>> = {}
+function selectTab(tb: Tab) {
+  router.replace({ query: { ...route.query, tab: tb === 'trails' ? undefined : tb } })
+}
+// Arrow keys move between the tabs (WAI-ARIA tabs pattern).
+function onTabKey(e: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+  e.preventDefault()
+  const i = TABS.indexOf(tab.value)
+  const next = e.key === 'Home' ? TABS[0] : e.key === 'End' ? TABS[TABS.length - 1]! : TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]!
+  selectTab(next)
+  nextTick(() => tabEls[next]?.focus())
+}
 
 const tracks = computed(() => data.value?.tracks ?? [])
 const shared = computed(() => data.value?.shared ?? [])

@@ -1,6 +1,6 @@
 // Link preview tags (docs/spec-previews.md "Meta tags"): what WhatsApp, Slack, X and
 // LinkedIn read from the server-rendered HTML. Pure, so it is unit-tested.
-import type { PublicProfileData, PublicTrackData } from '~~/shared/types/domain'
+import type { PublicCourseData, PublicProfileData, PublicTrackData } from '~~/shared/types/domain'
 import { percent } from '~~/shared/utils/progress'
 
 export type Translate = (key: string, named?: Record<string, unknown>, plural?: number) => string
@@ -8,6 +8,7 @@ export type Translate = (key: string, named?: Record<string, unknown>, plural?: 
 export type PreviewSubject =
   | { kind: 'track', track: PublicTrackData }
   | { kind: 'profile', profile: PublicProfileData }
+  | { kind: 'course', course: PublicCourseData }
   | { kind: 'generic' }
 
 export interface PreviewMeta {
@@ -47,6 +48,18 @@ export function previewMeta(subject: PreviewSubject, ctx: { t: Translate, siteUr
       description: trackDescription(tr, t),
       image: `${site}/og/track/${encodeURIComponent(tr.id)}.png`,
       imageAlt: t('meta.trackImageAlt', { title: tr.title, pct: percent(tr.done, tr.total) }),
+      type: 'article',
+    }
+  }
+
+  if (subject.kind === 'course') {
+    // Counts only the public trails a visitor sees (docs/spec-courses.md, K2).
+    const c = subject.course
+    return {
+      title: `${c.emoji} ${c.title}`,
+      description: clipText(c.goal?.trim() || t('meta.courseByline', { count: c.trails.length, done: c.done, total: c.total, handle: `@${c.owner.handle}` }, c.trails.length)),
+      image: `${site}/og/course/${encodeURIComponent(c.id)}.png${pt ? '?lang=pt-BR' : ''}`,
+      imageAlt: t('meta.courseImageAlt', { title: c.title, pct: percent(c.done, c.total) }),
       type: 'article',
     }
   }

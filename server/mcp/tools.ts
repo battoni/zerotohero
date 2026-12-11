@@ -6,8 +6,9 @@
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../shared/types/database'
-import type { AiBuildFile, MilestoneInput, TrackDetail, TrackInput, TrackSummary } from '../../shared/types/domain'
+import type { AiBuildFile, CourseSummary, MilestoneInput, TrackDetail, TrackInput, TrackSummary } from '../../shared/types/domain'
 import { storagePathOf } from '../../shared/utils/ai-build'
+import { coursePathOf } from '../../shared/utils/course'
 import { completionAt, isFutureDate, localIsoDate } from '../../shared/utils/dates'
 import { forecastFinish, percent } from '../../shared/utils/progress'
 import { pathOf } from '../../shared/utils/slug'
@@ -141,6 +142,8 @@ const SHAPES = {
   list_builds: {},
   get_build: { build_id: uuid.describe('A build id, from my prompt or from list_builds') },
   get_about_me: {},
+  list_my_courses: {},
+  get_course: { course_id: uuid.describe('Course id, from list_my_courses or a course link') },
 } as const
 
 type Shapes = typeof SHAPES
@@ -278,6 +281,22 @@ export function mergeList(current: TrackDetail, list: ParsedTrack, defaultPhase:
     )
   }
   return phases
+}
+
+/** A course as the tools describe it (docs/spec-courses.md). */
+function courseSummary(ctx: ToolContext, c: CourseSummary) {
+  return {
+    id: c.id,
+    emoji: c.emoji,
+    title: c.title,
+    goal: c.goal,
+    visibility: c.visibility,
+    owner: `@${c.owner.handle}`,
+    trail_count: c.trackCount,
+    progress: { done: c.done, total: c.total, percent: percent(c.done, c.total) },
+    next: c.next ? { trail_id: c.next.trackId, trail: c.next.trackTitle, milestone: c.next.milestoneTitle } : null,
+    url: `${site(ctx)}${coursePathOf(c)}`,
+  }
 }
 
 // ---- tools ----
@@ -609,6 +628,41 @@ export const TOOLS: ToolDefs = {
     write: false,
     async run(ctx) {
       return { about_me: (await ctx.repo.aboutMe()) || null }
+    },
+  },
+
+  // Courses (docs/spec-courses.md, K9): read-only.
+  list_my_courses: {
+    title: 'List my courses',
+    description: 'My courses: each groups several of my trails in order. Id, emoji, title, visibility, how many trails, combined progress over all their milestones, '
+      + 'and the next milestone (in the first unfinished trail). Courses are read-only here: I create and change them in the app.',
+    write: false,
+    async run(ctx) {
+      return (await ctx.repo.listMyCourses()).map(c => courseSummary(ctx, c))
+    },
+  },
+
+  get_course: {
+    title: 'Get a course',
+    description: 'One course I can see, with its trails in order (id, title, progress, next milestone, link). Only the trails I may see are listed and counted. '
+      + 'Use get_trail on a trail id for its milestones.',
+    write: false,
+    async run(ctx, { course_id }) {
+      const c = await ctx.repo.getCourse(course_id)
+      if (!c) throw new ToolError('Course not found, or not visible to you.')
+      return {
+        ...courseSummary(ctx, c),
+        trails: c.trails.map((t, i) => ({
+          position: i + 1,
+          id: t.id,
+          emoji: t.emoji,
+          title: t.title,
+          ...(c.isOwner ? { visibility: t.visibility } : {}),
+          progress: { done: t.done, total: t.total, percent: percent(t.done, t.total) },
+          next_milestone: t.nextMilestoneTitle,
+          url: trailLink(ctx, t),
+        })),
+      }
     },
   },
 }

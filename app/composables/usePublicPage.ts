@@ -1,14 +1,15 @@
-import type { PublicProfileData, PublicTrackData } from '~~/shared/types/domain'
+import type { PublicCourseData, PublicProfileData, PublicTrackData } from '~~/shared/types/domain'
 import type { PreviewSubject, Translate } from '~/utils/preview-meta'
 
 /**
  * Public trail or profile data for a signed-out visitor (docs/spec-previews.md),
  * fetched during SSR so the link preview tags are in the HTML. Signed-in users and
  * demo mode get null: their screens load as before, and demo has no server data.
- * `trails` takes `<handle>/<slug>` (docs/spec-pretty-urls.md).
+ * `trails` takes `<handle>/<slug>` (docs/spec-pretty-urls.md); `courses` takes an id or
+ * `<handle>/<slug>` (docs/spec-courses.md).
  */
-export async function usePublicData<K extends 'tracks' | 'users' | 'trails'>(kind: K, key: Ref<string>) {
-  type Data = K extends 'users' ? PublicProfileData : PublicTrackData
+export async function usePublicData<K extends 'tracks' | 'users' | 'trails' | 'courses'>(kind: K, key: Ref<string>) {
+  type Data = K extends 'users' ? PublicProfileData : K extends 'courses' ? PublicCourseData : PublicTrackData
   const { loggedIn, mode } = useSession()
   const { data } = await useAsyncData<Data | null>(
     () => `public-${kind}-${key.value}`,

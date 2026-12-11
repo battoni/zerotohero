@@ -1,5 +1,5 @@
 import type {
-  AiActivity, AiBuild, AiBuildFile, AiBuildInput, CollabBadges, CollabInvite, Collaboration, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile,
+  AiActivity, AiBuild, AiBuildFile, AiBuildInput, CollabBadges, CourseDetail, CourseInput, CourseSummary, ResolvedCourse, CollabInvite, Collaboration, CompleteInput, ExploreFilter, FeedItem, Friends, Locale, Profile,
   ProfileDetail, ResolvedTrail, SuggestionInput, SuggestionPayload, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 
@@ -91,6 +91,20 @@ export interface DataRepository {
   linkBuild(buildId: string, trackId: string): Promise<void>
   /** Opens a linked build again (B29). Only the person in the app; an AI token is refused. */
   unlinkBuild(buildId: string): Promise<void>
+
+  // Courses (docs/spec-courses.md).
+  /** My courses, most recently changed first, with combined progress. */
+  listMyCourses(): Promise<CourseSummary[]>
+  /** A course I may see, with only the trails I may see (K2); null otherwise. */
+  getCourse(id: string): Promise<CourseDetail | null>
+  /** /u/<handle>/c/<slug> to the course and its current address; null when there is none I may open that way. */
+  resolveCourse(handle: string, slug: string): Promise<ResolvedCourse | null>
+  /** Where a visible course lives now (coursePath); null when not visible. */
+  coursePath(id: string): Promise<string | null>
+  /** Creates (id null) or replaces one of my courses and its ordered trails; returns the id. */
+  saveCourse(id: string | null, input: CourseInput): Promise<string>
+  /** Deletes one of my courses; its trails stay (K5). */
+  deleteCourse(id: string): Promise<void>
 }
 
 export class RepoError extends Error {

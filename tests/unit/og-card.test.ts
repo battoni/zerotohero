@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { clip, defaultCard, emojiCode, pluralize, profileCard, renderCard, trackCard, type CardFont } from '../../server/og/card'
+import { clip, courseCard, defaultCard, emojiCode, pluralize, profileCard, renderCard, trackCard, type CardFont } from '../../server/og/card'
 import { loadFonts } from '../../server/og/fonts'
 
 const ROOT = join(__dirname, '..', '..')
@@ -25,6 +25,14 @@ describe('cards', () => {
     const png = await renderCard(trackCard({ title: 'Inglês fluente em 2027, com uma meta bem longa para cortar', emoji: '🇬🇧', color: 'coral', handle: 'ana', done: 3, total: 12 }), fonts, noEmoji)
     expect(pngSize(png)).toEqual({ width: 1200, height: 630 })
     expect(png.length).toBeLessThan(300_000)
+  }, 30_000)
+
+  it('draws a course card with its "Course · N trails" chip (docs/spec-courses.md)', async () => {
+    const node = courseCard({ title: 'Become a developer', emoji: '🧭', color: 'sky', handle: 'alex', done: 3, total: 9, label: 'Course · 2 trails' })
+    expect(JSON.stringify(node)).toContain('Course · 2 trails')
+    expect(JSON.stringify(trackCard({ title: 'T', emoji: '🎯', color: 'sky', handle: 'alex', done: 0, total: 1 }))).not.toContain('Course')
+    const png = await renderCard(node, fonts, noEmoji)
+    expect(pngSize(png)).toEqual({ width: 1200, height: 630 })
   }, 30_000)
 
   it('draws a profile card with the initial when there is no avatar', async () => {

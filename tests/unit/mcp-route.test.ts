@@ -73,7 +73,7 @@ describe('/mcp', () => {
 
     const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, 'Bearer good.token.sig')
     expect(list.status).toBe(200)
-    expect((await list.json()).result.tools).toHaveLength(13)
+    expect((await list.json()).result.tools).toHaveLength(15)
 
     const call = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_my_trails', arguments: {} } }, 'Bearer good.token.sig')
     const res = await call.json()

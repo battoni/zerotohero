@@ -136,7 +136,14 @@
     "empty": "Nenhuma trilha ainda. Crie a primeira ou copie um modelo em Explorar.",
     "emptyCta": "Ver modelos",
     "greetingNoName": "Bora riscar mais um?",
-    "emptyAi": "Montar com IA"
+    "emptyAi": "Montar com IA",
+    "newCourse": "Novo curso",
+    "newCourseHint": "várias trilhas suas, em ordem",
+    "tabsLabel": "Minhas trilhas e cursos",
+    "tabs": {
+      "trails": "Trilhas",
+      "courses": "Cursos"
+    }
   },
   "track": {
     "next": "Próximo marco",
@@ -649,7 +656,9 @@
     "profileDescription": "{count} trilha pública | {count} trilhas públicas",
     "imageAlt": "Zero to Hero: trilhas de estudo com marcos",
     "trackImageAlt": "Cartão da trilha: {title}, {pct}% concluída",
-    "profileImageAlt": "Cartão do perfil: {name}"
+    "profileImageAlt": "Cartão do perfil: {name}",
+    "courseByline": "{done} de {total} marcos em {count} trilha · por {handle} | {done} de {total} marcos em {count} trilhas · por {handle}",
+    "courseImageAlt": "Cartão do curso: {title}, {pct}% concluído"
   },
   "public": {
     "bannerTitle": "Uma trilha pública no Zero to Hero",
@@ -859,5 +868,61 @@
     "unlinkLabel": "Desligar a montagem “{goal}” da trilha",
     "error": "Não deu para apagar a montagem. Tente de novo.",
     "unlinkError": "Não deu para desligar a montagem. Tente de novo."
+  },
+  "course": {
+    "cardLabel": "Curso · {count} trilha | Curso · {count} trilhas",
+    "loadError": "Não deu para carregar o curso. Tente de novo.",
+    "empty": "Nenhum curso ainda. Um curso põe várias trilhas suas em ordem, com um progresso só para todas.",
+    "allDone": "Curso concluído!",
+    "nextIn": "Próximo, em {trail}",
+    "visibility": {
+      "private": "Só eu",
+      "friends": "Amigos",
+      "public": "Público"
+    },
+    "visibilityHint": {
+      "private": "Só você vê este curso.",
+      "friends": "Seus amigos veem, com as trilhas que eles já podem ver.",
+      "public": "Quem tiver o link vê, só com as trilhas públicas."
+    },
+    "newTitle": "Novo curso",
+    "editTitle": "Editar curso",
+    "name": "Nome",
+    "namePlaceholder": "ex.: Virar dev backend",
+    "goal": "Objetivo ou descrição",
+    "goalPlaceholder": "Aonde este curso leva você",
+    "trails": "Trilhas deste curso",
+    "trailsHint": "Só trilhas suas. Para usar a de outra pessoa, copie como modelo antes.",
+    "selected": "{count} de {max}",
+    "pickHint": "Escolha trilhas na sua lista abaixo. Dá para mudar a ordem depois.",
+    "pickLabel": "Minhas trilhas",
+    "moveUp": "Subir {title}",
+    "moveDown": "Descer {title}",
+    "remove": "Tirar {title} do curso",
+    "publicHiddenNote": "Algumas trilhas daqui não aparecem para todo mundo que vê o curso. Essas pessoas veem o curso sem elas, e o progresso conta só o que elas veem.",
+    "search": "Buscar nas minhas trilhas",
+    "searchPlaceholder": "Nome ou objetivo",
+    "trailsError": "Não deu para carregar suas trilhas.",
+    "noTrails": "Você ainda não tem trilhas.",
+    "noMatch": "Nenhuma trilha com essa busca.",
+    "full": "Um curso tem no máximo {max} trilhas.",
+    "create": "Criar curso",
+    "save": "Salvar curso",
+    "errorTitle": "Dê um nome ao curso.",
+    "errorTrails": "Escolha pelo menos uma trilha.",
+    "errorSave": "Não deu para salvar o curso. Tente de novo.",
+    "bannerTitle": "Um curso público no Zero to Hero",
+    "bannerBody": "Entre para montar suas próprias trilhas e cursos.",
+    "notFound": "Este curso não existe ou não foi compartilhado com você.",
+    "back": "Voltar aos meus cursos",
+    "continue": "Continuar",
+    "start": "Começar",
+    "open": "Abrir a trilha",
+    "step": "Trilha {n}",
+    "emptyOwner": "Este curso não tem trilhas. Edite para incluir algumas.",
+    "emptyViewer": "Nenhuma trilha para mostrar aqui ainda.",
+    "deleteConfirm": "Apagar este curso?",
+    "deleteBody": "Só o curso some. As trilhas ficam como estão, com todo o progresso.",
+    "deleteYes": "Apagar curso"
   }
 }

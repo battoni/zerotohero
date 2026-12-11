@@ -3,10 +3,11 @@
 // Pure: no Nuxt imports, so unit tests can load it directly.
 import { LIMITS, contentIssues, normalizeNotes, parseTrackList, type Resource } from '~~/shared/utils/track-list'
 import { slugify, trailPath, uniqueSlug } from '~~/shared/utils/slug'
+import { COURSE_DEFAULT_EMOJI, COURSE_LIMITS, courseProgress, coursePath, courseSlugBase } from '~~/shared/utils/course'
 import { BUILD_LIMITS } from '~~/shared/utils/ai-build'
 import { COLLAB_LIMITS, normalizeSuggestion, overlayOwnProgress, suggestionIssue } from '~~/shared/utils/collab'
 import type {
-  AiBuild, CollabMember, CollabStatus, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
+  AiBuild, CollabMember, CollabStatus, CourseDetail, CourseInput, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
   ProfileDetail, Suggestion, SuggestionKind, SuggestionPayload, SuggestionStatus, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 import { RepoError, type DataRepository } from './types'
@@ -65,6 +66,24 @@ export interface DemoState {
    */
   aboutMe?: Record<string, string>
   builds?: DemoBuild[]
+  /** Courses (docs/spec-courses.md), as courses + course_tracks, and course_slugs_old. */
+  courses: DemoCourse[]
+  courseSlugHistory: { ownerId: string, slug: string, courseId: string }[]
+}
+
+interface DemoCourse {
+  id: string
+  ownerId: string
+  title: string
+  goal: string | null
+  emoji: string
+  color: Track['color']
+  visibility: Track['visibility']
+  slug: string
+  createdAt: string
+  updatedAt: string
+  /** The trails, in order (course_tracks.position). */
+  trackIds: string[]
 }
 
 interface DemoBuild { id: string, userId: string, goal: string, research: string, trackId: string | null, linkedAt: string | null, createdAt: string, updatedAt: string }
@@ -90,7 +109,7 @@ export const DEMO_PERSONAS: Profile[] = PEOPLE.filter(p => ['alex', 'ana', 'luiz
 
 const DAY = 86_400_000
 /** Bump whenever the stored shape or its rules change: older browser state is then re-seeded. */
-export const DEMO_STATE_VERSION = 6
+export const DEMO_STATE_VERSION = 7
 
 let seq = 0
 function newId(prefix: string): string {
@@ -130,6 +149,8 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
     collaborators: [],
     suggestions: [],
     collabProgress: [],
+    courses: [],
+    courseSlugHistory: [],
   }
 
   const parsed = Object.entries(files)
@@ -227,7 +248,23 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
   }
 
   seedCollaboration(state, now)
+  seedCourses(state, now)
   return state
+}
+
+/**
+ * One public course for Alex (docs/spec-courses.md, K15): his friends-only Python trail, then
+ * his public portfolio. A visitor sees the course with the portfolio only (K2).
+ */
+function seedCourses(state: DemoState, now: Date) {
+  const trackIds = ['t-alex.python-foundations', 't-alex.first-portfolio'].filter(id => state.tracks.some(t => t.id === id))
+  if (!trackIds.length) return
+  const at = new Date(now.getTime() - 20 * DAY).toISOString()
+  const title = 'Become a developer'
+  state.courses.push({
+    id: 'c-alex.become-a-developer', ownerId: DEMO_ME, title, goal: 'From my first Python script to a portfolio I can show in interviews.',
+    emoji: '🧭', color: 'sky', visibility: 'public', slug: courseSlugBase(title), createdAt: at, updatedAt: at, trackIds,
+  })
 }
 
 /**
@@ -328,7 +365,7 @@ export function localStorageDemo(key = `zth_demo_v${DEMO_STATE_VERSION}`): DemoS
         if (!raw) return null
         const parsed = JSON.parse(raw) as DemoState
         // Anything older or malformed starts over from the seed.
-        const lists = [parsed?.tracks, parsed?.activities, parsed?.profiles, parsed?.evidences, parsed?.friendships, parsed?.follows, parsed?.kudos, parsed?.slugHistory, parsed?.handleHistory, parsed?.collaborators, parsed?.suggestions, parsed?.collabProgress]
+        const lists = [parsed?.tracks, parsed?.activities, parsed?.profiles, parsed?.evidences, parsed?.friendships, parsed?.follows, parsed?.kudos, parsed?.slugHistory, parsed?.handleHistory, parsed?.collaborators, parsed?.suggestions, parsed?.collabProgress, parsed?.courses, parsed?.courseSlugHistory]
         const ok = parsed?.version === DEMO_STATE_VERSION && lists.every(Array.isArray)
           && parsed.profiles.some(p => p.id === parsed.meId)
         return ok ? parsed : null
@@ -488,6 +525,43 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         if (issue) throw new RepoError('invalid', issue)
       }
     }
+  }
+
+  // ---- Courses: the rules of 20261211000200_courses.sql ----
+  const canViewCourse = (c: DemoCourse) => c.ownerId === state.meId || c.visibility === 'public'
+    || (c.visibility === 'friends' && areFriends(c.ownerId, state.meId))
+  /** As the course_tracks select policy: the owner sees every trail; others only visible, unarchived ones (K2). */
+  const courseTrails = (c: DemoCourse) => c.trackIds.map(trackById)
+    .filter((t): t is StoredTrack => !!t && (c.ownerId === state.meId || (canView(t) && !t.archived)))
+  const courseById = (id: string) => state.courses.find(c => c.id === id)
+  const pathOfCourse = (c: DemoCourse) => coursePath({ id: c.id, slug: c.slug, visibility: c.visibility, ownerHandle: profileOf(c.ownerId).handle })
+  // Mirrors the courses_slug trigger: only public courses compete; the exposed slug goes to history.
+  const setCourseSlug = (c: DemoCourse, previous: { title: string, exposed: boolean } | null) => {
+    const isExposed = c.visibility === 'public'
+    if (previous && previous.exposed === isExposed && courseSlugBase(previous.title) === courseSlugBase(c.title)) return
+    const old = c.slug
+    c.slug = uniqueSlug(courseSlugBase(c.title), s => isExposed
+      && state.courses.some(x => x.ownerId === c.ownerId && x.slug === s && x.id !== c.id && x.visibility === 'public'))
+    if (previous?.exposed && old !== c.slug) {
+      state.courseSlugHistory = state.courseSlugHistory.filter(h => !(h.ownerId === c.ownerId && h.slug === old))
+      state.courseSlugHistory.push({ ownerId: c.ownerId, slug: old, courseId: c.id })
+    }
+    if (isExposed) state.courseSlugHistory = state.courseSlugHistory.filter(h => !(h.ownerId === c.ownerId && h.slug === c.slug))
+  }
+  const toCourse = (c: DemoCourse): CourseDetail => {
+    const trails = courseTrails(c).map(summary)
+    const { trackIds: _ids, ...rest } = c
+    return { ...clone(rest), owner: clone(profileOf(c.ownerId)), trackCount: trails.length, ...courseProgress(trails), isOwner: c.ownerId === state.meId, trails }
+  }
+  const validateCourse = (input: CourseInput) => {
+    const title = input.title.trim()
+    if (!title || [...title].length > COURSE_LIMITS.title) throw new RepoError('invalid', 'title')
+    if ([...(input.goal?.trim() ?? '')].length > COURSE_LIMITS.goal) throw new RepoError('invalid', 'goal')
+    if ([...input.emoji.trim()].length > 8) throw new RepoError('invalid', 'emoji')
+    if (input.trackIds.length > COURSE_LIMITS.trails) throw new RepoError('invalid', 'trails')
+    if (new Set(input.trackIds).size !== input.trackIds.length) throw new RepoError('invalid', 'duplicate')
+    // K1: only my own trails.
+    if (input.trackIds.some(id => trackById(id)?.ownerId !== state.meId)) throw new RepoError('forbidden', 'own trails only')
   }
 
   const myBuilds = () => (state.builds ?? []).filter(b => b.userId === state.meId)
@@ -722,6 +796,8 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       state.collaborators = state.collaborators.filter(c => c.trackId !== id)
       state.suggestions = state.suggestions.filter(x => x.trackId !== id)
       state.collabProgress = state.collabProgress.filter(r => r.trackId !== id)
+      // As course_tracks on delete cascade (K6): out of every course; the courses stay.
+      for (const c of state.courses) c.trackIds = c.trackIds.filter(x => x !== id)
       dropActivities(a => a.trackId === id)
       for (const other of state.tracks) if (other.sourceTrackId === id) other.sourceTrackId = null
       // As ai_builds.track_id on delete set null: the build is open again (B11).
@@ -1236,6 +1312,73 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       b.trackId = null
       b.linkedAt = null
       b.updatedAt = now().toISOString()
+      persist()
+    },
+
+    async listMyCourses() {
+      return state.courses.filter(c => c.ownerId === state.meId)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map(toCourse)
+        .map(({ trails: _trails, isOwner: _owner, ...c }) => c)
+    },
+
+    async getCourse(id) {
+      const c = courseById(id)
+      return c && canViewCourse(c) ? toCourse(c) : null
+    },
+
+    async resolveCourse(handle, slug) {
+      const h = handle.toLowerCase()
+      const s = slug.toLowerCase()
+      const owner = state.profiles.find(p => p.handle === h)
+        ?? state.profiles.find(p => p.id === state.handleHistory.find(x => x.handle === h)?.profileId)
+      if (!owner) return null
+      // Same order as resolve_course: public course, history (public or mine), my hidden one.
+      const mineOrPublic = (c: DemoCourse | undefined) => c && (c.visibility === 'public' || c.ownerId === state.meId) ? c : undefined
+      const c = state.courses.find(x => x.ownerId === owner.id && x.slug === s && x.visibility === 'public')
+        ?? mineOrPublic(courseById(state.courseSlugHistory.find(x => x.ownerId === owner.id && x.slug === s)?.courseId ?? ''))
+        ?? state.courses.find(x => x.ownerId === owner.id && x.slug === s && x.ownerId === state.meId)
+      return c ? { id: c.id, handle: owner.handle, slug: c.slug } : null
+    },
+
+    async coursePath(id) {
+      const c = courseById(id)
+      return c && canViewCourse(c) ? pathOfCourse(c) : null
+    },
+
+    async saveCourse(id, input) {
+      validateCourse(input)
+      const at = now().toISOString()
+      const fields = {
+        title: input.title.trim(),
+        goal: input.goal?.trim() || null,
+        emoji: input.emoji.trim() || COURSE_DEFAULT_EMOJI,
+        color: input.color,
+        visibility: input.visibility,
+        trackIds: [...input.trackIds],
+      }
+      if (id === null) {
+        if (state.courses.filter(c => c.ownerId === state.meId).length >= COURSE_LIMITS.courses) throw new RepoError('invalid', 'courses')
+        const course: DemoCourse = { id: newId('c'), ownerId: state.meId, slug: '', createdAt: at, updatedAt: at, ...fields }
+        setCourseSlug(course, null)
+        state.courses.push(course)
+        persist()
+        return course.id
+      }
+      const c = courseById(id)
+      if (!c || c.ownerId !== state.meId) throw new RepoError('not_found')
+      const previous = { title: c.title, exposed: c.visibility === 'public' }
+      Object.assign(c, fields, { updatedAt: at })
+      setCourseSlug(c, previous)
+      persist()
+      return c.id
+    },
+
+    async deleteCourse(id) {
+      const c = courseById(id)
+      if (!c || c.ownerId !== state.meId) throw new RepoError('not_found')
+      state.courses = state.courses.filter(x => x.id !== id)
+      state.courseSlugHistory = state.courseSlugHistory.filter(h => h.courseId !== id)
       persist()
     },
   }

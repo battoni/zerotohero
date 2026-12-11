@@ -136,7 +136,14 @@
     "empty": "No trails yet. Create your first one, or copy a template from Explore.",
     "emptyCta": "Browse templates",
     "greetingNoName": "Ready to tick another one?",
-    "emptyAi": "Build with AI"
+    "emptyAi": "Build with AI",
+    "newCourse": "New course",
+    "newCourseHint": "several of your trails, in order",
+    "tabsLabel": "My trails and courses",
+    "tabs": {
+      "trails": "Trails",
+      "courses": "Courses"
+    }
   },
   "track": {
     "next": "Next milestone",
@@ -649,7 +656,9 @@
     "profileDescription": "{count} public trail | {count} public trails",
     "imageAlt": "Zero to Hero: study trails with milestones",
     "trackImageAlt": "Trail card: {title}, {pct}% done",
-    "profileImageAlt": "Profile card: {name}"
+    "profileImageAlt": "Profile card: {name}",
+    "courseByline": "{done} of {total} milestones in {count} trail · by {handle} | {done} of {total} milestones in {count} trails · by {handle}",
+    "courseImageAlt": "Course card: {title}, {pct}% done"
   },
   "public": {
     "bannerTitle": "A public trail on Zero to Hero",
@@ -859,5 +868,61 @@
     "unlinkLabel": "Unlink the build “{goal}” from its trail",
     "error": "Couldn't delete the build. Try again.",
     "unlinkError": "Couldn't unlink the build. Try again."
+  },
+  "course": {
+    "cardLabel": "Course · {count} trail | Course · {count} trails",
+    "loadError": "Could not load the course. Try again.",
+    "empty": "No courses yet. A course puts several of your trails in order, with one progress for all of them.",
+    "allDone": "Course complete!",
+    "nextIn": "Next, in {trail}",
+    "visibility": {
+      "private": "Only me",
+      "friends": "Friends",
+      "public": "Public"
+    },
+    "visibilityHint": {
+      "private": "Only you see this course.",
+      "friends": "Your friends see it, with the trails they can already see.",
+      "public": "Anyone with the link sees it, with its public trails only."
+    },
+    "newTitle": "New course",
+    "editTitle": "Edit course",
+    "name": "Name",
+    "namePlaceholder": "e.g. Become a backend developer",
+    "goal": "Goal or description",
+    "goalPlaceholder": "Where this course takes you",
+    "trails": "Trails in this course",
+    "trailsHint": "Only your own trails. To use someone else's, copy it as a template first.",
+    "selected": "{count} of {max}",
+    "pickHint": "Pick trails from your list below. You can change the order after.",
+    "pickLabel": "My trails",
+    "moveUp": "Move {title} up",
+    "moveDown": "Move {title} down",
+    "remove": "Take {title} out of the course",
+    "publicHiddenNote": "Some trails here are not visible to everyone who sees the course. They see the course without them, and its progress counts only what they see.",
+    "search": "Search my trails",
+    "searchPlaceholder": "Name or goal",
+    "trailsError": "Could not load your trails.",
+    "noTrails": "You have no trails yet.",
+    "noMatch": "No trail matches that search.",
+    "full": "A course holds up to {max} trails.",
+    "create": "Create course",
+    "save": "Save course",
+    "errorTitle": "Give the course a name.",
+    "errorTrails": "Pick at least one trail.",
+    "errorSave": "Could not save the course. Try again.",
+    "bannerTitle": "A public course on Zero to Hero",
+    "bannerBody": "Sign in to build your own trails and courses.",
+    "notFound": "This course does not exist or is not shared with you.",
+    "back": "Back to my courses",
+    "continue": "Continue",
+    "start": "Start",
+    "open": "Open the trail",
+    "step": "Trail {n}",
+    "emptyOwner": "This course has no trails. Edit it to add some.",
+    "emptyViewer": "No trails to show here yet.",
+    "deleteConfirm": "Delete this course?",
+    "deleteBody": "Only the course goes. Its trails stay as they are, with all their progress.",
+    "deleteYes": "Delete course"
   }
 }

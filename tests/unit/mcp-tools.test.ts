@@ -65,8 +65,8 @@ beforeEach(() => seed())
 describe('tool list', () => {
   it('is exactly the closed list of the spec', () => {
     expect([...TOOL_NAMES].sort()).toEqual([
-      'complete_milestone', 'copy_public_trail', 'create_trail', 'explore_public_trails', 'get_about_me', 'get_build', 'get_my_week',
-      'get_trail', 'get_trail_as_list', 'list_builds', 'list_my_trails', 'reopen_milestone', 'update_trail',
+      'complete_milestone', 'copy_public_trail', 'create_trail', 'explore_public_trails', 'get_about_me', 'get_build', 'get_course', 'get_my_week',
+      'get_trail', 'get_trail_as_list', 'list_builds', 'list_my_courses', 'list_my_trails', 'reopen_milestone', 'update_trail',
     ])
   })
 

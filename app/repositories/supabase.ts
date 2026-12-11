@@ -4,12 +4,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~~/shared/types/database'
 import type {
-  AiBuild, AiBuildFile, CollabMember, CompleteInput, Evidence, FeedItem, FriendState, Friends, Milestone, MilestoneInput, Phase, Profile, ProfileDetail,
+  AiBuild, AiBuildFile, CollabMember, CompleteInput, CourseDetail, CourseInput, Evidence, FeedItem, FriendState, Friends, Milestone, MilestoneInput, Phase, Profile, ProfileDetail,
   Suggestion, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
 import { BUILD_LIMITS, buildFileIssue, buildFileType, storagePathOf } from '~~/shared/utils/ai-build'
 import { fromDbPayload, normalizeSuggestion, overlayOwnProgress, toDbPayload, type OwnProgress } from '~~/shared/utils/collab'
 import { trailPath } from '~~/shared/utils/slug'
+import { coursePath, courseProgress } from '~~/shared/utils/course'
 import { asResources, normalizeNotes } from '~~/shared/utils/track-list'
 import { RepoError, type DataRepository } from './types'
 
@@ -28,6 +29,7 @@ type SuggestionRow = Tables['track_suggestions']['Row']
 type CollabProgressRow = Tables['collab_progress']['Row']
 type BuildRow = Tables['ai_builds']['Row']
 type BuildFileRow = Tables['ai_build_files']['Row']
+type CourseRow = Tables['courses']['Row']
 
 /** Private bucket of build files (20261211000100_ai_builds.sql). */
 export const BUILD_BUCKET = 'ai-build-files'
@@ -233,6 +235,56 @@ export function createSupabaseRepository(client: Client): DataRepository {
     fail(error)
     return (data ?? []).map(f => (f.requester_id === me ? f.addressee_id : f.requester_id))
   }
+
+  /**
+   * Courses with the trails the caller sees, in course order (docs/spec-courses.md). RLS on
+   * course_tracks already leaves out any trail the caller may not see (K2), so a hidden
+   * trail never reaches this code; the trails read is filtered by RLS again.
+   */
+  const toCourses = async (rows: CourseRow[]): Promise<CourseDetail[]> => {
+    if (!rows.length) return []
+    const me = await uid()
+    const { data: links, error } = await client.from('course_tracks').select('course_id, track_id, position')
+      .in('course_id', rows.map(r => r.id)).order('position')
+    fail(error)
+    const trackIds = [...new Set((links ?? []).map(l => l.track_id))]
+    const [tracksRes, owners] = await Promise.all([
+      trackIds.length ? client.from('tracks').select('*').in('id', trackIds) : Promise.resolve({ data: [] as TrackRow[], error: null }),
+      profilesByIds(rows.map(r => r.owner_id)),
+    ])
+    fail(tracksRes.error)
+    const byId = new Map((await summaries(tracksRes.data ?? [])).map(t => [t.id, t]))
+    return rows.filter(r => owners.has(r.owner_id)).map((r) => {
+      const trails = (links ?? []).filter(l => l.course_id === r.id).sort((a, b) => a.position - b.position)
+        .map(l => byId.get(l.track_id)).filter((t): t is TrackSummary => !!t)
+      return {
+        id: r.id,
+        ownerId: r.owner_id,
+        title: r.title,
+        goal: r.goal,
+        emoji: r.emoji,
+        color: r.color,
+        visibility: r.visibility,
+        slug: r.slug,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+        owner: owners.get(r.owner_id)!,
+        trackCount: trails.length,
+        ...courseProgress(trails),
+        isOwner: r.owner_id === me,
+        trails,
+      }
+    })
+  }
+
+  const coursePayload = (input: CourseInput) => ({
+    title: input.title.trim(),
+    goal: input.goal?.trim() || null,
+    emoji: input.emoji.trim() || '📚',
+    color: input.color,
+    visibility: input.visibility,
+    track_ids: input.trackIds,
+  })
 
   const repo: DataRepository = {
     mode: 'supabase',
@@ -960,6 +1012,50 @@ export function createSupabaseRepository(client: Client): DataRepository {
     async unlinkBuild(buildId) {
       const { error } = await client.rpc('link_ai_build', { p_build: buildId, p_track: null })
       fail(error)
+    },
+
+    async listMyCourses() {
+      const me = await uid()
+      const { data, error } = await client.from('courses').select('*').eq('owner_id', me).order('updated_at', { ascending: false })
+      fail(error)
+      return (await toCourses(data ?? [])).map(({ trails: _trails, isOwner: _owner, ...c }) => c)
+    },
+
+    async getCourse(id) {
+      if (!UUID.test(id)) return null
+      const { data, error } = await client.from('courses').select('*').eq('id', id).maybeSingle()
+      fail(error)
+      return data ? (await toCourses([data]))[0] ?? null : null
+    },
+
+    async resolveCourse(handle, slug) {
+      const { data, error } = await client.rpc('resolve_course', { p_handle: handle, p_slug: slug })
+      fail(error)
+      const r = data?.[0]
+      return r ? { id: r.course_id, handle: r.handle, slug: r.slug } : null
+    },
+
+    async coursePath(id) {
+      if (!UUID.test(id)) return null
+      const { data: c, error } = await client.from('courses').select('id, owner_id, slug, visibility').eq('id', id).maybeSingle()
+      fail(error)
+      if (!c) return null
+      const { data: p, error: pError } = await client.from('profiles').select('handle').eq('id', c.owner_id).maybeSingle()
+      fail(pError)
+      return p ? coursePath({ id: c.id, slug: c.slug, visibility: c.visibility, ownerHandle: p.handle }) : null
+    },
+
+    async saveCourse(id, input) {
+      const { data, error } = await client.rpc('save_course', { p_course: id, payload: coursePayload(input) })
+      fail(error)
+      return data as string
+    },
+
+    async deleteCourse(id) {
+      if (!UUID.test(id)) throw new RepoError('not_found')
+      const { data, error } = await client.from('courses').delete().eq('id', id).select('id')
+      fail(error)
+      if (!data?.length) throw new RepoError('not_found')
     },
   }
 

@@ -3,7 +3,8 @@
 // Never the secret key. Demo mode has no data on the server, so it always answers null.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~~/shared/types/database'
-import type { Phase, PublicProfileData, PublicShowcaseTrail, PublicTrackData } from '~~/shared/types/domain'
+import type { Phase, PublicCourseData, PublicProfileData, PublicShowcaseTrail, PublicTrackData } from '~~/shared/types/domain'
+import { courseProgress } from '~~/shared/utils/course'
 import { SHOWCASE_LIMIT, shapeShowcase } from '~~/shared/utils/showcase'
 import { asResources } from '~~/shared/utils/track-list'
 
@@ -138,4 +139,58 @@ export async function readPublicShowcase(): Promise<PublicShowcaseTrail[]> {
   ])
   if (!logged('showcase owners', profiles.error, profiles.data) || !logged('showcase progress', progress.error, progress.data)) return []
   return shapeShowcase(tracks!, profiles.data!, progress.data!)
+}
+
+/**
+ * A public course (docs/spec-courses.md) with only its public, non-archived trails, in
+ * order: the anon policies of course_tracks and tracks leave every other trail out (K2), so
+ * a private trail is neither listed nor counted. Null for anything but a public course.
+ */
+export async function readPublicCourse(id: string): Promise<PublicCourseData | null> {
+  const db = anonClient()
+  if (!db || !UUID.test(id)) return null
+  const { data: c, error } = await db.from('courses').select('id, owner_id, slug, title, goal, emoji, color')
+    .eq('id', id).eq('visibility', 'public').maybeSingle()
+  if (!logged('course', error, c)) return null
+  const [owner, links] = await Promise.all([
+    db.from('profiles').select('handle, display_name, avatar_url').eq('id', c!.owner_id).maybeSingle(),
+    db.from('course_tracks').select('track_id, position').eq('course_id', id).order('position'),
+  ])
+  if (!logged('course owner', owner.error, owner.data) || !logged('course trails', links.error, links.data)) return null
+  const ids = links.data!.map(l => l.track_id)
+  const [tracks, progress] = ids.length
+    ? await Promise.all([
+        db.from('tracks').select('id, slug, title, emoji, color').in('id', ids).eq('visibility', 'public').is('archived_at', null),
+        db.from('track_progress').select('track_id, total, done, next_milestone_title').in('track_id', ids),
+      ])
+    : [{ data: [], error: null }, { data: [], error: null }]
+  if (!logged('course tracks', tracks.error, tracks.data) || !logged('course progress', progress.error, progress.data)) return null
+  const trails = ids.map(tid => tracks.data!.find(t => t.id === tid)).filter(t => !!t).map((t) => {
+    const p = progress.data!.find(x => x.track_id === t!.id)
+    return { id: t!.id, slug: t!.slug, title: t!.title, emoji: t!.emoji, color: t!.color, done: p?.done ?? 0, total: p?.total ?? 0, nextMilestoneTitle: p?.next_milestone_title ?? null }
+  })
+  const { done, total } = courseProgress(trails)
+  return {
+    id: c!.id,
+    slug: c!.slug,
+    title: c!.title,
+    goal: c!.goal,
+    emoji: c!.emoji,
+    color: c!.color,
+    owner: { handle: owner.data!.handle, displayName: owner.data!.display_name, avatarUrl: owner.data!.avatar_url },
+    done,
+    total,
+    trails,
+  }
+}
+
+/** A public course by pretty URL (/u/<handle>/c/<slug>, current or old handle and slug). */
+export async function readPublicCourseByPath(handle: string, slug: string): Promise<PublicCourseData | null> {
+  const db = anonClient()
+  const h = handle.toLowerCase()
+  const s = slug.toLowerCase()
+  if (!db || !HANDLE.test(h) || !SLUG.test(s) || s.length > 80) return null
+  const { data, error } = await db.rpc('resolve_course', { p_handle: h, p_slug: s })
+  const hit = logged('resolve course', error, data)?.[0]
+  return hit ? readPublicCourse(hit.course_id) : null
 }
