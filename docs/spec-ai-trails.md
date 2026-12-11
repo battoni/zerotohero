@@ -1,6 +1,6 @@
 # Spec — Marcos com conteúdo, "Montar com IA" e trilhas colaborativas
 
-Atualizado: 2026-12-10 · status: features 1 e 2 **implementadas** (ver "Notas de implementação"); feature 3 **em construção** (decisões D1–D4 do dono; C1–C20 da construção)
+Atualizado: 2026-12-10 · status: features 1 e 2 **implementadas** (ver "Notas de implementação"); feature 3 **construída, falta aplicar a migration** (decisões D1–D4 do dono; C1–C20 da construção; ver "Notas de implementação (feature 3)")
 
 ## Por quê
 Hoje um marco é uma linha de checklist: título, tag, data. O dono quer que cada marco carregue **informação de estudo** (notas, links, como praticar), que uma IA monte uma trilha detalhada sob medida para quem quer aprender algo, e que amigos possam colaborar numa trilha, com o dono aprovando.
@@ -95,7 +95,7 @@ Talk to me in {{language}}. Be honest about trade-offs; no affiliate links; bala
 
 ## 3. Trilhas colaborativas
 
-**Status: em construção** (2026-12-10). Decisões do dono: D3 e D4. Decisões de construção: C1–C20 abaixo, tomadas sem o dono (ele pediu para não parar); cada uma diz o porquê.
+**Status: construída, falta aplicar a migration** (2026-12-11). Decisões do dono: D3 e D4. Decisões de construção: C1–C20 abaixo, tomadas sem o dono (ele pediu para não parar); cada uma diz o porquê.
 
 ### O que é
 - O dono liga a colaboração numa trilha e convida amigos. O amigo aceita ou recusa o convite.
@@ -207,3 +207,22 @@ Sem migration nem dependência nova. Nada novo vai ao servidor do app.
 - **M6 — Links e o limite de URL.** `https://claude.ai/new?q=` e `https://chatgpt.com/?q=` com `encodeURIComponent`. Até `MAX_PREFILL_URL` = 14.000 caracteres de URL o prompt vai no link; acima disso o botão abre o site sem `q`, copia o prompt e mostra "cole na conversa". Medido em 2026-12-10: o prompt típico dá ~10,5 mil (en) e ~12 mil (pt-BR) caracteres de URL; com as duas respostas no máximo passa de 19 mil e cai no fallback. As bordas dos dois sites aceitaram URLs de até 40 mil caracteres (chatgpt.com 200; claude.ai responde 403 de desafio anti-robô a qualquer tamanho, nunca 414); o teto de 14 mil fica abaixo dos ~16 KB comuns em CDNs. Não verificado: se os apps de fato preenchem o campo com um texto desse tamanho logado.
 - **M7 — Conexão.** Mesma fonte de Ajustes › Apps de IA conectados (`auth.oauth.listGrants()`). Com algum app: "Conectado: …, a IA cria a trilha direto". Sem app, com erro ou no modo demo: endereço do MCP com Copiar, link para Ajustes e o lembrete de que sem conexão a IA devolve uma lista para "Colar uma lista".
 - **M8 — O que vai para onde.** Nada vai ao servidor do Zero to Hero. O prompt vai para a área de transferência (Copiar) ou na URL do Claude/ChatGPT (Abrir), sempre por ação da pessoa.
+
+## Notas de implementação (feature 3, 2026-12-11)
+
+Uma migration nova (`20261210000900_collaboration.sql`), nenhuma dependência nova, nenhuma rota de servidor nova. A secret key não aparece em nada novo.
+
+- **N1 — Camadas.** Regras puras em `shared/utils/collab.ts` (normalizar, validar com os códigos de erro da tela, payload `doneWhen` ↔ `done_when`, `editPayload` com só os campos que mudaram, diff campo a campo, sobreposição do meu progresso na trilha). O contrato `DataRepository` ganhou 13 métodos (`collaboration`, `inviteCollaborator`, `removeCollaborator`, `endCollaboration`, `myInvites`, `respondInvite`, `listSharedTracks`, `suggestChange`, `withdrawSuggestion`, `decideSuggestion`, `completeSharedMilestone`, `reopenSharedMilestone`, `collabBadges`) e `TrackDetail.isCollaborator`. O Supabase chama as RPCs; o demo repete as mesmas regras em memória.
+- **N2 — O meu progresso na trilha dos outros.** `getTrack`, para um colaborador aceito, troca `completedAt`, tempo e contagem de evidência de cada marco pelos dele (`collab_progress`) e mostra a evidência dele em "Últimas evidências" (id `cp-<marco>`). `myCompletionsSince` soma as conclusões compartilhadas, então "sua semana" conta tudo. O dono continua vendo só o próprio progresso no caminho; o dos outros aparece na faixa "Juntos".
+- **N3 — Telas** (`app/components/collab/`): `Together` (faixa com anel e percentual por pessoa), `Queue` + `Diff` (fila do dono; edição mostra Agora | Sugerido lado a lado a partir de 640px, marco novo mostra só o sugerido; alvo apagado mostra o aviso e só "Recusar"), `SuggestSheet` (o mesmo formulário para sugerir e para "Editar e aceitar"; começa do marco como está e aplica o que a sugestão propõe), `OwnerPanel` (interruptor, seletor de amigos, membros com status, remover, encerrar com confirmação), `MemberPanel` (sugerir marco/fase, minhas sugestões com status e retirar, sair), `InviteCard`. `TrackScreen` decide por `isOwner` / `isCollaborator`; `CompleteSheet` ganhou `noFiles` (link, nota ou nada, C7). O contador da navegação vem de `useCollabBadges` (estado compartilhado, recarregado a cada navegação e depois de cada ação).
+- **N4 — Demo.** `DEMO_STATE_VERSION` 6 re-semeia navegadores antigos. "Ver a demo como" (Ajustes) oferece Alex, Ana, Lu e Rafa (`DEMO_PERSONAS`); a pessoa escolhida fica no estado salvo. O seed é o de C20.
+- **N5 — Landing.** Saiu a linha "Vem aí: trilhas feitas a várias mãos" (`landing.extras.soon/next`); o texto da seção social passou a descrever a colaboração.
+- **N6 — Testes.** Banco: `tests/db/collaboration.test.ts` (35). Unitários: `tests/unit/collab.test.ts` (10: regras puras e mapeamento do Supabase) e `tests/unit/demo-collab.test.ts` (15: o demo com as regras das RPCs). E2E: `e2e/collab.spec.ts` (2: o fluxo completo dono → Lu → dono com "Editar e aceitar", e sair/encerrar). Três testes antigos foram ajustados ao seed novo: `journey` conta só os cartões de "Minhas trilhas" e aceita o contador na pílula; `milestone-content` lê a trilha da Lu como Ana (o Alex agora colabora nela).
+- **N7 — Fica para depois.** O MCP não mostra sugestões pendentes nem o progresso de colaborador em `get_trail` (C13 diz só que a IA não escreve); a política de privacidade não cita colaboração (o que se compartilha é escolha de quem convida e de quem aceita, dentro do app); `docs/spec-mvp.md` §3 não lista as tabelas novas (a tabela de leitura por papel acima vale).
+
+### Checklist no Supabase hospedado (antes do deploy do código)
+1. Aplicar `20261210000900_collaboration.sql` (SQL Editor ou `supabase db push` pelo dono). A migration não usa `alter function … set`, extensão nova nem `set_config`.
+2. Conferir: `select count(*) from pg_policies where tablename in ('track_collaborators','track_suggestions','collab_progress')` (as policies de leitura e as 9 restritivas de IA aparecem), e `select proname from pg_proc where proname in ('invite_collaborator','decide_suggestion','collab_badges')` (3 linhas).
+3. Rodar `npm run db:types` e comparar com `shared/types/database.ts` (o espelho foi escrito à mão).
+4. Só então fazer o deploy do código. Depois, no app: ligar a colaboração numa trilha, convidar uma conta amiga, aceitar, sugerir, aceitar a sugestão.
+
