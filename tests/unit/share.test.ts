@@ -29,6 +29,11 @@ describe('the pure rules', () => {
     expect(sendState('public', []).mode).toBe('none')
     expect(sendState('friends', [target('bia', false)])).toMatchObject({ mode: 'hidden', leftOut: 1 })
     expect(sendState('friends', [target('ana'), target('bia', false)])).toMatchObject({ mode: 'list', leftOut: 1, pickable: [{ profile: { handle: 'ana' } }] })
+    // N26: not public and not mine: only the owner sends it.
+    expect(sendState('friends', [target('ana')], false)).toMatchObject({ mode: 'ownerOnly', pickable: [] })
+    expect(sendState('private', [], false).mode).toBe('ownerOnly')
+    expect(sendState('public', [target('ana')], false).mode).toBe('list')
+    expect(sendState('private', [], true).mode).toBe('private')
   })
 
   it('filters by name or handle, ignoring case, accents and "@"', () => {
@@ -94,15 +99,17 @@ describe('the demo repository', () => {
     await expect(repo.shareWithFriends('track', PORTFOLIO, ['u-bruno'], null)).rejects.toThrow(RepoError)
     await expect(repo.shareWithFriends('track', PORTFOLIO, [], null)).rejects.toThrow(/recipients/)
     await expect(repo.shareWithFriends('track', PORTFOLIO, ['u-rafa'], 'x'.repeat(281))).rejects.toThrow(/message/)
-    // Ana makes a friend (Carla) who is not Alex's friend: Alex's friends-only trail is not hers to tell.
+    // Ana makes a friend (Carla) who is not Alex's friend. Alex's friends-only trail is not Ana's
+    // to send at all (N26): no friends listed (no hint of who is Alex's friend), sending refused.
     as('u-ana')
     await repo.requestFriend('u-carla')
     as('u-carla')
     await repo.respondFriend('u-ana', true)
     as('u-ana')
-    const list = await repo.shareTargets('track', PYTHON)
-    expect(list.map(t => [t.profile.handle, t.canSee, t.member])).toEqual([['alex', true, true], ['carla', false, false]])
-    expect(await repo.shareWithFriends('track', PYTHON, ['u-carla'], null)).toBe(0)
+    expect(await repo.shareTargets('track', PYTHON)).toEqual([])
+    await expect(repo.shareWithFriends('track', PYTHON, ['u-carla'], null)).rejects.toThrow(/only the owner/)
+    // A public one is anyone's to send, and nobody is marked as a member to a non-owner.
+    expect((await repo.shareTargets('track', PORTFOLIO)).map(t => [t.profile.handle, t.canSee, t.member])).toEqual([['alex', true, false], ['carla', true, false]])
     as('u-carla')
     expect(await sharedWithMe()).toEqual([])
     expect(await repo.shareTargets('track', PYTHON)).toEqual([])

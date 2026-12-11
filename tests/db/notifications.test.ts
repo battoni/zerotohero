@@ -94,7 +94,7 @@ describe('cheers, follows and copies', () => {
     const [act] = await rows<{ id: string }>(db, `select id from public.activities where milestone_id = $1 and type = 'milestone_completed'`, [m!.id])
     await q(rafa, 'insert into public.kudos (activity_id, user_id) values ($1, $2)', [act!.id, rafa])
     await q(ana, 'select public.mark_notifications_read(null)')
-    // Rafa takes it back and gives it again: back in, unread again (one row).
+    // Rafa takes it back and gives it again: back in quietly, still read (one row, N28).
     await q(rafa, 'delete from public.kudos where activity_id = $1 and user_id = $2', [act!.id, rafa])
     await q(rafa, 'insert into public.kudos (activity_id, user_id) values ($1, $2)', [act!.id, rafa])
     expect(await of(ana, 'kudos')).toHaveLength(1)
@@ -397,5 +397,184 @@ describe('the tick', () => {
     const left = await rows<{ n: number }>(db, 'select count(*)::int as n from public.notifications where recipient_id = $1', [dora])
     expect(left).toEqual([{ n: 500 }])
     expect(await rows(db, `select 1 from public.notifications where recipient_id = $1 and group_key in ('n501','n505')`, [dora])).toEqual([])
+  })
+})
+
+// Review fixes (20261211000800_notifications_fixes.sql, N27-N30).
+describe('a state that ends and begins again is told again (N27)', () => {
+  it('a re-invite after removal resurfaces the read invite', async () => {
+    await clear()
+    const t = await create(ana, 'Invite twice')
+    await q(ana, 'select public.invite_collaborator($1, $2)', [t, rafa])
+    await q(rafa, 'select public.respond_collab_invite($1, true)', [t])
+    await q(ana, 'select public.remove_collaborator($1, $2)', [t, rafa])
+    expect(await unread(rafa)).toBe(0)
+    await q(ana, 'select public.invite_collaborator($1, $2)', [t, rafa])
+    expect(await of(rafa, 'collab_invite')).toMatchObject([{ actor_id: ana, track_title: 'Invite twice', read_at: null }])
+    expect(await unread(rafa)).toBe(1)
+  })
+
+  it('a friend request after an unfriend resurfaces, and so does the accept', async () => {
+    await clear()
+    await q(bruno, `insert into public.friendships (requester_id, addressee_id) values ($1, $2)`, [bruno, carla])
+    await q(carla, `update public.friendships set status = 'accepted', responded_at = now() where requester_id = $1 and addressee_id = $2`, [bruno, carla])
+    await q(bruno, 'select public.mark_notifications_read(null)')
+    await q(carla, 'delete from public.friendships where requester_id = $1 and addressee_id = $2', [bruno, carla])
+    expect(await unread(carla)).toBe(0)
+    await q(bruno, `insert into public.friendships (requester_id, addressee_id) values ($1, $2)`, [bruno, carla])
+    expect(await of(carla, 'friend_request')).toMatchObject([{ actor_id: bruno, read_at: null }])
+    await q(carla, `update public.friendships set status = 'accepted', responded_at = now() where requester_id = $1 and addressee_id = $2`, [bruno, carla])
+    expect(await of(bruno, 'friend_accepted')).toMatchObject([{ actor_id: carla, read_at: null }])
+    await q(carla, 'delete from public.friendships where requester_id = $1 and addressee_id = $2', [bruno, carla])
+  })
+
+  it('a request to join after removal, and its accept, are told again', async () => {
+    await clear()
+    const t = await create(ana, 'Door again', 'public')
+    await q(dora, 'select public.ask_to_join($1)', [t])
+    await q(ana, 'select public.decide_join_request($1, $2, true)', [t, dora])
+    await q(dora, 'select public.mark_notifications_read(null)')
+    await q(ana, 'select public.remove_collaborator($1, $2)', [t, dora])
+    expect(await unread(ana)).toBe(0)
+    await q(dora, 'select public.ask_to_join($1)', [t])
+    expect(await of(ana, 'join_request')).toMatchObject([{ actor_id: dora, read_at: null }])
+    await q(ana, 'select public.decide_join_request($1, $2, true)', [t, dora])
+    expect(await of(dora, 'join_accepted')).toMatchObject([{ actor_id: ana, read_at: null }])
+    expect(await unread(dora)).toBe(1)
+  })
+
+  it('the additive kinds still ignore the same actor again', async () => {
+    await clear()
+    const t = await create(ana, 'Copy twice', 'public')
+    await q(dora, 'select public.copy_track($1)', [t])
+    await q(ana, 'select public.mark_notifications_read(null)')
+    // A second "first copy" by the same person (the first one deleted) inside the hour is not news.
+    await db.query('delete from public.tracks where owner_id = $1 and source_track_id = $2', [dora, t])
+    await q(dora, 'select public.copy_track($1)', [t])
+    expect(await unread(ana)).toBe(0)
+  })
+})
+
+describe('undo and redo is not news (N28)', () => {
+  async function activityOf(owner: string, title: string) {
+    const t = await create(owner, title, 'friends')
+    const [m] = await milestonesOf(t)
+    await q(owner, 'select public.complete_milestone($1, null, null, null)', [m!.id])
+    return (await rows<{ id: string }>(db, `select id from public.activities where milestone_id = $1 and type = 'milestone_completed'`, [m!.id]))[0]!.id
+  }
+  const kudosRows = () => rows<{ id: string, updated_at: string, read_at: string | null, actor_ids: string[] }>(db, `select id, updated_at, read_at, actor_ids from public.notifications where kind = 'kudos' and recipient_id = $1`, [ana])
+
+  it('cheer, take back, cheer again: one row, as it was (read stays read, unread stays unread)', async () => {
+    await clear()
+    const act = await activityOf(ana, 'Cheer undo')
+    await q(rafa, 'insert into public.kudos (activity_id, user_id) values ($1, $2)', [act, rafa])
+    const [before] = await kudosRows()
+    await q(ana, 'select public.mark_notifications_read(null)')
+    await q(rafa, 'delete from public.kudos where activity_id = $1 and user_id = $2', [act, rafa])
+    expect(await of(ana, 'kudos')).toEqual([])
+    await q(rafa, 'insert into public.kudos (activity_id, user_id) values ($1, $2)', [act, rafa])
+    const k = await kudosRows()
+    expect(k).toHaveLength(1)
+    expect(k[0]).toMatchObject({ id: before!.id, actor_ids: [rafa] })
+    expect(k[0]!.read_at).not.toBeNull()
+    expect(new Date(k[0]!.updated_at).getTime()).toBe(new Date(before!.updated_at).getTime())
+    expect(await unread(ana)).toBe(0)
+    // Someone new is news; their own undo and redo is not news twice.
+    await q(carla, 'insert into public.kudos (activity_id, user_id) values ($1, $2)', [act, carla])
+    expect(await unread(ana)).toBe(1)
+    await q(carla, 'delete from public.kudos where activity_id = $1 and user_id = $2', [act, carla])
+    await q(carla, 'insert into public.kudos (activity_id, user_id) values ($1, $2)', [act, carla])
+    expect(await unread(ana)).toBe(1)
+    expect(await of(ana, 'kudos')).toMatchObject([{ actor_count: 2 }])
+  })
+
+  it('follow, unfollow, follow: the bell does not ring again; after the window it does', async () => {
+    await clear()
+    const t = await create(ana, 'Follow undo', 'public')
+    await q(rafa, 'insert into public.track_follows (user_id, track_id) values ($1, $2)', [rafa, t])
+    await q(ana, 'select public.mark_notifications_read(null)')
+    for (let i = 0; i < 3; i++) {
+      await q(rafa, 'delete from public.track_follows where user_id = $1 and track_id = $2', [rafa, t])
+      await q(rafa, 'insert into public.track_follows (user_id, track_id) values ($1, $2)', [rafa, t])
+    }
+    expect(await unread(ana)).toBe(0)
+    expect(await of(ana, 'track_followed')).toMatchObject([{ actor_id: rafa, actor_count: 1 }])
+    // Taken back more than an hour ago: a fresh follow is news again.
+    await q(rafa, 'delete from public.track_follows where user_id = $1 and track_id = $2', [rafa, t])
+    await db.query(`update public.notification_retractions set retracted_at = now() - interval '2 hours'`)
+    await db.query(`update public.notifications set created_at = now() - interval '2 hours' where recipient_id = $1`, [ana])
+    await q(rafa, 'insert into public.track_follows (user_id, track_id) values ($1, $2)', [rafa, t])
+    expect(await unread(ana)).toBe(1)
+  })
+
+  it('nobody reads or writes the retraction log', async () => {
+    await expect(q(ana, 'select * from public.notification_retractions')).rejects.toThrow(/permission denied/)
+    await expect(q(ana, 'delete from public.notification_retractions')).rejects.toThrow(/permission denied/)
+    const policies = await rows<{ cmd: string }>(db, `select cmd from pg_policies where tablename = 'notification_retractions' and permissive = 'RESTRICTIVE' order by cmd`)
+    expect(policies.map(p => p.cmd)).toEqual(['DELETE', 'INSERT', 'UPDATE'])
+  })
+})
+
+describe('deletes keep collapsed rows right (N29)', () => {
+  it('a deleted profile leaves the rows it acted in; a row left with nobody goes; its cheers do not break the delete', async () => {
+    await clear()
+    const t = await create(ana, 'Fans', 'public')
+    const [m] = await milestonesOf(t)
+    await q(ana, 'select public.complete_milestone($1, null, null, null)', [m!.id])
+    const [act] = await rows<{ id: string }>(db, `select id from public.activities where milestone_id = $1 and type = 'milestone_completed'`, [m!.id])
+    const gone = await createUser(db, 'gone')
+    const alone = await createUser(db, 'alone')
+    await q(rafa, 'insert into public.track_follows (user_id, track_id) values ($1, $2)', [rafa, t])
+    await q(gone, 'insert into public.track_follows (user_id, track_id) values ($1, $2)', [gone, t])
+    await db.query('insert into public.kudos (activity_id, user_id) values ($1, $2)', [act!.id, alone])
+    expect(await of(ana, 'track_followed')).toMatchObject([{ actor_id: gone, actor_count: 2 }])
+    await db.query('delete from auth.users where id = $1', [gone])
+    expect(await of(ana, 'track_followed')).toMatchObject([{ actor_id: rafa, actor_count: 1 }])
+    expect(await of(ana, 'kudos')).toMatchObject([{ actor_id: alone, actor_count: 1 }])
+    await db.query('delete from auth.users where id = $1', [alone])
+    expect(await rows(db, `select 1 from public.notifications where kind = 'kudos' and recipient_id = $1`, [ana])).toEqual([])
+    expect(await rows(db, 'select 1 from public.notification_retractions where actor_id = any($1)', [[gone, alone]])).toEqual([])
+  })
+
+  it('the prune also works without the cascades of the event tables (a row only the profile trigger sees)', async () => {
+    await clear()
+    const ghost = await createUser(db, 'ghost')
+    await db.query(`insert into public.notifications (recipient_id, kind, actor_id, actor_ids, group_key) values
+      ($1, 'track_followed', $2, array[$2, $3]::uuid[], 'a'), ($1, 'track_followed', $2, array[$2]::uuid[], 'b')`, [ana, ghost, rafa])
+    await db.query('delete from auth.users where id = $1', [ghost])
+    expect(await raw(ana)).toMatchObject([{ group_key: 'a', actor_ids: [rafa] }])
+    expect((await of(ana, 'track_followed'))[0]).toMatchObject({ actor_id: rafa, actor_count: 1 })
+  })
+
+  it('a deleted milestone keeps a collaborator\'s count and drops only its overdue nudge', async () => {
+    await clear()
+    const past = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)
+    const t = await create(ana, 'Pruned', 'private', [{ title: 'One' }, { title: 'Two' }, { title: 'Late', due_date: past }])
+    await q(ana, 'select public.invite_collaborator($1, $2)', [t, carla])
+    await q(carla, 'select public.respond_collab_invite($1, true)', [t])
+    const [m1, m2, late] = await milestonesOf(t)
+    await q(carla, 'select public.complete_shared_milestone($1, null, null, null)', [m1!.id])
+    await q(carla, 'select public.complete_shared_milestone($1, null, null, null)', [m2!.id])
+    await tick()
+    expect(await of(ana, 'milestone_overdue')).toHaveLength(1)
+    await db.query('delete from public.milestones where id = any($1)', [[m2!.id, late!.id]])
+    expect(await of(ana, 'collab_milestone')).toMatchObject([{ actor_id: carla, event_count: 2, subject: null }])
+    expect(await of(ana, 'milestone_overdue')).toEqual([])
+  })
+})
+
+describe('the tick prunes the logs (N30)', () => {
+  it('shares older than 2 days and retractions older than a day go; newer ones stay', async () => {
+    await clear()
+    await db.exec('delete from public.shares; delete from public.notification_retractions;')
+    const t = await create(ana, 'Logs', 'public')
+    await db.query(`insert into public.shares (sender_id, recipient_id, kind, item_id, created_at) values
+      ($1, $2, 'track', $3, now() - interval '3 days'), ($1, $2, 'track', $3, now() - interval '1 day')`, [ana, rafa, t])
+    await db.query(`insert into public.notification_retractions (recipient_id, kind, group_key, actor_id, notification_id, row_created_at, row_updated_at, retracted_at) values
+      ($1, 'kudos', 'old', $2, gen_random_uuid(), now(), now(), now() - interval '2 days'),
+      ($1, 'kudos', 'new', $2, gen_random_uuid(), now(), now(), now() - interval '1 hour')`, [ana, rafa])
+    expect((await tick())[0]).toMatchObject({ removed: 0 })
+    expect(await rows(db, 'select count(*)::int as n from public.shares')).toEqual([{ n: 1 }])
+    expect(await rows(db, 'select group_key from public.notification_retractions')).toEqual([{ group_key: 'new' }])
   })
 })

@@ -200,7 +200,7 @@ export interface Database {
         choice: 'follow' | 'template' | 'collaborate' | 'look'
         chosen_at: string
       }, 'user_id' | 'track_id' | 'choice'>
-      // Notification center (20261211000400, docs/spec-notifications.md): only the recipient
+      // Notification center (20261211000500, docs/spec-notifications.md): only the recipient
       // reads; written only by triggers and the RPCs below.
       notifications: Table<{
         id: string
@@ -219,7 +219,8 @@ export interface Database {
         read_at: string | null
         course_id: string | null
       }, never>
-      // Shares (20261211000500): the log for dedupe and the hourly limit; no API access.
+      // Shares (20261211000600): the log for dedupe and the hourly limit; no API access. The
+      // tick prunes it after 2 days (20261211000800).
       shares: Table<{
         id: string
         sender_id: string
@@ -227,6 +228,19 @@ export interface Database {
         kind: 'track' | 'course'
         item_id: string
         created_at: string
+      }, never>
+      // Undo and redo of a cheer, follow or copy within the window (20261211000800, N28); no
+      // API access, pruned by the tick after a day.
+      notification_retractions: Table<{
+        recipient_id: string
+        kind: string
+        group_key: string
+        actor_id: string
+        notification_id: string
+        row_created_at: string
+        row_updated_at: string
+        row_read_at: string | null
+        retracted_at: string
       }, never>
       // "Build with AI", second round (20261211000100, docs/spec-ai-builds.md).
       profile_private: Table<{

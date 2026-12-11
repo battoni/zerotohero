@@ -105,5 +105,19 @@ describe('the Share dialog', () => {
     expect(w.find('[data-testid="share-copy"]').exists()).toBe(true)
     const other = await mount({ visibility: 'private', isOwner: false })
     expect(other.find('[data-testid="share-change-visibility"]').exists()).toBe(false)
+    expect(other.find('[data-testid="share-owner-only"]').exists()).toBe(true)
+  })
+
+  it('a non-owner of something not public is told only the owner sends it, and the friend list is never asked for (N26)', async () => {
+    const shareTargets = vi.spyOn(demo, 'shareTargets')
+    const w = await mount({ visibility: 'friends', isOwner: false, ownerName: 'Ana' })
+    expect(w.find('[data-testid="share-owner-only"]').text()).toBe('Only the owner (Ana) can send this to friends. Copy the link instead.')
+    expect(w.find('[data-testid="share-friends"]').exists()).toBe(false)
+    expect(w.find('[data-testid="share-copy"]').exists()).toBe(true)
+    expect(shareTargets).not.toHaveBeenCalled()
+    // A public one is anyone's to send.
+    const pub = await mount({ visibility: 'public', isOwner: false, ownerName: 'Ana' })
+    expect(pub.find('[data-testid="share-owner-only"]').exists()).toBe(false)
+    expect(shareTargets).toHaveBeenCalled()
   })
 })

@@ -51,7 +51,7 @@ interface DemoNotification {
   /** Distinct actors, newest first; empty for the nudges. */
   actorIds: string[]
   trackId: string | null
-  /** A shared course (20261211000500); optional so a state saved before it loads as is. */
+  /** A shared course (20261211000600); optional so a state saved before it loads as is. */
   courseId?: string | null
   milestoneId: string | null
   activityId: string | null
@@ -107,8 +107,10 @@ export interface DemoState {
   joinChoices: { userId: string, trackId: string, choice: JoinChoice, chosenAt: string }[]
   /** The notification center (docs/spec-notifications.md), as public.notifications. */
   notifications: DemoNotification[]
-  /** Shares (20261211000500): dedupe and the hourly limit. Optional: older state starts empty. */
+  /** Shares (20261211000600): dedupe and the hourly limit. Optional: older state starts empty. */
   shares?: { senderId: string, recipientId: string, kind: ShareKind, itemId: string, createdAt: string }[]
+  /** As public.notification_retractions (20261211000800, N28): an undo remembered for the window. Optional: older state starts empty. */
+  retractions?: { actorId: string, row: DemoNotification, retractedAt: string }[]
 }
 
 interface DemoCourse {
@@ -618,16 +620,37 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
   // ---- Notifications: the rules of 20261211000500_notifications.sql ----
   const COLLAPSE = NOTIFICATION_LIMITS.collapseMinutes * 60_000
   type Refs = Partial<Pick<DemoNotification, 'trackId' | 'milestoneId' | 'activityId' | 'suggestionId'>>
-  /** As public.notify: never the actor; inside the window the newest row of the group absorbs the event (N3, N4). */
+  /** Kinds where the same actor again is a duplicate (N27); every other kind resurfaces. */
+  const ADDITIVE: readonly NotificationKind[] = ['kudos', 'track_followed', 'track_copied']
+  /**
+   * As public.notify (20261211000800): never the actor; inside the window the newest row of the
+   * group absorbs the event (N3, N4); the same actor again resurfaces a state kind (N27); an
+   * additive undo and redo inside the window is put back quietly (N28).
+   */
   const notify = (recipient: string | undefined, kind: NotificationKind, actor: string | null, group: string, windowMs: number | null, refs: Refs = {}, count = false) => {
     if (!recipient || recipient === actor) return
     const at = now().toISOString()
+    const additive = ADDITIVE.includes(kind)
+    if (windowMs !== null && additive && actor && !count) {
+      const i = (state.retractions ?? []).findIndex(r => r.actorId === actor && r.row.recipientId === recipient && r.row.kind === kind && r.row.groupKey === group)
+      if (i >= 0) {
+        const [back] = state.retractions!.splice(i, 1)
+        if (Date.parse(back!.retractedAt) > now().getTime() - windowMs) {
+          const row = state.notifications.find(n => n.id === back!.row.id)
+          if (row) {
+            if (!row.actorIds.includes(actor)) row.actorIds = [...row.actorIds, actor].slice(0, NOTIFICATION_LIMITS.actors)
+          }
+          else state.notifications.push({ ...back!.row, actorIds: [actor] })
+          return
+        }
+      }
+    }
     if (windowMs !== null) {
       const row = state.notifications
         .filter(n => n.recipientId === recipient && n.kind === kind && n.groupKey === group && Date.parse(n.createdAt) > now().getTime() - windowMs)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
       if (row) {
-        if (!count && (!actor || row.actorIds.includes(actor))) return
+        if (!count && (!actor || (additive && row.actorIds.includes(actor)))) return
         if (actor) row.actorIds = [actor, ...row.actorIds.filter(x => x !== actor)].slice(0, NOTIFICATION_LIMITS.actors)
         if (refs.milestoneId) row.milestoneId = refs.milestoneId
         if (refs.activityId) row.activityId = refs.activityId
@@ -642,9 +665,15 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       activityId: refs.activityId ?? null, suggestionId: refs.suggestionId ?? null, groupKey: group, count: 1, createdAt: at, updatedAt: at, readAt: null,
     })
   }
-  /** As public.notify_retract: the actor leaves the collapsed rows; an empty row goes. */
+  /** As public.notify_retract: the actor leaves the collapsed rows (remembered, N28); an empty row goes. */
   const retract = (kind: NotificationKind, group: string, actor: string) => {
-    for (const n of state.notifications) if (n.kind === kind && n.groupKey === group) n.actorIds = n.actorIds.filter(x => x !== actor)
+    for (const n of state.notifications) {
+      if (n.kind !== kind || n.groupKey !== group || !n.actorIds.includes(actor)) continue
+      // Older than a day goes, as the tick prunes it (N30).
+      state.retractions = (state.retractions ?? []).filter(r => Date.parse(r.retractedAt) > now().getTime() - DAY && !(r.actorId === actor && r.row.recipientId === n.recipientId && r.row.kind === kind && r.row.groupKey === group))
+      state.retractions.push({ actorId: actor, row: { ...n, actorIds: [...n.actorIds] }, retractedAt: now().toISOString() })
+      n.actorIds = n.actorIds.filter(x => x !== actor)
+    }
     state.notifications = state.notifications.filter(n => !(n.kind === kind && n.groupKey === group && !n.actorIds.length))
   }
   const dropNotifications = (recipient: string, kind: NotificationKind, group: string) => {
@@ -659,17 +688,22 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     readNotifications(n => n.recipientId === addressee && n.kind === 'friend_request' && n.groupKey === `friend:${requester}`)
     notify(requester, 'friend_accepted', state.meId, `friend:${addressee}`, 7 * DAY)
   }
-  /** The FK cascades: a row whose trail, milestone, activity, suggestion or actor is gone is gone too. */
+  /**
+   * The FK cascades: a row whose trail, course, activity or suggestion is gone is gone too. A
+   * gone milestone takes only its overdue nudge, and a gone actor only leaves the row; a row
+   * left with nobody goes (N29).
+   */
   const notificationAlive = (n: DemoNotification) => (!n.trackId || !!trackById(n.trackId))
     && (!n.courseId || !!courseById(n.courseId))
-    && (!n.milestoneId || !!findMilestone(n.milestoneId))
+    && (n.kind !== 'milestone_overdue' || !n.milestoneId || !!findMilestone(n.milestoneId))
     && (!n.activityId || state.activities.some(a => a.id === n.activityId))
     && (!n.suggestionId || state.suggestions.some(x => x.id === n.suggestionId))
-    && n.actorIds.every(id => state.profiles.some(p => p.id === id))
+    && (!n.actorIds.length || n.actorIds.some(id => state.profiles.some(p => p.id === id)))
   const toNotification = (n: DemoNotification): AppNotification => {
     const t = n.trackId ? trackById(n.trackId) : undefined
     const ok = !!t && (canView(t) || (n.kind === 'collab_invite' && state.collaborators.some(c => c.trackId === t.id && c.userId === n.recipientId && c.status === 'pending')))
-    const actor = n.actorIds[0] ? profileOf(n.actorIds[0]) : null
+    const actors = n.actorIds.filter(id => state.profiles.some(p => p.id === id))
+    const actor = actors[0] ? profileOf(actors[0]) : null
     const c = n.courseId ? courseById(n.courseId) : undefined
     const courseOk = !!c && canViewCourse(c)
     const suggestion = n.suggestionId ? state.suggestions.find(x => x.id === n.suggestionId) : undefined
@@ -678,7 +712,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       id: n.id,
       kind: n.kind,
       actor: actor ? { id: actor.id, handle: actor.handle, displayName: actor.displayName, avatarUrl: actor.avatarUrl } : null,
-      actorCount: Math.max(n.actorIds.length, 1),
+      actorCount: Math.max(actors.length, 1),
       track: ok && t ? { id: t.id, title: t.title, emoji: t.emoji, color: t.color, slug: t.slug, visibility: t.visibility, archived: t.archived, ownerHandle: profileOf(t.ownerId).handle } : null,
       course: courseOk && c ? { id: c.id, title: c.title, emoji: c.emoji, color: c.color, slug: c.slug, visibility: c.visibility, ownerHandle: profileOf(c.ownerId).handle } : null,
       hidden: (!!n.trackId && !ok) || (!!n.courseId && !courseOk),
@@ -734,6 +768,9 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     const c = courseById(id)
     return !!c && (c.ownerId === userId || c.visibility === 'public' || (c.visibility === 'friends' && areFriends(c.ownerId, userId)))
   }
+  /** N26: only the owner sends what is not public. */
+  const shareOwner = (kind: ShareKind, id: string) => (kind === 'track' ? trackById(id)?.ownerId : courseById(id)?.ownerId) === state.meId
+  const sharePublic = (kind: ShareKind, id: string) => (kind === 'track' ? trackById(id)?.visibility : courseById(id)?.visibility) === 'public'
   /** I sent this item to this friend in the last 24 hours. */
   const recentlyShared = (kind: ShareKind, id: string, userId: string) => (state.shares ?? []).some(s => s.senderId === state.meId
     && s.recipientId === userId && s.kind === kind && s.itemId === id && Date.parse(s.createdAt) > now().getTime() - SHARE_LIMITS.dedupeHours * 3_600_000)
@@ -1496,6 +1533,9 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
 
     async shareTargets(kind, id) {
       if (!shareVisibleTo(kind, id, state.meId)) return []
+      // N26: a non-owner gets friends only for a public item, and never who is a member.
+      const owner = shareOwner(kind, id)
+      if (!owner && !sharePublic(kind, id)) return []
       return state.profiles
         .filter(p => p.id !== state.meId && areFriends(p.id, state.meId))
         .sort((a, b) => (a.displayName || a.handle).toLowerCase().localeCompare((b.displayName || b.handle).toLowerCase()) || a.handle.localeCompare(b.handle))
@@ -1503,9 +1543,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
           profile: { id: p.id, handle: p.handle, displayName: p.displayName, avatarUrl: p.avatarUrl },
           canSee: shareVisibleTo(kind, id, p.id),
           shared: recentlyShared(kind, id, p.id),
-          member: kind === 'track'
-            ? trackById(id)?.ownerId === p.id || isCollaborator(id, p.id)
-            : courseById(id)?.ownerId === p.id,
+          member: owner && kind === 'track' && isCollaborator(id, p.id),
         }))
     },
 
@@ -1516,6 +1554,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       const to = [...new Set(recipientIds)].filter(r => r !== state.meId)
       if (!to.length || to.length > SHARE_LIMITS.perSend) throw new RepoError('invalid', 'recipients')
       if (!shareVisibleTo(kind, id, state.meId)) throw new RepoError('not_found')
+      if (!shareOwner(kind, id) && !sharePublic(kind, id)) throw new RepoError('forbidden', 'only the owner')
       if (to.some(r => !areFriends(r, state.meId))) throw new RepoError('forbidden', 'only friends')
       const fresh = to.filter(r => shareVisibleTo(kind, id, r) && !recentlyShared(kind, id, r))
       const hourAgo = now().getTime() - 3_600_000

@@ -1057,7 +1057,7 @@
     "privateTrack": "This trail is \"Only me\": nobody else can open it, so it can't be sent to friends.",
     "privateCourse": "This course is \"Only me\": nobody else can open it, so it can't be sent to friends.",
     "changeVisibility": "Change who can see it",
-    "privateNotOwner": "Only its owner can change that.",
+    "ownerOnly": "Only the owner ({name}) can send this to friends. Copy the link instead.",
     "noFriends": "No friends yet. Add some to send them trails.",
     "findFriends": "Find friends",
     "noneCanSee": "Only {name}'s friends can see this, and none of your friends are. Copy the link instead, or ask {name} to share it.",

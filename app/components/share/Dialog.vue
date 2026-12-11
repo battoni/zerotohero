@@ -19,10 +19,13 @@
       <section class="flex flex-col gap-3" :aria-labelledby="friendsId">
         <h3 :id="friendsId" class="text-sm font-extrabold">{{ $t('share.friendsTitle') }}</h3>
 
-        <div v-if="state.mode === 'private'" class="flex flex-col items-start gap-2 rounded-2xl bg-sun-soft p-4 text-sm" data-testid="share-private">
+        <p v-if="state.mode === 'ownerOnly'" class="rounded-2xl bg-surface-2 p-4 text-sm text-muted" data-testid="share-owner-only">
+          {{ $t('share.ownerOnly', { name: ownerName }) }}
+        </p>
+
+        <div v-else-if="state.mode === 'private'" class="flex flex-col items-start gap-2 rounded-2xl bg-sun-soft p-4 text-sm" data-testid="share-private">
           <p class="font-semibold">{{ $t(kind === 'track' ? 'share.privateTrack' : 'share.privateCourse') }}</p>
-          <UiBtn v-if="isOwner" size="sm" variant="ink" :to="localePath(editPath)" data-testid="share-change-visibility" @click="emit('close')">{{ $t('share.changeVisibility') }}</UiBtn>
-          <p v-else class="text-muted">{{ $t('share.privateNotOwner') }}</p>
+          <UiBtn size="sm" variant="ink" :to="localePath(editPath)" data-testid="share-change-visibility" @click="emit('close')">{{ $t('share.changeVisibility') }}</UiBtn>
         </div>
 
         <UiState v-else :pending="targets === null && !loadError" :error="loadError" :rows="2" @retry="load">
@@ -114,7 +117,7 @@ const sending = ref(false)
 const result = ref('')
 const sendError = ref(false)
 
-const state = computed(() => sendState(props.visibility, targets.value ?? []))
+const state = computed(() => sendState(props.visibility, targets.value ?? [], props.isOwner))
 const shown = computed(() => filterTargets(state.value.pickable, query.value))
 const note = computed(() => shareMessage(message.value))
 
@@ -139,7 +142,9 @@ watch(() => props.open, (open) => {
   result.value = ''
   sendError.value = false
   targets.value = null
-  if (props.visibility !== 'private') load()
+  // Only a list that can show friends asks for them (N26: a non-owner of something that is not
+  // public gets none).
+  if (state.value.mode !== 'private' && state.value.mode !== 'ownerOnly') load()
 }, { immediate: true })
 
 function selectUrl() {

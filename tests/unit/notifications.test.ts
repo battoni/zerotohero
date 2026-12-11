@@ -243,4 +243,35 @@ describe('the demo repository', () => {
     expect(notificationLink(n)).toBeNull()
     expect(JSON.stringify(n)).not.toContain('Secret')
   })
+
+  it('a re-invite after removal is told again (N27)', async () => {
+    await repo.inviteCollaborator(PORTFOLIO, 'u-rafa')
+    as('u-rafa')
+    await repo.respondInvite(PORTFOLIO, true)
+    await repo.markNotificationsRead()
+    as(DEMO_ME)
+    await repo.removeCollaborator(PORTFOLIO, 'u-rafa')
+    await repo.inviteCollaborator(PORTFOLIO, 'u-rafa')
+    as('u-rafa')
+    expect((await repo.notifications()).filter(n => n.kind === 'collab_invite')).toMatchObject([{ read: false, track: { id: PORTFOLIO } }])
+    expect(await repo.unreadNotifications()).toBe(1)
+  })
+
+  it('cheer, take back, cheer again does not ring again (N28)', async () => {
+    await repo.markNotificationsRead()
+    const item = (await repo.feed()).filter(f => f.actor.id === DEMO_ME && f.type === 'milestone_completed' && !f.kudosCount).at(-1)!
+    as('u-ana')
+    await repo.setKudos(item.id, true)
+    as(DEMO_ME)
+    expect(await repo.unreadNotifications()).toBe(1)
+    await repo.markNotificationsRead()
+    as('u-ana')
+    for (let i = 0; i < 3; i++) {
+      await repo.setKudos(item.id, false)
+      await repo.setKudos(item.id, true)
+    }
+    as(DEMO_ME)
+    expect(await repo.unreadNotifications()).toBe(0)
+    expect((await repo.notifications()).filter(n => n.kind === 'kudos' && n.actor?.handle === 'ana')).toHaveLength(1)
+  })
 })

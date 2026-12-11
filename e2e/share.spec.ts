@@ -83,3 +83,30 @@ test('a private trail explains why and offers the owner the visibility setting; 
   await expect(dialog(page)).toHaveAttribute('data-kind', 'course')
   await expect(dialog(page).getByTestId('share-friends')).toBeVisible()
 })
+
+test('someone who is not the owner sends only public trails to friends (N26)', async ({ page }) => {
+  await enterDemo(page)
+  await seeAs(page, 'ana')
+  // Alex's friends-only trail: Ana sees it, but only Alex sends it to friends; the link copies.
+  await go(page, PYTHON)
+  await expect(page.getByTestId('track-title')).toHaveText('Python foundations')
+  await page.waitForLoadState('networkidle')
+  const choice = page.locator('dialog[open]').getByTestId('join-choice')
+  if (await choice.count()) {
+    await page.getByTestId('join-look').click()
+    await expect(choice).toHaveCount(0)
+  }
+  await page.getByTestId('track-share').click()
+  await expect(dialog(page).getByTestId('share-owner-only')).toContainText('Alex')
+  await expect(dialog(page).getByTestId('share-friends')).toHaveCount(0)
+  await expect(dialog(page).getByTestId('share-copy')).toBeVisible()
+  await page.locator('dialog[open]').getByTestId('sheet-close').click()
+
+  // His public trail: Ana's friends are listed, with no "in this trail" badge for a non-owner.
+  await go(page, '/u/alex/my-first-portfolio')
+  await expect(page.getByTestId('track-title')).toBeVisible()
+  await page.getByTestId('track-share').click()
+  await expect(dialog(page).getByTestId('share-friends')).toBeVisible()
+  await expect(dialog(page).getByTestId('share-owner-only')).toHaveCount(0)
+  await expect(dialog(page).locator('[data-testid^="share-member-"]')).toHaveCount(0)
+})

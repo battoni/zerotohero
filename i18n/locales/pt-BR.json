@@ -1057,7 +1057,7 @@
     "privateTrack": "Esta trilha é \"Só eu\": ninguém mais consegue abrir, então não dá para enviar para amigos.",
     "privateCourse": "Este curso é \"Só eu\": ninguém mais consegue abrir, então não dá para enviar para amigos.",
     "changeVisibility": "Mudar quem pode ver",
-    "privateNotOwner": "Só quem criou pode mudar isso.",
+    "ownerOnly": "Só quem criou ({name}) pode enviar isto para amigos. Copie o link.",
     "noFriends": "Você ainda não tem amigos aqui. Adicione alguns para enviar trilhas.",
     "findFriends": "Encontrar amigos",
     "noneCanSee": "Só os amigos de {name} veem isto, e nenhum dos seus amigos é. Copie o link ou peça para {name} compartilhar.",

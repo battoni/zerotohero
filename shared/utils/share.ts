@@ -21,12 +21,16 @@ export function shareUrl(origin: string, path: string): string {
 
 /**
  * What the "Send to friends" half of the dialog shows:
- *   * `private`: "Only me" — nobody else can see it; the owner gets a link to change that.
+ *   * `ownerOnly`: not public and I am not the owner — only the owner sends it to friends
+ *     (N26); copy the link instead. The server returns no friends for it either.
+ *   * `private`: the owner's "Only me" — nobody else can see it; a link to change that.
  *   * `none`: no friends yet.
- *   * `hidden`: friends, but none of them can see it (friends-only shared by a non-owner).
+ *   * `hidden`: friends, but none of them can see it (kept for safety: since N26 the server
+ *     only lists friends who can see it).
  *   * `list`: the friends who can see it, and how many were left out.
  */
-export function sendState(visibility: TrackVisibility, targets: readonly ShareTarget[]): { mode: 'private' | 'none' | 'hidden' | 'list', pickable: ShareTarget[], leftOut: number } {
+export function sendState(visibility: TrackVisibility, targets: readonly ShareTarget[], isOwner = true): { mode: 'ownerOnly' | 'private' | 'none' | 'hidden' | 'list', pickable: ShareTarget[], leftOut: number } {
+  if (!isOwner && visibility !== 'public') return { mode: 'ownerOnly', pickable: [], leftOut: 0 }
   if (visibility === 'private') return { mode: 'private', pickable: [], leftOut: 0 }
   const pickable = targets.filter(t => t.canSee)
   const leftOut = targets.length - pickable.length
