@@ -379,6 +379,9 @@ export interface IncomingCourseJoinRequest extends JoinRequest {
   courseId: string
   courseTitle: string
   courseEmoji: string
+  /** Trails of the course an approval would open (not archived), and how many of them are private (CJ19). */
+  trails: number
+  privateTrails: number
 }
 
 /** What "use as template" made of a course (CJ-a). */

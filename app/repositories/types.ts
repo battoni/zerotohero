@@ -176,6 +176,12 @@ export interface DataRepository {
   decideCourseJoinRequest(courseId: string, userId: string, accept: boolean): Promise<number>
 }
 
+/** The message of a course ask or approval with no trail left to join (CJ13), as the database raises it. */
+export const NOTHING_TO_JOIN = 'nothing in this course to join'
+
+/** Whether an error is the "nothing left to join" refusal of a course (CJ13). */
+export const isNothingToJoin = (e: unknown) => e instanceof RepoError && e.code === 'invalid' && e.message === NOTHING_TO_JOIN
+
 export class RepoError extends Error {
   constructor(public code: 'not_found' | 'forbidden' | 'invalid' | 'handle_taken' | 'network', message?: string) {
     super(message ?? code)

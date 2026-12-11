@@ -32,7 +32,7 @@
     <!-- Requests to join my trails (docs/spec-join.md, J1). -->
     <div v-if="requests.length || decideNotice || decideError" class="flex flex-col gap-2">
       <CollabRequests v-if="requests.length" :requests="requests" :busy="responding" @decide="decide" />
-      <p v-if="decideError" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert">{{ $t('join.error') }}</p>
+      <p v-if="decideError" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert" :data-reason="decideErrorText ? 'nothing-to-join' : undefined" data-testid="home-join-error">{{ decideErrorText || $t('join.error') }}</p>
       <p v-if="decideNotice" class="rounded-xl bg-mint-soft px-4 py-3 text-sm font-semibold text-mint" role="status" data-testid="home-join-notice">{{ decideNotice }}</p>
     </div>
 
@@ -114,6 +114,7 @@
 <script setup lang="ts">
 import type { JoinRequest } from '~~/shared/types/domain'
 import { completedThisWeek } from '~~/shared/utils/progress'
+import { isNothingToJoin } from '~/repositories/types'
 
 const repo = useRepo()
 const route = useRoute()
@@ -198,6 +199,7 @@ async function respond(trackId: string, accept: boolean) {
 // Accept or decline a request to join one of my trails, right here (J11).
 const decideNotice = ref('')
 const decideError = ref(false)
+const decideErrorText = ref('')
 async function decide(r: RequestRow, accept: boolean) {
   if (!r.trackId && !r.courseId) return
   responding.value = true
@@ -217,7 +219,8 @@ async function decide(r: RequestRow, accept: boolean) {
     collabBadges.refresh()
     await refresh()
   }
-  catch {
+  catch (e) {
+    decideErrorText.value = isNothingToJoin(e) ? t('join.course.requests.nothingToJoin') : ''
     decideError.value = true
   }
   finally {

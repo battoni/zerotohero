@@ -1048,8 +1048,15 @@
         "asks": "asks to collaborate on this course",
         "asksOn": "asks to collaborate on the course",
         "acceptedNotice": "{name} is in: collaborating on {count} trail now. | {name} is in: collaborating on {count} trail now. | {name} is in: collaborating on {count} trails now.",
-        "hint": "Accepting lets them into every trail of the course right now. Trails you add later are not joined; you can invite them."
-      }
+        "hint": "Accepting lets them into every trail of the course right now. Trails you add later are not joined; you can invite them.",
+        "access": "Accepting gives them access to the course's {count} trail | Accepting gives them access to the course's {count} trail | Accepting gives them access to all {count} trails of the course",
+        "accessPrivate": "including {count} private one | including {count} private one | including {count} private ones",
+        "confirm": "Give {name} access to every trail of this course?",
+        "confirmYes": "Yes, accept",
+        "confirmNo": "Cancel",
+        "nothingToJoin": "Nothing in this course can be joined now: every trail is full or archived. You can still decline."
+      },
+      "nothingToJoin": "There's no trail left to join in this course right now: each one is full or archived."
     }
   },
   "notifications": {

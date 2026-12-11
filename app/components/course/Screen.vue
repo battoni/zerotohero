@@ -62,7 +62,7 @@
         </div>
       </header>
 
-      <p v-if="actionError" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert" data-testid="course-action-error">{{ $t('track.actionError') }}</p>
+      <p v-if="actionError" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert" :data-reason="actionErrorText ? 'nothing-to-join' : undefined" data-testid="course-action-error">{{ actionErrorText || $t('track.actionError') }}</p>
       <p v-if="notice" class="rounded-xl bg-mint-soft px-4 py-3 text-sm font-semibold text-mint" role="status" data-testid="course-notice">{{ notice }}</p>
       <!-- A copy just made from someone else's course (CJ-a): how many trails came, how many stayed out. -->
       <div v-if="copied" class="course-copied flex flex-col gap-1 rounded-[18px] bg-mint-soft p-4" role="status" data-testid="course-copied">
@@ -149,6 +149,7 @@
         :visitor="!!publicCourse"
         :busy="joinBusy"
         :error="joinError"
+        :error-reason="joinErrorReason"
         :preselect="joinPreselect"
         @choose="choose"
         @look="publicCourse ? visitorLook() : runJoin('look')"
@@ -180,7 +181,7 @@
 
 <script setup lang="ts">
 import type { CourseCopy, IncomingCourseJoinRequest, JoinChoice, PublicCourseData, PublicOwner } from '~~/shared/types/domain'
-import { RepoError } from '~/repositories/types'
+import { RepoError, isNothingToJoin } from '~/repositories/types'
 import { joinFromQuery, joinReturnPath, markPendingJoin, opensByItself, takePendingJoin, visitorChoiceKey } from '~~/shared/utils/join'
 import type { TrackColor, TrackVisibility } from '~~/shared/utils/track-list'
 import { coursePathOf, courseProgress } from '~~/shared/utils/course'
@@ -285,6 +286,8 @@ watch([address, mounted], ([to, ready]) => {
 
 const busy = ref(false)
 const actionError = ref(false)
+/** A specific reason for actionError, when there is one (CJ13). */
+const actionErrorText = ref('')
 const confirmDelete = ref(false)
 // Share a course: copy the link or send it to friends (docs/spec-notifications.md, N20+).
 const shareOpen = ref(false)
@@ -322,6 +325,7 @@ const canJoin = computed(() => !!course.value && !course.value.isOwner)
 const joinOpen = ref(false)
 const joinBusy = ref(false)
 const joinError = ref<string | null>(null)
+const joinErrorReason = ref<string | null>(null)
 /** A card from `?join=` waiting for the person to confirm it (J19). */
 const joinPreselect = ref<Card | null>(null)
 const unfollowOpen = ref(false)
@@ -479,7 +483,8 @@ async function runJoin(card: JoinChoice) {
     }
   }
   catch (e) {
-    joinError.value = e instanceof RepoError && e.code === 'invalid' ? t('join.course.limitError') : t('join.error')
+    joinErrorReason.value = isNothingToJoin(e) ? 'nothing-to-join' : null
+    joinError.value = isNothingToJoin(e) ? t('join.course.nothingToJoin') : e instanceof RepoError && e.code === 'invalid' ? t('join.course.limitError') : t('join.error')
     joinOpen.value = true
   }
   finally {
@@ -547,7 +552,8 @@ async function decideRequest(r: { courseId?: string, profile: { id: string, hand
     collabBadges.refresh()
     await Promise.all([refreshRequests(), refresh()])
   }
-  catch {
+  catch (e) {
+    actionErrorText.value = isNothingToJoin(e) ? t('join.course.requests.nothingToJoin') : ''
     actionError.value = true
   }
   finally {

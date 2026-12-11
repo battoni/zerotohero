@@ -57,7 +57,7 @@
         </label>
       </fieldset>
 
-      <p v-if="error" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert" data-testid="join-error">{{ error }}</p>
+      <p v-if="error" class="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral" role="alert" :data-reason="errorReason ?? undefined" data-testid="join-error">{{ error }}</p>
 
       <!-- Stays in reach on a phone while the cards scroll. -->
       <div class="sticky -bottom-5 z-10 -mx-5 -mb-5 flex flex-col-reverse gap-2 border-t border-line bg-surface px-5 pb-5 pt-3 sm:static sm:m-0 sm:flex-row sm:items-center sm:justify-between sm:border-0 sm:p-0">
@@ -89,6 +89,8 @@ const props = defineProps<{
   visitor?: boolean
   busy?: boolean
   error?: string | null
+  /** A test-facing tag for the error, when it has a known reason (CJ13: `nothing-to-join`). */
+  errorReason?: string | null
   /** The card picked when it opens, over the remembered one (a `?join=` waiting for a confirm, J19). */
   preselect?: Card | null
   /** A trail (the default) or a course (docs/spec-join.md, "Cursos"): only the texts change. */

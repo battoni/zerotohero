@@ -14,7 +14,7 @@ import type {
   AiBuild, AppNotification, IdeaArea, IdeaAttachment, IdeaComment, IdeaDetail, IdeaStatus, IdeaSummary, IdeaType, CollabMember, NotificationKind, ShareKind, CollabStatus, CourseDetail, JoinChoice, JoinRequest, CourseInput, Evidence, FeedItem, FriendState, Friends, Locale, Milestone, MilestoneInput, Phase, Profile,
   ProfileDetail, Suggestion, SuggestionKind, SuggestionPayload, SuggestionStatus, Track, TrackDetail, TrackInput, TrackSummary,
 } from '~~/shared/types/domain'
-import { RepoError, type DataRepository } from './types'
+import { NOTHING_TO_JOIN, RepoError, type DataRepository } from './types'
 
 interface Friendship { requesterId: string, addresseeId: string, status: 'pending' | 'accepted' }
 interface Activity { id: string, type: FeedItem['type'], actorId: string, trackId: string, milestoneId: string | null, createdAt: string }
@@ -146,6 +146,8 @@ export interface DemoState {
   courseFollows: { userId: string, courseId: string, createdAt: string }[]
   courseFollowTrails: { userId: string, courseId: string, trackId: string, followed: boolean }[]
   courseJoinRequests: DemoCourseJoinRequest[]
+  /** Every course ask, for the daily cap (CJ17); pruned after a day. */
+  courseJoinAsks: { userId: string, courseId: string, askedAt: string }[]
   courseJoinChoices: { userId: string, courseId: string, choice: JoinChoice, chosenAt: string }[]
 }
 
@@ -252,6 +254,7 @@ export function buildDemoState(files: Record<string, string>, now: Date): DemoSt
     courseFollows: [],
     courseFollowTrails: [],
     courseJoinRequests: [],
+    courseJoinAsks: [],
     courseJoinChoices: [],
   }
 
@@ -739,7 +742,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
   const COLLAPSE = NOTIFICATION_LIMITS.collapseMinutes * 60_000
   type Refs = Partial<Pick<DemoNotification, 'trackId' | 'courseId' | 'milestoneId' | 'activityId' | 'suggestionId' | 'ideaId' | 'ideaStatus'>>
   /** Kinds where the same actor again is a duplicate (N27); every other kind resurfaces. */
-  const ADDITIVE: readonly NotificationKind[] = ['kudos', 'track_followed', 'track_copied']
+  const ADDITIVE: readonly NotificationKind[] = ['kudos', 'track_followed', 'track_copied', 'course_followed']
   /**
    * As public.notify (20261211000700): never the actor; inside the window the newest row of the
    * group absorbs the event (N3, N4); the same actor again resurfaces a state kind (N27); an
@@ -1014,12 +1017,18 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     const live = liveTrails(c)
     return live.length > 0 && live.every(t => isCollaborator(t.id, userId))
   }
+  /** As course_joinable: the trails `userId` could join now (not archived, not theirs, with room). */
+  const joinable = (c: DemoCourse, userId: string) => liveTrails(c).filter(t => !isCollaborator(t.id, userId)
+    && (state.collaborators.some(x => x.trackId === t.id && x.userId === userId) || state.collaborators.filter(x => x.trackId === t.id).length < COLLAB_LIMITS.members)).length
+  /** As course_request_shown: an open request the asker can no longer see the course for stays out of sight (CJ15). */
+  const courseRequestShown = (r: DemoCourseJoinRequest) => r.status === 'pending' && !r.withdrawnAt
+    && courseById(r.courseId)?.ownerId === state.meId && shareVisibleTo('course', r.courseId, r.userId)
   const recentlyDeclinedCourse = (r: DemoCourseJoinRequest) => r.status === 'declined' && !!r.decidedAt && Date.parse(r.decidedAt) > now().getTime() - JOIN_LIMITS.declineDays * DAY
   const looksCourseRequested = (r: DemoCourseJoinRequest | undefined) => !!r && !r.withdrawnAt && (r.status === 'pending' || recentlyDeclinedCourse(r))
   /** As course_follow_trail: the follower follows a trail they see, once per course follow. */
   const courseFollowTrail = (userId: string, courseId: string, trackId: string) => {
     const t = trackById(trackId)
-    if (!t || t.ownerId === userId || !shareVisibleTo('track', trackId, userId)) return
+    if (!t || t.ownerId === userId || !shareVisibleTo('track', trackId, userId) || !shareVisibleTo('course', courseId, userId)) return
     if (state.courseFollowTrails.some(r => r.userId === userId && r.courseId === courseId && r.trackId === trackId)) return
     const had = state.follows.some(f => f.userId === userId && f.trackId === trackId)
     state.courseFollowTrails.push({ userId, courseId, trackId, followed: !had })
@@ -1807,7 +1816,7 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         invites: state.collaborators.filter(c => c.userId === state.meId && c.status === 'pending').length,
         suggestions: state.suggestions.filter(x => x.status === 'pending' && trackById(x.trackId)?.ownerId === state.meId).length,
         requests: state.joinRequests.filter(r => ownerSees(r) && trackById(r.trackId)?.ownerId === state.meId).length
-          + state.courseJoinRequests.filter(r => r.status === 'pending' && !r.withdrawnAt && courseById(r.courseId)?.ownerId === state.meId).length,
+          + state.courseJoinRequests.filter(courseRequestShown).length,
       }
     },
 
@@ -2274,9 +2283,11 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
         copyId: copy?.id ?? null,
         requested: looksCourseRequested(state.courseJoinRequests.find(r => r.courseId === c.id && r.userId === state.meId)),
         invited: false,
-        collaborator: memberOfAll(c, state.meId),
+        // Only the trails they see (CJ18).
+        collaborator: seen > 0 && courseTrails(c).every(t => isCollaborator(t.id)),
         friends: areFriends(c.ownerId, state.meId),
-        full: !liveTrails(c).some(t => !isCollaborator(t.id) && state.collaborators.filter(x => x.trackId === t.id).length < COLLAB_LIMITS.members),
+        full: !courseTrails(c).some(t => !isCollaborator(t.id)
+          && (state.collaborators.some(x => x.trackId === t.id && x.userId === state.meId) || state.collaborators.filter(x => x.trackId === t.id).length < COLLAB_LIMITS.members)),
         trails: seen,
         hidden: c.trackIds.filter(id => trackById(id)).length - seen,
       }
@@ -2308,17 +2319,18 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
     async unfollowCourse(courseId, trails) {
       const mine = state.courseFollowTrails.filter(r => r.userId === state.meId && r.courseId === courseId)
       const heldElsewhere = (trackId: string) => state.courseFollowTrails.some(o => o.userId === state.meId && o.trackId === trackId && o.courseId !== courseId)
-      // Another followed course that dealt with the same trail takes the follow over.
-      for (const r of mine.filter(x => x.followed)) {
-        for (const o of state.courseFollowTrails) if (o.userId === state.meId && o.trackId === r.trackId && o.courseId !== courseId) o.followed = true
-      }
       if (trails) {
+        // Another followed course that dealt with the same trail takes the follow over (only then: CJ3).
+        for (const r of mine.filter(x => x.followed)) {
+          for (const o of state.courseFollowTrails) if (o.userId === state.meId && o.trackId === r.trackId && o.courseId !== courseId) o.followed = true
+        }
         for (const r of mine.filter(x => x.followed && !heldElsewhere(x.trackId))) {
           state.follows = state.follows.filter(f => !(f.userId === state.meId && f.trackId === r.trackId))
           dropActivities(a => a.type === 'track_followed' && a.trackId === r.trackId && a.actorId === state.meId)
         }
       }
-      if (state.courseFollows.some(f => f.userId === state.meId && f.courseId === courseId)) retract('course_followed', `course-follow:${courseId}`, state.meId)
+      // "Only the course" keeps the owner's notification: they still follow the trails (CJ3).
+      if (trails && state.courseFollows.some(f => f.userId === state.meId && f.courseId === courseId)) retract('course_followed', `course-follow:${courseId}`, state.meId)
       state.courseFollows = state.courseFollows.filter(f => !(f.userId === state.meId && f.courseId === courseId))
       state.courseFollowTrails = state.courseFollowTrails.filter(r => !(r.userId === state.meId && r.courseId === courseId))
       persist()
@@ -2357,16 +2369,20 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       if (!c || !canViewCourse(c)) throw new RepoError('not_found')
       if (c.ownerId === state.meId) throw new RepoError('invalid', 'own course')
       if (memberOfAll(c, state.meId)) return
-      // The limits count trail and course requests together, only the other courses (CJ6, J20).
+      if (joinable(c, state.meId) === 0) throw new RepoError('invalid', NOTHING_TO_JOIN)
+      // The limits count trail and course requests together, only the other courses (CJ6, J20);
+      // the daily one counts every course ask from the log, this course included (CJ17).
       const trailOpen = state.joinRequests.filter(r => r.userId === state.meId && looksRequested(r)).length
       const others = state.courseJoinRequests.filter(r => r.userId === state.meId && r.courseId !== c.id)
       if (trailOpen + others.filter(looksCourseRequested).length >= JOIN_LIMITS.openPerPerson) throw new RepoError('invalid', 'open requests')
       const dayAgo = now().getTime() - DAY
-      const today = state.joinRequests.filter(r => r.userId === state.meId && Date.parse(r.askedAt) > dayAgo).length + others.filter(r => Date.parse(r.askedAt) > dayAgo).length
+      state.courseJoinAsks = state.courseJoinAsks.filter(a => Date.parse(a.askedAt) > dayAgo)
+      const today = state.joinRequests.filter(r => r.userId === state.meId && Date.parse(r.askedAt) > dayAgo).length + state.courseJoinAsks.filter(a => a.userId === state.meId).length
       if (today >= JOIN_LIMITS.perDay) throw new RepoError('invalid', 'today')
       const row = state.courseJoinRequests.find(r => r.courseId === c.id && r.userId === state.meId)
       if (looksCourseRequested(row)) return
       const at = now().toISOString()
+      state.courseJoinAsks.push({ userId: state.meId, courseId: c.id, askedAt: at })
       if (row && recentlyDeclinedCourse(row)) {
         Object.assign(row, { withdrawnAt: null, askedAt: at })
         persist()
@@ -2389,11 +2405,15 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
 
     async incomingCourseJoinRequests() {
       return state.courseJoinRequests
-        .filter(r => r.status === 'pending' && !r.withdrawnAt && courseById(r.courseId)?.ownerId === state.meId)
+        .filter(courseRequestShown)
         .sort((a, b) => a.askedAt.localeCompare(b.askedAt))
         .map((r) => {
           const c = courseById(r.courseId)!
-          return { courseId: c.id, courseTitle: c.title, courseEmoji: c.emoji, profile: clone(profileOf(r.userId)), askedAt: r.askedAt, friends: areFriends(state.meId, r.userId) }
+          const live = liveTrails(c)
+          return {
+            courseId: c.id, courseTitle: c.title, courseEmoji: c.emoji, profile: clone(profileOf(r.userId)), askedAt: r.askedAt, friends: areFriends(state.meId, r.userId),
+            trails: live.length, privateTrails: live.filter(t => t.visibility === 'private').length,
+          }
         })
     },
 
@@ -2401,7 +2421,9 @@ export function createDemoRepository(opts: { files: Record<string, string>, now?
       const c = courseById(courseId)
       if (!c || c.ownerId !== state.meId) throw new RepoError('not_found')
       const row = state.courseJoinRequests.find(r => r.courseId === courseId && r.userId === userId && r.status === 'pending' && !r.withdrawnAt)
-      if (!row) throw new RepoError('not_found')
+      if (!row || !courseRequestShown(row)) throw new RepoError('not_found')
+      // Nothing left to join: refused before anything changes, the friendship included (CJ13).
+      if (accept && joinable(c, userId) === 0) throw new RepoError('invalid', NOTHING_TO_JOIN)
       readNotifications(n => n.recipientId === state.meId && n.kind === 'course_join_request' && n.groupKey === `course-join:${courseId}:${userId}`)
       if (!accept) {
         row.status = 'declined'

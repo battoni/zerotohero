@@ -1478,19 +1478,33 @@ export function createSupabaseRepository(client: Client): DataRepository {
       fail(error)
       const rows = data ?? []
       if (!rows.length) return []
-      const [coursesRes, friendsRes, people] = await Promise.all([
-        client.from('courses').select('id, title, emoji').in('id', [...new Set(rows.map(r => r.course_id))]),
+      const courseIds = [...new Set(rows.map(r => r.course_id))]
+      const [coursesRes, linksRes, friendsRes, people] = await Promise.all([
+        client.from('courses').select('id, title, emoji').in('id', courseIds),
+        client.from('course_tracks').select('course_id, track_id').in('course_id', courseIds),
         client.from('friendships').select('requester_id, addressee_id').eq('status', 'accepted'),
         profilesByIds(rows.map(r => r.user_id)),
       ])
       fail(coursesRes.error)
+      fail(linksRes.error)
       fail(friendsRes.error)
+      const links = linksRes.data ?? []
+      // The owner's own trails: what an approval would open, and how many are private (CJ19).
+      const tracksRes = links.length
+        ? await client.from('tracks').select('id, visibility, archived_at').in('id', [...new Set(links.map(l => l.track_id))])
+        : { data: [] as { id: string, visibility: string, archived_at: string | null }[], error: null }
+      fail(tracksRes.error)
+      const live = new Map((tracksRes.data ?? []).filter(t => !t.archived_at).map(t => [t.id, t.visibility]))
+      const countOf = (courseId: string, onlyPrivate: boolean) =>
+        links.filter(l => l.course_id === courseId && live.has(l.track_id) && (!onlyPrivate || live.get(l.track_id) === 'private')).length
       const courses = new Map((coursesRes.data ?? []).map(c => [c.id, c]))
       const friendIds = new Set((friendsRes.data ?? []).map(f => (f.requester_id === me ? f.addressee_id : f.requester_id)))
       return rows.flatMap((r) => {
         const c = courses.get(r.course_id)
         const p = people.get(r.user_id)
-        return c && p ? [{ courseId: c.id, courseTitle: c.title, courseEmoji: c.emoji, profile: p, askedAt: r.asked_at, friends: friendIds.has(r.user_id) }] : []
+        return c && p
+          ? [{ courseId: c.id, courseTitle: c.title, courseEmoji: c.emoji, profile: p, askedAt: r.asked_at, friends: friendIds.has(r.user_id), trails: countOf(c.id, false), privateTrails: countOf(c.id, true) }]
+          : []
       })
     },
 

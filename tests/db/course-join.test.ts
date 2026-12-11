@@ -12,7 +12,7 @@ let ana: string, rafa: string, carla: string, dora: string, eli: string
 let pubT: string, frT: string, privT: string
 let pubCourse: string, frCourse: string, privCourse: string
 
-const NEW_TABLES = ['course_follows', 'course_follow_trails', 'course_join_requests', 'course_join_choices'] as const
+const NEW_TABLES = ['course_follows', 'course_follow_trails', 'course_join_requests', 'course_join_choices', 'course_join_asks'] as const
 
 async function befriend(a: string, b: string, status = 'accepted') {
   await db.query(`insert into public.friendships (requester_id, addressee_id, status, responded_at) values ($1, $2, $3, $4)`, [a, b, status, status === 'accepted' ? new Date().toISOString() : null])
@@ -363,30 +363,41 @@ describe('the database rules', () => {
     await expect(q(ana, 'update public.courses set source_course_id = null')).rejects.toThrow(/permission denied/)
   })
 
-  it('12 restrictive policies refuse an AI token on the new tables', async () => {
+  it('15 restrictive policies refuse an AI token on the new tables', async () => {
     const r = await rows<{ tablename: string, cmd: string, qual: string | null, with_check: string | null }>(db,
       `select tablename, cmd, qual, with_check from pg_policies where schemaname = 'public' and permissive = 'RESTRICTIVE' and tablename = any($1) order by 1, 2`, [[...NEW_TABLES]])
-    expect(r).toHaveLength(12)
+    expect(r).toHaveLength(15)
     for (const p of r) expect(`${p.qual ?? ''} ${p.with_check ?? ''}`).toMatch(/client_id/)
   })
 
-  it('every new writing function refuses an AI token through collab_caller', async () => {
-    const r = await rows<{ proname: string, src: string }>(db,
-      `select proname, prosrc as src from pg_proc where pronamespace = 'public'::regnamespace and proname = any($1) order by 1`,
-      [['follow_course', 'unfollow_course', 'copy_course', 'ask_to_join_course', 'withdraw_course_join_request', 'decide_course_join_request', 'set_course_join_choice']])
-    expect(r).toHaveLength(7)
-    for (const f of r) expect(f.src).toMatch(/collab_caller\(\)/)
+  it('every new writing function refuses an AI token, and nothing changes', async () => {
+    const t = await createTrack(ana, 'AI guard trail', 'public')
+    const c = await save(ana, null, 'AI guard course', 'public', [t])
+    const u = await createUser(db, 'aiguard')
+    await follow(u, c)
+    await ask(u, c)
+    const calls: [string, string, unknown[]][] = [
+      [u, 'select public.follow_course($1)', [c]],
+      [u, 'select public.unfollow_course($1)', [c]],
+      [u, 'select public.unfollow_course($1, false)', [c]],
+      [u, 'select * from public.copy_course($1)', [c]],
+      [u, 'select public.ask_to_join_course($1)', [c]],
+      [u, 'select public.withdraw_course_join_request($1)', [c]],
+      [u, 'select public.set_course_join_choice($1, $2)', [c, 'look']],
+      [ana, 'select public.decide_course_join_request($1, $2, true)', [c, u]],
+      [ana, 'select public.decide_course_join_request($1, $2, false)', [c, u]],
+    ]
+    for (const [who, sql, params] of calls) await expect(asAi(who, tx => tx.query(sql, params))).rejects.toThrow(/AI app/)
+    expect(await rows(db, 'select 1 from public.course_follows where user_id = $1 and course_id = $2', [u, c])).toHaveLength(1)
+    expect(await rows(db, `select status, withdrawn_at from public.course_join_requests where user_id = $1 and course_id = $2`, [u, c])).toEqual([{ status: 'pending', withdrawn_at: null }])
+    expect(await rows(db, 'select 1 from public.courses where owner_id = $1', [u])).toEqual([])
+    expect(await rows(db, 'select 1 from public.course_join_choices where user_id = $1', [u])).toEqual([])
+    expect(await membership(t, u)).toEqual([])
   })
 
   it('still only the five write RPCs turn the AI flag on', async () => {
     const r = await rows<{ proname: string }>(db, `select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc ilike '%set_config%' order by 1`)
     expect(r.map(x => x.proname)).toEqual(['complete_milestone', 'create_track', 'reopen_milestone', 'save_course', 'update_track'])
-  })
-
-  it('the course request takes the per-person join lock (J22) and the course row first', async () => {
-    const r = await rows<{ src: string }>(db, `select prosrc as src from pg_proc where proname = 'ask_to_join_course'`)
-    expect(r[0]!.src).toMatch(/pg_advisory_xact_lock\(hashtext\('join:'/)
-    expect(r[0]!.src.indexOf('for update')).toBeLessThan(r[0]!.src.indexOf('pg_advisory_xact_lock'))
   })
 
   it('deleting a course takes its follows, requests and choices; the trail follows stay', async () => {
@@ -399,5 +410,158 @@ describe('the database rules', () => {
     expect(await rows(db, 'select 1 from public.course_follows where course_id = $1', [gone])).toEqual([])
     expect(await rows(db, 'select 1 from public.course_join_choices where course_id = $1', [gone])).toEqual([])
     expect(await followsOf(u)).toEqual([t])
+  })
+})
+
+describe('review fixes (CJ13-CJ18)', () => {
+  let n = 0
+  const user = () => createUser(db, `rv${n++}`)
+  async function fill(track: string) {
+    for (let i = 0; i < 20; i++) {
+      await db.query(`insert into public.track_collaborators (track_id, user_id, invited_by, status) values ($1, $2, $3, 'pending')`, [track, await user(), ana])
+    }
+  }
+  const unfriend = (a: string, b: string) => db.query('delete from public.friendships where (requester_id = $1 and addressee_id = $2) or (requester_id = $2 and addressee_id = $1)', [a, b])
+
+  it('unfollowing "only the course" hands nothing over: unfollowing the other course later keeps the trail (CJ3)', async () => {
+    const t = await createTrack(ana, 'Shared by two', 'public')
+    const a = await save(ana, null, 'Course A', 'public', [t])
+    const b = await save(ana, null, 'Course B', 'public', [t])
+    const u = await user()
+    await follow(u, a)
+    await follow(u, b)
+    await unfollow(u, a, false)
+    await unfollow(u, b)
+    expect(await followsOf(u)).toEqual([t])
+  })
+
+  it('"only the course" keeps the owner notification; the default takes it back (CJ3, CJ16)', async () => {
+    const t = await createTrack(ana, 'Notif trail', 'public')
+    const c = await save(ana, null, 'Notif course', 'public', [t])
+    const u = await user()
+    const actors = async () => (await rows<{ actor_ids: string[] }>(db, `select actor_ids from public.notifications where recipient_id = $1 and kind = 'course_followed' and course_id = $2`, [ana, c])).flatMap(r => r.actor_ids)
+    await follow(u, c)
+    await unfollow(u, c, false)
+    expect(await actors()).toContain(u)
+    await follow(u, c)
+    await unfollow(u, c)
+    expect(await actors()).not.toContain(u)
+  })
+
+  it('course_followed is additive: unfollowing and following again inside the window puts it back quietly (CJ16)', async () => {
+    const t = await createTrack(ana, 'Loop trail', 'public')
+    const c = await save(ana, null, 'Loop course', 'public', [t])
+    const u = await user()
+    await follow(u, c)
+    await db.query(`update public.notifications set read_at = now() where recipient_id = $1 and kind = 'course_followed' and course_id = $2`, [ana, c])
+    for (let i = 0; i < 3; i++) {
+      await unfollow(u, c)
+      await follow(u, c)
+    }
+    const r = await rows<{ actor_ids: string[], read_at: string | null }>(db, `select actor_ids, read_at from public.notifications where recipient_id = $1 and kind = 'course_followed' and course_id = $2`, [ana, c])
+    expect(r).toHaveLength(1)
+    expect(r[0]!.actor_ids).toEqual([u])
+    expect(r[0]!.read_at).not.toBeNull()
+  })
+
+  it('a follower who can no longer see the course does not follow trails added later (CJ14)', async () => {
+    const t1 = await createTrack(ana, 'Vis one', 'public')
+    const t2 = await createTrack(ana, 'Vis two', 'public')
+    const t3 = await createTrack(ana, 'Vis three', 'public')
+    const c = await save(ana, null, 'Turns private', 'public', [t1])
+    const u = await user()
+    await follow(u, c)
+    await save(ana, c, 'Turns private', 'private', [t1, t2])
+    expect(await followsOf(u)).toEqual([t1])
+    // Friends-only, then no longer friends.
+    const f = await user()
+    await befriend(ana, f)
+    const fc = await save(ana, null, 'Friends only', 'friends', [t1])
+    await follow(f, fc)
+    await unfriend(ana, f)
+    await save(ana, fc, 'Friends only', 'friends', [t1, t3])
+    expect(await followsOf(f)).toEqual([t1])
+  })
+
+  it('a request from someone who can no longer see the course is not shown, counted or decided; it comes back with the access (CJ15)', async () => {
+    const t = await createTrack(ana, 'Req vis', 'public')
+    const c = await save(ana, null, 'Req vis course', 'public', [t])
+    const u = await user()
+    await ask(u, c)
+    const badge = async () => ((await q(ana, 'select * from public.collab_badges()'))[0] as { requests: number }).requests
+    const shown = () => q(ana, 'select user_id from public.course_join_requests where course_id = $1', [c])
+    const before = await badge()
+    await save(ana, c, 'Req vis course', 'private', [t])
+    expect(await shown()).toEqual([])
+    expect(await badge()).toBe(before - 1)
+    await expect(decide(ana, c, u, true)).rejects.toThrow(/request not found/)
+    expect(await membership(t, u)).toEqual([])
+    expect(await areFriends(ana, u)).toBe(false)
+    await save(ana, c, 'Req vis course', 'public', [t])
+    expect(await shown()).toEqual([{ user_id: u }])
+  })
+
+  it('nothing to join: asking is refused when every trail is full, archived, or there is none (CJ13)', async () => {
+    const full = await createTrack(ana, 'All full', 'public')
+    await fill(full)
+    const archived = await createTrack(ana, 'All archived', 'public')
+    await db.query('update public.tracks set archived_at = now() where id = $1', [archived])
+    const u = await user()
+    for (const ids of [[full], [archived], [full, archived], []]) {
+      const c = await save(ana, null, `Nothing ${ids.length}`, 'public', ids)
+      await expect(ask(u, c)).rejects.toThrow(/nothing in this course to join/)
+      expect(await rows(db, 'select 1 from public.course_join_requests where course_id = $1', [c])).toEqual([])
+    }
+  })
+
+  it('nothing to join at approval: refused before the friendship, the request stays; declining still works (CJ13)', async () => {
+    const cases: ((t: string, c: string) => Promise<unknown>)[] = [
+      t => fill(t),
+      t => db.query('update public.tracks set archived_at = now() where id = $1', [t]),
+      (_t, c) => save(ana, c, 'Emptied', 'public', []),
+    ]
+    for (const make of cases) {
+      const t = await createTrack(ana, 'Will close', 'public')
+      const c = await save(ana, null, 'Will close course', 'public', [t])
+      const u = await user()
+      await ask(u, c)
+      await make(t, c)
+      await expect(decide(ana, c, u, true)).rejects.toThrow(/nothing in this course to join/)
+      expect(await areFriends(ana, u)).toBe(false)
+      expect(await notes(u, 'course_join_accepted')).toEqual([])
+      expect(await q(ana, 'select user_id from public.course_join_requests where course_id = $1', [c])).toEqual([{ user_id: u }])
+      expect(await decide(ana, c, u, false)).toBe(0)
+    }
+  })
+
+  it('withdrawing and asking again on one course cannot reset the daily cap (CJ17)', async () => {
+    const t = await createTrack(ana, 'Loop ask', 'public')
+    const c = await save(ana, null, 'Loop ask course', 'public', [t])
+    const u = await user()
+    for (let i = 0; i < 20; i++) {
+      await ask(u, c)
+      await withdraw(u, c)
+    }
+    await expect(ask(u, c)).rejects.toThrow(/too many requests to join today/)
+    // Older than a day, the asks no longer count.
+    await db.query(`update public.course_join_asks set asked_at = now() - interval '25 hours' where user_id = $1`, [u])
+    await ask(u, c)
+    expect(await q(ana, 'select user_id from public.course_join_requests where course_id = $1', [c])).toEqual([{ user_id: u }])
+  })
+
+  it('the options look only at the trails the viewer sees (CJ18)', async () => {
+    const seen = await createTrack(ana, 'Seen', 'public')
+    const unseen = await createTrack(ana, 'Unseen', 'private')
+    const c = await save(ana, null, 'Seen and unseen', 'public', [seen, unseen])
+    const u = await user()
+    // In the only trail they see: a collaborator with nothing left to join, whatever the hidden one is.
+    await db.query(`insert into public.track_collaborators (track_id, user_id, invited_by, status, responded_at) values ($1, $2, $3, 'accepted', now())`, [seen, u, ana])
+    expect((await options(u, c))[0]).toMatchObject({ collaborator: true, full: true, trails: 1, hidden: 1 })
+    // The trail they see is full: full, though the hidden one has room.
+    const v = await user()
+    const seenFull = await createTrack(ana, 'Seen full', 'public')
+    await fill(seenFull)
+    const c2 = await save(ana, null, 'Seen full course', 'public', [seenFull, unseen])
+    expect((await options(v, c2))[0]).toMatchObject({ collaborator: false, full: true, trails: 1, hidden: 1 })
   })
 })

@@ -5,7 +5,8 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createDemoRepository, DEMO_ME } from '../../app/repositories/demo'
+import { buildDemoState, createDemoRepository, DEMO_ME, type DemoState } from '../../app/repositories/demo'
+import { isNothingToJoin, NOTHING_TO_JOIN } from '../../app/repositories/types'
 import { notificationKey, notificationLink } from '../../shared/utils/notifications'
 import type { AppNotification } from '../../shared/types/domain'
 
@@ -183,5 +184,121 @@ describe('notifications of courses', () => {
       expect(notificationLink({ ...base, kind })).toBe('/u/alex/c/c')
       expect(notificationLink({ ...base, kind, course: null })).toBeNull()
     }
+  })
+})
+
+describe('review fixes (CJ13-CJ19)', () => {
+  /** A repository over the seeded state changed by `edit` first. */
+  const over = (edit: (s: DemoState) => void) => {
+    const s = buildDemoState(files, START)
+    edit(s)
+    repo = createDemoRepository({ files, now: () => now, storage: { load: () => s, save() {} } })
+    return s
+  }
+  const track = (s: DemoState, id: string) => s.tracks.find(t => t.id === id)!
+  const course = (s: DemoState) => s.courses.find(c => c.id === COURSE)!
+  const followers = async () => (await repo.notifications()).filter(n => n.kind === 'course_followed' && n.course?.id === COURSE).map(n => n.actor?.id)
+
+  it('"only the course" hands nothing over and keeps the owner notification; the default takes it back (CJ3)', async () => {
+    const other = await repo.saveCourse(null, { title: 'Other', goal: null, emoji: '🧭', color: 'sky', visibility: 'public', trackIds: [PORTFOLIO] })
+    repo.switchUser('u-ana')
+    await repo.followCourse(COURSE)
+    await repo.followCourse(other)
+    await repo.unfollowCourse(COURSE, false)
+    await repo.unfollowCourse(other, true)
+    expect(await followed()).toEqual([PYTHON, PORTFOLIO])
+    repo.switchUser(DEMO_ME)
+    expect(await followers()).toContain('u-ana')
+    repo.switchUser('u-ana')
+    await repo.followCourse(COURSE)
+    await repo.unfollowCourse(COURSE, true)
+    repo.switchUser(DEMO_ME)
+    expect(await followers()).not.toContain('u-ana')
+  })
+
+  it('course_followed is additive: unfollowing and following again does not ring again (CJ16)', async () => {
+    repo.switchUser('u-ana')
+    await repo.followCourse(COURSE)
+    repo.switchUser(DEMO_ME)
+    const first = (await repo.notifications()).find(n => n.kind === 'course_followed')!
+    await repo.markNotificationsRead([first.id])
+    repo.switchUser('u-ana')
+    await repo.unfollowCourse(COURSE, true)
+    await repo.followCourse(COURSE)
+    repo.switchUser(DEMO_ME)
+    const rows = (await repo.notifications()).filter(n => n.kind === 'course_followed')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.read).toBe(true)
+  })
+
+  it('nothing to join: asking and approving are refused, before any friendship (CJ13)', async () => {
+    over(st => st.tracks.filter(t => [PYTHON, PORTFOLIO].includes(t.id)).forEach(t => (t.archived = true)))
+    repo.switchUser('u-carla')
+    const refused = repo.askToJoinCourse(COURSE)
+    await expect(refused).rejects.toMatchObject({ code: 'invalid', message: NOTHING_TO_JOIN })
+    expect(isNothingToJoin(await refused.catch(e => e))).toBe(true)
+
+    const s = over(() => {})
+    repo.switchUser('u-carla')
+    await repo.askToJoinCourse(COURSE)
+    track(s, PYTHON).archived = true
+    track(s, PORTFOLIO).archived = true
+    repo.switchUser(DEMO_ME)
+    await expect(repo.decideCourseJoinRequest(COURSE, 'u-carla', true)).rejects.toMatchObject({ message: NOTHING_TO_JOIN })
+    expect((await repo.friends()).friends.map(f => f.handle)).not.toContain('carla')
+    expect(await repo.decideCourseJoinRequest(COURSE, 'u-carla', false)).toBe(0)
+  })
+
+  it('a request from someone who can no longer see the course stays out of sight and cannot be approved (CJ15)', async () => {
+    const s = over(() => {})
+    repo.switchUser('u-carla')
+    await repo.askToJoinCourse(COURSE)
+    course(s).visibility = 'private'
+    repo.switchUser(DEMO_ME)
+    expect(await repo.incomingCourseJoinRequests()).toEqual([])
+    await expect(repo.decideCourseJoinRequest(COURSE, 'u-carla', true)).rejects.toMatchObject({ code: 'not_found' })
+    course(s).visibility = 'public'
+    expect((await repo.incomingCourseJoinRequests()).map(r => r.profile.handle)).toEqual(['carla'])
+  })
+
+  it('a follower who can no longer see the course does not follow trails added later (CJ14)', async () => {
+    const s = over(() => {})
+    repo.switchUser('u-carla')
+    await repo.followCourse(COURSE)
+    course(s).visibility = 'private'
+    repo.switchUser(DEMO_ME)
+    const added = await repo.createTrack({ title: 'Added later', goal: null, emoji: '🧪', color: 'mint', visibility: 'public', targetDate: null, phases: [{ title: 'A', milestones: [{ title: 'One' }] }] } as never)
+    const c = (await repo.getCourse(COURSE))!
+    await repo.saveCourse(COURSE, { title: c.title, goal: c.goal, emoji: c.emoji, color: c.color, visibility: 'private', trackIds: [...c.trails.map(t => t.id), added] })
+    repo.switchUser('u-carla')
+    expect((await repo.joinOptions(added))!.following).toBe(false)
+  })
+
+  it('withdrawing and asking again on one course cannot reset the daily cap (CJ17)', async () => {
+    repo.switchUser('u-carla')
+    for (let i = 0; i < 20; i++) {
+      await repo.askToJoinCourse(COURSE)
+      await repo.withdrawCourseJoinRequest(COURSE)
+    }
+    await expect(repo.askToJoinCourse(COURSE)).rejects.toMatchObject({ code: 'invalid', message: 'today' })
+    now = new Date(START.getTime() + 25 * 3_600_000)
+    await repo.askToJoinCourse(COURSE)
+    expect((await repo.courseJoinOptions(COURSE))!.requested).toBe(true)
+  })
+
+  it('the options look only at the trails the viewer sees (CJ18)', async () => {
+    over(st => st.collaborators.push({ trackId: PORTFOLIO, userId: 'u-carla', invitedBy: DEMO_ME, status: 'accepted', createdAt: START.toISOString() }))
+    repo.switchUser('u-carla')
+    // Python is friends-only: Carla sees the portfolio alone, and is in it.
+    expect(await repo.courseJoinOptions(COURSE)).toMatchObject({ collaborator: true, full: true, trails: 1, hidden: 1 })
+  })
+
+  it('the owner\'s row says how many trails an approval opens and how many are private (CJ19)', async () => {
+    const s = over(() => {})
+    track(s, PYTHON).visibility = 'private'
+    repo.switchUser('u-rafa')
+    await repo.askToJoinCourse(COURSE)
+    repo.switchUser(DEMO_ME)
+    expect((await repo.incomingCourseJoinRequests()).map(r => [r.trails, r.privateTrails])).toEqual([[2, 1]])
   })
 })

@@ -9,8 +9,8 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Screen from '../../app/components/course/Screen.vue'
-import { createDemoRepository, DEMO_ME } from '../../app/repositories/demo'
-import type { DataRepository } from '../../app/repositories/types'
+import { buildDemoState, createDemoRepository, DEMO_ME, type DemoState } from '../../app/repositories/demo'
+import { NOTHING_TO_JOIN, RepoError, type DataRepository } from '../../app/repositories/types'
 import { markPendingJoin } from '../../shared/utils/join'
 
 const COURSE = 'c-alex.become-a-developer'
@@ -38,6 +38,13 @@ const mount = async (route?: string) => {
   return w
 }
 type W = Awaited<ReturnType<typeof mount>>
+
+/** Runs the screen over a seeded state the test changed first. */
+function withState(s: DemoState) {
+  demo = createDemoRepository({ files, now: () => new Date('2026-09-17T12:00:00Z'), storage: { load: () => s, save() {} } })
+  demo.switchUser('u-ana')
+  h.repo = Object.assign(Object.create(demo), { collabBadges: async () => ({ invites: 0, suggestions: 0, requests: 0 }) }) as DataRepository
+}
 const isOpen = (w: W) => !!w.find('[data-testid="join-choice"]').element.closest('dialog')?.open
 const pick = async (w: W, card: string) => {
   await w.find(`[data-testid="join-radio-${card}"]`).setValue(true)
@@ -116,9 +123,59 @@ describe('the course choice screen', () => {
     const w = await mount()
     expect(w.find('[data-testid="course-join-open"]').exists()).toBe(false)
     expect(w.find('[data-testid="course-join-request-carla"]').exists()).toBe(true)
+    // The row says what an approval opens; Accept asks once more before anything happens (CJ19).
+    const access = w.find('[data-testid="course-join-access-carla"]')
+    expect([access.attributes('data-trails'), access.attributes('data-private')]).toEqual(['2', '0'])
     await w.find('[data-testid="course-join-accept-carla"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="course-join-confirming-carla"]').exists()).toBe(true)
+    expect(await demo.incomingCourseJoinRequests()).toHaveLength(1)
+    await w.find('[data-testid="course-join-cancel-carla"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="course-join-confirming-carla"]').exists()).toBe(false)
+    await w.find('[data-testid="course-join-accept-carla"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="course-join-confirm-carla"]').trigger('click')
     for (let i = 0; i < 4; i++) await flushPromises()
     expect(w.find('[data-testid="course-join-request-carla"]').exists()).toBe(false)
     expect(w.find('[data-testid="course-notice"]').text()).toMatch(/2/)
+  })
+
+  it('the owner\'s row counts the private trails an approval opens (CJ19)', async () => {
+    const s = buildDemoState(files, new Date('2026-09-17T12:00:00Z'))
+    s.tracks.find(t => t.id === 't-alex.python-foundations')!.visibility = 'private'
+    withState(s)
+    demo.switchUser('u-rafa')
+    await demo.askToJoinCourse(COURSE)
+    demo.switchUser(DEMO_ME)
+    const w = await mount()
+    const access = w.find('[data-testid="course-join-access-rafa"]')
+    expect([access.attributes('data-trails'), access.attributes('data-private')]).toEqual(['2', '1'])
+  })
+
+  it('nothing left to join: the owner is told why approving failed, and the request stays (CJ13)', async () => {
+    const s = buildDemoState(files, new Date('2026-09-17T12:00:00Z'))
+    withState(s)
+    demo.switchUser('u-carla')
+    await demo.askToJoinCourse(COURSE)
+    for (const t of s.tracks) if (t.ownerId === DEMO_ME) t.archived = true
+    demo.switchUser(DEMO_ME)
+    const w = await mount()
+    await w.find('[data-testid="course-join-accept-carla"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="course-join-confirm-carla"]').trigger('click')
+    for (let i = 0; i < 4; i++) await flushPromises()
+    expect(w.find('[data-testid="course-action-error"]').attributes('data-reason')).toBe('nothing-to-join')
+    expect(w.find('[data-testid="course-join-request-carla"]').exists()).toBe(true)
+  })
+
+  it('nothing left to join: the asker is told so on the screen (CJ13)', async () => {
+    h.repo = Object.assign(Object.create(demo), {
+      collabBadges: async () => ({ invites: 0, suggestions: 0, requests: 0 }),
+      askToJoinCourse: async () => { throw new RepoError('invalid', NOTHING_TO_JOIN) },
+    }) as DataRepository
+    const w = await mount()
+    await pick(w, 'collaborate')
+    expect(w.find('[data-testid="join-error"]').attributes('data-reason')).toBe('nothing-to-join')
   })
 })

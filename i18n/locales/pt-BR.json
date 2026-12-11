@@ -1048,8 +1048,15 @@
         "asks": "pede para colaborar neste curso",
         "asksOn": "pede para colaborar no curso",
         "acceptedNotice": "{name} entrou: agora colabora em {count} trilha. | {name} entrou: agora colabora em {count} trilha. | {name} entrou: agora colabora em {count} trilhas.",
-        "hint": "Aceitar põe a pessoa em todas as trilhas do curso agora. Trilhas que você acrescentar depois não entram sozinhas; dá para convidar."
-      }
+        "hint": "Aceitar põe a pessoa em todas as trilhas do curso agora. Trilhas que você acrescentar depois não entram sozinhas; dá para convidar.",
+        "access": "Aceitar dá acesso à {count} trilha do curso | Aceitar dá acesso à {count} trilha do curso | Aceitar dá acesso a todas as {count} trilhas do curso",
+        "accessPrivate": "incluindo {count} privada | incluindo {count} privada | incluindo {count} privadas",
+        "confirm": "Dar a {name} acesso a todas as trilhas deste curso?",
+        "confirmYes": "Sim, aceitar",
+        "confirmNo": "Cancelar",
+        "nothingToJoin": "Nenhuma trilha deste curso aceita gente agora: cada uma está lotada ou arquivada. Dá para recusar."
+      },
+      "nothingToJoin": "Não há trilha para entrar neste curso agora: cada uma está lotada ou arquivada."
     }
   },
   "notifications": {

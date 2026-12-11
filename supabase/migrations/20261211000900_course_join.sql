@@ -25,9 +25,11 @@
 -- Recreated (same signatures, from their newest definitions in 20261211000500 and
 -- 20261211000300): notify_follow (no per-trail follow notification for a follow made by a
 -- course), notify_membership (one course notification instead of one per trail when a course
--- request is approved), collab_badges (counts course requests too). notify(),
--- notify_retract(), my_notifications() and notifications_tick() are not touched. Three new
--- notification kinds: course_followed, course_join_request, course_join_accepted.
+-- request is approved), collab_badges (counts course requests too), and notify() from
+-- 20261211000700, verbatim but for its list of additive kinds, which gains course_followed
+-- (CJ16: like track_followed, an unfollow and follow again inside the window does not ring
+-- again). notify_retract(), my_notifications() and notifications_tick() are not touched. Three
+-- new notification kinds: course_followed, course_join_request, course_join_accepted.
 
 -- ---------------------------------------------------------------------------
 -- (1) Tables
@@ -78,6 +80,17 @@ create table public.course_join_requests (
 );
 create index course_join_requests_user_idx on public.course_join_requests (user_id, asked_at);
 
+-- Every course ask that opens (or seems to reopen) a request, append-only (CJ17): the daily cap
+-- counts these, so withdrawing and asking again on the same course cannot reset it. Rows older
+-- than a day are pruned by the next ask of the same person. Nobody reads it.
+create table public.course_join_asks (
+  user_id    uuid not null references public.profiles (id) on delete cascade,
+  course_id  uuid not null references public.courses (id) on delete cascade,
+  asked_at   timestamptz not null default now()
+);
+create index course_join_asks_user_idx on public.course_join_asks (user_id, asked_at);
+create index course_join_asks_course_idx on public.course_join_asks (course_id);
+
 create table public.course_join_choices (
   user_id    uuid not null references public.profiles (id) on delete cascade,
   course_id  uuid not null references public.courses (id) on delete cascade,
@@ -92,10 +105,11 @@ alter table public.course_follows enable row level security;
 alter table public.course_follow_trails enable row level security;
 alter table public.course_join_requests enable row level security;
 alter table public.course_join_choices enable row level security;
+alter table public.course_join_asks enable row level security;
 
 -- Read only for signed-in callers (course_follow_trails: nobody); writes through the functions.
 revoke all on public.course_follows, public.course_follow_trails, public.course_join_requests, public.course_join_choices from anon;
-revoke all on public.course_follow_trails from authenticated;
+revoke all on public.course_follow_trails, public.course_join_asks from anon, authenticated;
 revoke insert, update, delete, truncate, references, trigger on public.course_follows, public.course_join_requests, public.course_join_choices from authenticated;
 
 -- The follower reads their own follows; the owner reads who follows their courses.
@@ -105,10 +119,27 @@ create policy "course follows: the follower and the owner read" on public.course
     or exists (select 1 from public.courses c where c.id = course_id and c.owner_id = (select auth.uid()))
   );
 -- The owner reads the open requests on their courses; the person asking reads nothing (J5).
+-- A request from someone who can no longer see the course (it turned private, or friends-only
+-- and they are no longer friends) is not shown, counted or decided while that lasts (CJ15).
+-- course_request_shown answers only the course's owner (false for anyone else), so it tells
+-- nobody else who can see what.
+create function public.course_request_shown(p_course uuid, p_user uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.courses c where c.id = p_course and c.owner_id = (select auth.uid()))
+    and public.share_visible_to('course', p_course, p_user);
+$$;
+revoke execute on function public.course_request_shown(uuid, uuid) from public, anon;
+grant execute on function public.course_request_shown(uuid, uuid) to authenticated;
+
 create policy "course join requests: the owner reads open ones" on public.course_join_requests
   for select to authenticated using (
     status = 'pending' and withdrawn_at is null
-    and exists (select 1 from public.courses c where c.id = course_id and c.owner_id = (select auth.uid()))
+    and public.course_request_shown(course_id, user_id)
   );
 create policy "course join choices: only the person" on public.course_join_choices
   for select to authenticated using (user_id = (select auth.uid()));
@@ -138,6 +169,12 @@ create policy "course join choices: no AI update" on public.course_join_choices
   as restrictive for update to authenticated using ((select auth.jwt() ->> 'client_id') is null) with check ((select auth.jwt() ->> 'client_id') is null);
 create policy "course join choices: no AI delete" on public.course_join_choices
   as restrictive for delete to authenticated using ((select auth.jwt() ->> 'client_id') is null);
+create policy "course join asks: no AI insert" on public.course_join_asks
+  as restrictive for insert to authenticated with check ((select auth.jwt() ->> 'client_id') is null);
+create policy "course join asks: no AI update" on public.course_join_asks
+  as restrictive for update to authenticated using ((select auth.jwt() ->> 'client_id') is null) with check ((select auth.jwt() ->> 'client_id') is null);
+create policy "course join asks: no AI delete" on public.course_join_asks
+  as restrictive for delete to authenticated using ((select auth.jwt() ->> 'client_id') is null);
 
 -- Three new kinds: the full list of 20261211000600 plus course_followed, course_join_request
 -- and course_join_accepted.
@@ -150,6 +187,83 @@ alter table public.notifications add constraint notifications_kind check (kind i
   'course_followed', 'course_join_request', 'course_join_accepted',
   'idea_status', 'idea_reply', 'idea_comment', 'bug_report'
 ));
+
+-- notify(), from 20261211000700, verbatim but for the additive list: course_followed joins
+-- kudos, track_followed and track_copied (CJ16). A follow taken back and given again inside the
+-- window is put back quietly instead of ringing the owner again.
+create or replace function public.notify(
+  p_recipient uuid, p_kind text, p_actor uuid, p_group text, p_window interval,
+  p_track uuid default null, p_milestone uuid default null, p_activity uuid default null,
+  p_suggestion uuid default null, p_count boolean default false
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row public.notifications%rowtype;
+  v_back public.notification_retractions%rowtype;
+  v_additive boolean := p_kind in ('kudos', 'track_followed', 'track_copied', 'course_followed');
+begin
+  if p_recipient is null or p_recipient = p_actor then
+    return;
+  end if;
+  perform pg_advisory_xact_lock(hashtext('notify:' || p_recipient::text || ':' || p_kind || ':' || p_group));
+
+  if p_window is not null and v_additive and p_actor is not null and not p_count then
+    delete from public.notification_retractions r
+      where r.recipient_id = p_recipient and r.kind = p_kind and r.group_key = p_group and r.actor_id = p_actor
+      returning * into v_back;
+    if found and v_back.retracted_at > now() - p_window then
+      update public.notifications set
+        actor_ids = case when cardinality(actor_ids) = 0 then array[p_actor] else (actor_ids || p_actor)[1:50] end,
+        actor_id = coalesce(actor_id, p_actor)
+      where id = v_back.notification_id and not (p_actor = any(actor_ids));
+      if not found and not exists (select 1 from public.notifications where id = v_back.notification_id) then
+        insert into public.notifications (id, recipient_id, kind, actor_id, actor_ids, track_id, milestone_id, activity_id, suggestion_id, group_key, created_at, updated_at, read_at)
+        values (v_back.notification_id, p_recipient, p_kind, p_actor, array[p_actor], p_track, p_milestone, p_activity, p_suggestion, p_group,
+                v_back.row_created_at, v_back.row_updated_at, v_back.row_read_at);
+      end if;
+      return;
+    end if;
+  end if;
+
+  if p_window is not null then
+    select * into v_row from public.notifications
+      where recipient_id = p_recipient and kind = p_kind and group_key = p_group
+        and created_at > now() - p_window
+      order by created_at desc
+      limit 1
+      for update;
+    if found then
+      if not p_count and (p_actor is null or (v_additive and p_actor = any(v_row.actor_ids))) then
+        return;
+      end if;
+      update public.notifications set
+        actor_id = coalesce(p_actor, actor_id),
+        actor_ids = case when p_actor is null then actor_ids
+          else (array[p_actor] || array_remove(actor_ids, p_actor))[1:50] end,
+        milestone_id = coalesce(p_milestone, milestone_id),
+        activity_id = coalesce(p_activity, activity_id),
+        payload = case when p_count
+          then jsonb_set(payload, '{count}', to_jsonb(coalesce((payload ->> 'count')::integer, 1) + 1))
+          else payload end,
+        updated_at = now(),
+        read_at = null
+      where id = v_row.id;
+      return;
+    end if;
+  end if;
+
+  insert into public.notifications (recipient_id, kind, actor_id, actor_ids, track_id, milestone_id, activity_id, suggestion_id, group_key, payload)
+  values (
+    p_recipient, p_kind, p_actor, case when p_actor is null then '{}'::uuid[] else array[p_actor] end,
+    p_track, p_milestone, p_activity, p_suggestion, p_group,
+    case when p_count then '{"count": 1}'::jsonb else '{}'::jsonb end
+  );
+end;
+$$;
 
 -- notify() has no course argument: it writes the row, and this puts the course on it (the
 -- rows of these kinds always carry it, so only a fresh row is missing it).
@@ -172,7 +286,9 @@ $$;
 -- (2) Following a course (CJ-c)
 -- ---------------------------------------------------------------------------
 -- p_user starts following p_track through p_course, unless the course already dealt with it,
--- or the trail is not one they can see (not archived: share_visible_to). The bookkeeping row
+-- the trail is not one they can see (not archived: share_visible_to), or they can no longer see
+-- the course itself (it turned private, or friends-only and they are not friends now: CJ14).
+-- The bookkeeping row
 -- goes first, so notify_follow sees that this follow came from the course.
 create function public.course_follow_trail(p_user uuid, p_course uuid, p_track uuid)
 returns void
@@ -185,6 +301,7 @@ declare
 begin
   if exists (select 1 from public.course_follow_trails where user_id = p_user and course_id = p_course and track_id = p_track)
     or not public.share_visible_to('track', p_track, p_user)
+    or not public.share_visible_to('course', p_course, p_user)
     or exists (select 1 from public.tracks where id = p_track and owner_id = p_user) then
     return;
   end if;
@@ -227,8 +344,11 @@ $$;
 
 -- Stops following a course. With p_trails (the default), the trail follows this course made
 -- go too, except a trail another course the caller follows also dealt with (that course takes
--- the follow over). Trails the person followed before, or on their own, stay. Harmless when
--- not following.
+-- the follow over), and the owner's course_followed notification is taken back. Trails the
+-- person followed before, or on their own, stay. Without p_trails ("only the course") every
+-- trail follow stays as if made by hand: no other course takes it over (so unfollowing that
+-- one later leaves it), and the owner's notification stays, since the person still follows the
+-- trails (CJ3). Harmless when not following.
 create function public.unfollow_course(p_course uuid, p_trails boolean default true)
 returns void
 language plpgsql
@@ -238,12 +358,12 @@ as $$
 declare
   v_me uuid := public.collab_caller();
 begin
-  -- Another followed course that dealt with the same trail takes the follow over.
-  update public.course_follow_trails o set followed = true
-    from public.course_follow_trails c
-    where c.user_id = v_me and c.course_id = p_course and c.followed
-      and o.user_id = v_me and o.track_id = c.track_id and o.course_id <> p_course;
   if coalesce(p_trails, true) then
+    -- Another followed course that dealt with the same trail takes the follow over.
+    update public.course_follow_trails o set followed = true
+      from public.course_follow_trails c
+      where c.user_id = v_me and c.course_id = p_course and c.followed
+        and o.user_id = v_me and o.track_id = c.track_id and o.course_id <> p_course;
     delete from public.track_follows f
       using public.course_follow_trails c
       where c.user_id = v_me and c.course_id = p_course and c.followed
@@ -254,12 +374,16 @@ begin
         );
   end if;
   delete from public.course_follows where user_id = v_me and course_id = p_course;
+  if found and coalesce(p_trails, true) then
+    perform public.notify_retract('course_followed', 'course-follow:' || p_course, v_me);
+  end if;
 end;
 $$;
 
 -- A trail added to a course (a new one, or every row again when save_course rewrites the
 -- order): each follower of the course follows it, when they can see it and the course had not
--- dealt with it yet. Runs as the table owner, after check_course_track locked the course row.
+-- dealt with it yet, and they still see the course (course_follow_trail). Runs as the table
+-- owner, after check_course_track locked the course row.
 create function public.course_tracks_follow()
 returns trigger
 language plpgsql
@@ -297,7 +421,8 @@ create trigger track_follows_course_unlink after delete on public.track_follows
   for each row execute function public.course_follow_trail_unlinked();
 
 -- The owner hears about a course follow (one notification, collapsing per course within an
--- hour); an unfollow takes it back.
+-- hour). Taking it back is unfollow_course's (only when the trails go too, CJ3); a course or
+-- profile deleted takes the notification with it.
 create function public.notify_course_follow()
 returns trigger
 language plpgsql
@@ -307,17 +432,13 @@ as $$
 declare
   v_owner uuid;
 begin
-  if tg_op = 'INSERT' then
-    select owner_id into v_owner from public.courses where id = new.course_id;
-    perform public.notify_course(v_owner, 'course_followed', new.user_id, 'course-follow:' || new.course_id, interval '1 hour', new.course_id);
-  else
-    perform public.notify_retract('course_followed', 'course-follow:' || old.course_id, old.user_id);
-  end if;
+  select owner_id into v_owner from public.courses where id = new.course_id;
+  perform public.notify_course(v_owner, 'course_followed', new.user_id, 'course-follow:' || new.course_id, interval '1 hour', new.course_id);
   return null;
 end;
 $$;
 
-create trigger course_follows_notify after insert or delete on public.course_follows
+create trigger course_follows_notify after insert on public.course_follows
   for each row execute function public.notify_course_follow();
 
 -- notify_follow, from 20261211000500: a trail follow made by a course is not told per trail
@@ -397,7 +518,10 @@ $$;
 -- hours. Silent decline (J5, J20): every limit before this course's row, declined answers like
 -- pending. The per-person lock is the trail one (J22), so a trail ask and a course ask of the
 -- same person queue on each other. Asking when already in every trail of the course is
--- harmless.
+-- harmless; asking when no trail is left to join (each one archived or at 20 people, or the
+-- course is empty) is refused, as asking on a full trail (CJ13). The 24-hour cap counts every
+-- course ask from course_join_asks, this course included, so withdrawing and asking again does
+-- not reset it (CJ17).
 create function public.ask_to_join_course(p_course uuid)
 returns void
 language plpgsql
@@ -419,8 +543,12 @@ begin
   if public.course_member_of_all(p_course, v_me) then
     return;
   end if;
+  if public.course_joinable(p_course, v_me) = 0 then
+    raise exception 'nothing in this course to join' using errcode = '23514';
+  end if;
 
   perform pg_advisory_xact_lock(hashtext('join:' || v_me::text));
+  delete from public.course_join_asks where user_id = v_me and asked_at <= now() - interval '24 hours';
 
   if (select count(*) from public.join_requests
         where user_id = v_me and withdrawn_at is null
@@ -431,8 +559,7 @@ begin
     raise exception 'at most 10 open requests to join' using errcode = '23514';
   end if;
   if (select count(*) from public.join_requests where user_id = v_me and asked_at > now() - interval '24 hours')
-     + (select count(*) from public.course_join_requests
-        where user_id = v_me and course_id <> p_course and asked_at > now() - interval '24 hours') >= 20 then
+     + (select count(*) from public.course_join_asks where user_id = v_me and asked_at > now() - interval '24 hours') >= 20 then
     raise exception 'too many requests to join today' using errcode = '23514';
   end if;
 
@@ -442,9 +569,11 @@ begin
   end if;
   if found and v_req.status = 'declined' and v_req.decided_at > now() - interval '30 days' then
     update public.course_join_requests set withdrawn_at = null, asked_at = now() where course_id = p_course and user_id = v_me;
+    insert into public.course_join_asks (user_id, course_id) values (v_me, p_course);
     return;
   end if;
 
+  insert into public.course_join_asks (user_id, course_id) values (v_me, p_course);
   insert into public.course_join_requests (course_id, user_id) values (p_course, v_me)
   on conflict (course_id, user_id) do update
     set status = 'pending', asked_at = now(), decided_at = null, withdrawn_at = null;
@@ -471,6 +600,25 @@ as $$
     );
 $$;
 
+-- How many trails of the course p_user could join now: not archived, not theirs already, and
+-- with room (fewer than 20 people, or a row of theirs already there, as decide_join_request).
+create function public.course_joinable(p_course uuid, p_user uuid)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*)::integer
+  from public.course_tracks ct join public.tracks t on t.id = ct.track_id
+  where ct.course_id = p_course and t.archived_at is null
+    and not exists (select 1 from public.track_collaborators c where c.track_id = t.id and c.user_id = p_user and c.status = 'accepted')
+    and (
+      exists (select 1 from public.track_collaborators c where c.track_id = t.id and c.user_id = p_user)
+      or (select count(*) from public.track_collaborators c where c.track_id = t.id) < 20
+    );
+$$;
+
 create function public.withdraw_course_join_request(p_course uuid)
 returns void
 language plpgsql
@@ -488,7 +636,10 @@ $$;
 -- The owner approves or declines an open course request. Approving makes the person an
 -- accepted collaborator on every trail of the course right now (CJ-b): archived trails and
 -- trails already at 20 people (C1) are skipped; trails the owner adds later are not joined
--- (CJ5). Returns how many trails they joined now. Declining is silent (J5).
+-- (CJ5). Returns how many trails they joined now. With no trail left to join (each archived
+-- or full, or the course empty) approving is refused before anything changes, friendship
+-- included (CJ13); the owner can still decline. A request from someone who can no longer see
+-- the course is not found (CJ15). Declining is silent (J5).
 --
 -- Locks: the course row (as ask_to_join_course and check_course_track), the request, then each
 -- trail row and membership row in trail id order (J23's tracks before membership), then the
@@ -511,7 +662,7 @@ begin
   perform 1 from public.course_join_requests
     where course_id = p_course and user_id = p_user and status = 'pending' and withdrawn_at is null
     for update;
-  if not found then
+  if not found or not public.share_visible_to('course', p_course, p_user) then
     raise exception 'request not found' using errcode = 'P0002';
   end if;
 
@@ -529,6 +680,9 @@ begin
     perform 1 from public.tracks where id = v_track for update;
     perform 1 from public.track_collaborators where track_id = v_track and user_id = p_user for update;
   end loop;
+  if public.course_joinable(p_course, p_user) = 0 then
+    raise exception 'nothing in this course to join' using errcode = '23514';
+  end if;
 
   -- Friends first, as decide_join_request (J8, J23).
   insert into public.friendships (requester_id, addressee_id, status, responded_at)
@@ -667,8 +821,9 @@ $$;
 -- What the screen shows the signed-in viewer of someone else's course: their remembered choice
 -- and each way in. No row for the owner, anonymous callers or a course the caller cannot see.
 -- `requested` also stays true for 30 days after a silent decline (J5). `collaborator`: already
--- in every trail of the course. `full`: no trail left to join (each one archived, at 20 people
--- or already theirs). `trails`: the trails they see; `hidden`: how many they do not (CJ-a: the
+-- in every trail of the course they see. `full`: no trail they see left to join (each one at 20
+-- people or already theirs). Both look only at the trails the viewer sees (CJ18), so they say
+-- nothing about the others. `trails`: the trails they see; `hidden`: how many they do not (CJ-a: the
 -- template card says how many are left out, never which).
 create function public.course_join_options(p_course uuid)
 returns table (choice text, following boolean, copy_id uuid, requested boolean, collaborator boolean, friends boolean, full boolean, trails integer, hidden integer)
@@ -686,13 +841,18 @@ as $$
       where r.course_id = c.id and r.user_id = (select auth.uid()) and r.withdrawn_at is null
         and (r.status = 'pending' or r.decided_at > now() - interval '30 days')
     ),
-    public.course_member_of_all(c.id, (select auth.uid())),
+    v.n > 0 and not exists (
+      select 1 from public.course_trails(array[c.id]) ct
+      where not exists (select 1 from public.track_collaborators m where m.track_id = ct.track_id and m.user_id = (select auth.uid()) and m.status = 'accepted')
+    ),
     public.are_friends(c.owner_id, (select auth.uid())),
     not exists (
-      select 1 from public.course_tracks ct join public.tracks t on t.id = ct.track_id
-      where ct.course_id = c.id and t.archived_at is null
-        and not exists (select 1 from public.track_collaborators m where m.track_id = t.id and m.user_id = (select auth.uid()) and m.status = 'accepted')
-        and (select count(*) from public.track_collaborators m where m.track_id = t.id) < 20
+      select 1 from public.course_trails(array[c.id]) ct
+      where not exists (select 1 from public.track_collaborators m where m.track_id = ct.track_id and m.user_id = (select auth.uid()) and m.status = 'accepted')
+        and (
+          exists (select 1 from public.track_collaborators m where m.track_id = ct.track_id and m.user_id = (select auth.uid()))
+          or (select count(*) from public.track_collaborators m where m.track_id = ct.track_id) < 20
+        )
     ),
     v.n,
     (select count(*)::integer from public.course_tracks ct where ct.course_id = c.id) - v.n
@@ -725,7 +885,8 @@ as $$
        where t.owner_id = (select auth.uid()) and t.archived_at is null and r.status = 'pending' and r.withdrawn_at is null)
     + (select count(*)::integer from public.course_join_requests r
        join public.courses c on c.id = r.course_id
-       where c.owner_id = (select auth.uid()) and r.status = 'pending' and r.withdrawn_at is null);
+       where c.owner_id = (select auth.uid()) and r.status = 'pending' and r.withdrawn_at is null
+         and public.share_visible_to('course', r.course_id, r.user_id));
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -740,6 +901,7 @@ revoke execute on function public.notify_follow() from public, anon, authenticat
 revoke execute on function public.notify_course_join_request() from public, anon, authenticated;
 revoke execute on function public.notify_membership() from public, anon, authenticated;
 revoke execute on function public.course_member_of_all(uuid, uuid) from public, anon, authenticated;
+revoke execute on function public.course_joinable(uuid, uuid) from public, anon, authenticated;
 revoke execute on function public.follow_course(uuid) from public, anon;
 revoke execute on function public.unfollow_course(uuid, boolean) from public, anon;
 revoke execute on function public.copy_course(uuid) from public, anon;

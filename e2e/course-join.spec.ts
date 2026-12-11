@@ -84,7 +84,9 @@ test('a friend follows, copies and asks to collaborate on a course; the owner ap
   await expect(page.getByTestId('course-join-hint')).toBeVisible()
   await go(page, COURSE)
   await expect(page.getByTestId('course-join-open')).toHaveCount(0)
+  await expect(page.getByTestId('course-join-access-rafa')).toHaveAttribute('data-trails', '2')
   await page.getByTestId('course-join-accept-rafa').click()
+  await page.getByTestId('course-join-confirm-rafa').click()
   await expect(page.getByTestId('course-join-request-rafa')).toHaveCount(0)
   await expect(page.getByTestId('course-notice')).toContainText('2')
 
