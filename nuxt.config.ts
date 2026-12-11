@@ -70,6 +70,8 @@ export default defineNuxtConfig({
   },
 
   typescript: { strict: true },
+  // Dictation records with the microphone on our own pages only (docs/spec-ai-builds.md, B17).
+  routeRules: { '/**': { headers: { 'Permissions-Policy': 'microphone=(self)' } } },
   // Server functions in São Paulo, next to the Supabase project (sa-east-1). From the default
   // iad1 each data request crossed the continent (~1 s per trail page), and WhatsApp gave up on
   // the link preview before the page answered.
