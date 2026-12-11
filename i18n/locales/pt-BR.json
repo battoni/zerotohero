@@ -371,6 +371,7 @@
     "micAbout": "Sobre você",
     "micStop": "Parar de ditar",
     "micListening": "Ouvindo… pode falar.",
+    "micStopped": "Ditado encerrado.",
     "micPrivacy": "O ditado usa o reconhecimento de voz do seu navegador. O Zero to Hero nunca recebe a sua voz.",
     "micError": {
       "denied": "O microfone está bloqueado. Libere nas configurações do site no navegador e tente de novo.",
@@ -396,6 +397,7 @@
     "anyAi": "Usa outra IA? Copie o prompt e cole lá.",
     "tooLong": "Este prompt é longo demais para ir num link: os botões copiam o texto e abrem o site, aí é só colar.",
     "pasteHint": "Prompt copiado. Cole na conversa (Ctrl+V ou ⌘V) e envie.",
+    "pasteHintPrefilled": "Abrimos com o prompt preenchido. Se ele não aparecer (um app ou a tela de login pode perdê-lo), cole: ele está na sua área de transferência.",
     "connectedTitle": "Conectado: {names}",
     "connectedBody": "Use o prompt nesse app e a IA cria a trilha direto na sua conta, depois que você aprovar o plano.",
     "notConnectedTitle": "Nenhum app de IA conectado ainda",

@@ -27,7 +27,7 @@ test('builds a prompt from /tracks/new and copies it', async ({ page }) => {
   // Open in Claude / ChatGPT carry the same prompt, URL-encoded.
   const copied = async () => page.evaluate(() => navigator.clipboard.readText())
   await page.getByTestId('ai-copy').click()
-  await expect(page.getByTestId('ai-copy')).toContainText('Copied')
+  await expect(page.getByTestId('ai-copy')).toHaveAttribute('data-copied', 'true')
   const prompt = await copied()
   expect(prompt).toContain(goal)
   expect(prompt).toContain('/mcp')
@@ -40,6 +40,15 @@ test('builds a prompt from /tracks/new and copies it', async ({ page }) => {
     expect(href).toContain(encodeURIComponent(goal))
     expect(new URL(href!).searchParams.get('q')).toBe(prompt)
   }
+
+  // Opening also copies, since an app or a sign-in screen can drop ?q=. Keep the test offline.
+  await page.evaluate(() => navigator.clipboard.writeText(''))
+  await page.context().route('https://claude.ai/**', route => route.abort())
+  const popup = page.waitForEvent('popup')
+  await page.getByTestId('ai-open-claude').click()
+  await (await popup).close()
+  await expect(page.getByTestId('ai-paste-hint')).toHaveAttribute('data-kind', 'prefilled')
+  expect(await copied()).toBe(prompt)
 
   // Demo has no connected app: the page explains how to connect, and the paste route.
   await expect(page.getByTestId('ai-not-connected')).toBeVisible()
@@ -66,21 +75,43 @@ test('a maxed-out prompt is too long for a link: the button copies and opens the
   const popup = page.waitForEvent('popup')
   await link.click()
   await (await popup).close()
-  await expect(page.getByTestId('ai-paste-hint')).toBeVisible()
+  await expect(page.getByTestId('ai-paste-hint')).toHaveAttribute('data-kind', 'paste')
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('ã'.repeat(500))
 })
 
 test('the empty state of My trails offers Build with AI', async ({ page }) => {
   await enterDemo(page)
-  // The demo account has trails; the empty state only shows without any.
-  const empty = page.getByTestId('tracks-empty')
-  if (await empty.count()) {
-    await page.getByTestId('tracks-empty-ai').click()
-    await page.waitForURL('**/tracks/new/ai')
+  // The demo account starts with trails: delete them all through the UI to reach the empty state.
+  const links = page.getByTestId('home-tracks').locator('[data-testid^="track-link-"]')
+  for (let left = await links.count(); left > 0; left--) {
+    await links.first().click()
+    await page.getByTestId('track-delete').click()
+    await page.getByTestId('confirm-yes').filter({ visible: true }).click()
+    await page.waitForURL(/\/tracks$/)
+    await expect(links).toHaveCount(left - 1)
   }
-  else {
-    test.info().annotations.push({ type: 'note', description: 'demo account has trails; empty state not shown' })
-  }
+  await expect(page.getByTestId('tracks-empty')).toBeVisible()
+  await page.getByTestId('tracks-empty-ai').click()
+  await page.waitForURL('**/tracks/new/ai')
+  await expect(page.getByTestId('ai-build')).toBeVisible()
+})
+
+test('signing out empties the answers, so the next account in the browser cannot see them', async ({ page }) => {
+  await enterDemo(page)
+  await go(page, '/tracks/new/ai')
+  await page.getByTestId('ai-goal').fill('Rust')
+  await page.getByTestId('ai-about').fill('Something private about me')
+  // Client-side navigation all the way: a reload would reset the state anyway.
+  await page.getByTestId('ai-settings-link').click()
+  await page.getByTestId('settings-signout').click()
+  await page.waitForURL(url => new URL(url).pathname === '/')
+  await page.getByTestId('landing-demo').click()
+  await page.waitForURL('**/tracks')
+  await page.getByTestId('home-new').click()
+  await page.getByTestId('editor-start-ai').click()
+  await page.waitForURL('**/tracks/new/ai')
+  await expect(page.getByTestId('ai-goal')).toHaveValue('')
+  await expect(page.getByTestId('ai-about')).toHaveValue('')
 })
 
 test.describe('phone', () => {
@@ -93,5 +124,21 @@ test.describe('phone', () => {
     await page.getByTestId('ai-preview-toggle').click()
     await expect(page.getByTestId('ai-preview-toggle')).toHaveAttribute('aria-expanded', 'true')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  })
+
+  test('reads in the same order it is laid out: questions, preview, send, connection', async ({ page }) => {
+    await enterDemo(page)
+    await go(page, '/tracks/new/ai')
+    const ids = ['ai-goal', 'ai-preview', 'ai-copy', 'ai-not-connected']
+    // DOM order...
+    const domOrder = await page.evaluate((list) => {
+      const els = list.map(id => document.querySelector(`[data-testid="${id}"]`)!)
+      return els.every((el, i) => i === 0 || !!(els[i - 1]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING))
+    }, ids)
+    expect(domOrder).toBe(true)
+    // ...matches the order on screen.
+    const tops = await Promise.all(ids.map(async id => (await page.getByTestId(id).boundingBox())!.y))
+    expect([...tops].sort((a, b) => a - b)).toEqual(tops)
+    await expect(page.getByTestId('ai-preview')).toHaveAttribute('role', 'region')
   })
 })

@@ -371,6 +371,7 @@
     "micAbout": "About you",
     "micStop": "Stop dictating",
     "micListening": "Listening… speak now.",
+    "micStopped": "Dictation stopped.",
     "micPrivacy": "Dictation uses your browser’s speech recognition. Zero to Hero never receives your voice.",
     "micError": {
       "denied": "Microphone access is blocked. Allow it in your browser’s site settings, then try again.",
@@ -396,6 +397,7 @@
     "anyAi": "Using another AI? Copy the prompt and paste it there.",
     "tooLong": "This prompt is too long to send in a link: the buttons copy it and open the site, then you paste it.",
     "pasteHint": "Prompt copied. Paste it into the chat (Ctrl+V or ⌘V) and send.",
+    "pasteHintPrefilled": "Opened with the prompt filled in. If it isn’t there (an app or a sign-in screen can drop it), paste it: it’s on your clipboard.",
     "connectedTitle": "Connected: {names}",
     "connectedBody": "Use the prompt in that app and the AI can create the trail directly in your account, after you approve the plan.",
     "notConnectedTitle": "No AI app connected yet",
