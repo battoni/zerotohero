@@ -6,6 +6,9 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   modules: ['@nuxtjs/supabase', '@nuxtjs/i18n', '@nuxt/eslint', '@nuxt/test-utils/module'],
   css: ['~/assets/css/main.css'],
+  // Component styles go in the stylesheet, not inline in <head>: the landing's ~14 KB of inline
+  // CSS pushed the og: tags 16 KB down and WhatsApp's preview showed a bare domain.
+  features: { inlineStyles: false },
   vite: { plugins: [tailwindcss()] },
 
   app: {
