@@ -6,7 +6,7 @@
         <span class="absolute -bottom-14 -right-10 size-44 rounded-full bg-white/12" />
         <span class="absolute -top-16 right-24 size-28 rounded-full bg-white/8" />
         <div class="relative min-w-0">
-          <span class="text-[34px] leading-none">🦀</span>
+          <span class="text-[34px] leading-none">🎸</span>
           <p class="mt-2.5 text-xl font-extrabold leading-tight sm:text-2xl">{{ $t('landing.card.title') }}</p>
           <p class="mt-1 text-sm text-white/85">{{ $t('landing.card.goal') }}</p>
         </div>

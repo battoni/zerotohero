@@ -4,7 +4,7 @@
     <div class="flex items-start justify-between gap-4">
       <div class="min-w-0">
         <div class="flex items-center gap-2.5">
-          <span class="grid size-11 shrink-0 place-items-center rounded-2xl cover-coral text-2xl">🦀</span>
+          <span class="grid size-11 shrink-0 place-items-center rounded-2xl cover-coral text-2xl">🎸</span>
           <p class="text-lg font-extrabold leading-tight">{{ $t('landing.card.title') }}</p>
         </div>
         <div class="mt-3 flex flex-wrap gap-1.5">

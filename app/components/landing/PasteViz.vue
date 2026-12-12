@@ -24,7 +24,7 @@
     <div class="overflow-hidden rounded-[24px] bg-surface shadow-soft ring-1 ring-line">
       <div class="lp-out cover-coral relative overflow-hidden px-5 py-4 text-white" style="--i: 0">
         <span class="absolute -bottom-10 -right-8 size-28 rounded-full bg-white/12" />
-        <p class="relative text-lg font-extrabold leading-tight"><span class="mr-1.5">🦀</span>{{ $t('landing.card.title') }}</p>
+        <p class="relative text-lg font-extrabold leading-tight"><span class="mr-1.5">🎸</span>{{ $t('landing.card.title') }}</p>
         <p class="relative mt-0.5 text-[13px] text-white/85">{{ $t('landing.card.goal') }}</p>
       </div>
       <div class="flex flex-col gap-1 px-5 py-4">
@@ -61,7 +61,7 @@ const DONE = 'text-mint font-bold'
 const lines = computed<Part[][]>(() => [
   [{ t: '# ', c: MARK }, { t: t('landing.card.title') }],
   [{ t: '> ', c: MARK }, { t: t('landing.card.goal'), c: 'text-muted' }],
-  [{ t: 'emoji: 🦀 | color: coral', c: 'text-muted' }],
+  [{ t: 'emoji: 🎸 | color: coral', c: 'text-muted' }],
   [{ t: '## ', c: MARK }, { t: t('landing.card.phase0') }],
   [{ t: '- [x] ', c: DONE }, { t: t('landing.card.m0') }, { t: ` #${t('landing.card.tagStudy')}`, c: TAG }],
   [{ t: '## ', c: MARK }, { t: t('landing.card.phase1') }],

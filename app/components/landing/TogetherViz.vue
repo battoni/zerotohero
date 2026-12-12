@@ -35,7 +35,7 @@
     <div class="lp-tg-together rounded-[28px] bg-surface p-4 shadow-soft ring-1 ring-line sm:p-6">
       <div class="flex items-center justify-between gap-3">
         <p class="flex min-w-0 items-center gap-2.5 text-[15px] font-extrabold">
-          <span class="grid size-9 shrink-0 place-items-center rounded-xl cover-coral text-lg">🦀</span>
+          <span class="grid size-9 shrink-0 place-items-center rounded-xl cover-coral text-lg">🎸</span>
           <span class="truncate">{{ $t('landing.card.title') }}</span>
         </p>
         <span class="shrink-0 rounded-full bg-mint-soft px-2.5 py-0.5 text-xs font-bold text-mint">{{ $t('collab.together') }}</span>

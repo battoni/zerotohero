@@ -53,11 +53,11 @@
 <script setup lang="ts">
 import { percent } from '~~/shared/utils/progress'
 
-// Rust carries on from the hero (8 of 12); the next milestone is its next one (K3).
+// The guitar trail carries on from the hero (8 of 12); the next milestone is its next one (K3).
 const trails = [
-  { key: 'landing.card.title', emoji: '🦀', color: 'coral', done: 8, total: 12 },
-  { key: 'landing.courses.trail2', emoji: '🐘', color: 'sky', done: 3, total: 10 },
-  { key: 'landing.courses.trail3', emoji: '🏗️', color: 'sun', done: 0, total: 8 },
+  { key: 'landing.card.title', emoji: '🎸', color: 'coral', done: 8, total: 12 },
+  { key: 'landing.courses.trail2', emoji: '🎼', color: 'sky', done: 3, total: 10 },
+  { key: 'landing.courses.trail3', emoji: '🎤', color: 'sun', done: 0, total: 8 },
 ] as const
 const done = trails.reduce((n, t) => n + t.done, 0)
 const total = trails.reduce((n, t) => n + t.total, 0)
