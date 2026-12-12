@@ -1,0 +1,49 @@
+/* Recording-only CSS, injected into the app before its first paint.
+   Colours, fonts and radii come from the app's tokens (app/assets/css/main.css); nothing here
+   names a hex. */
+
+/* the "Demo" chip beside the logo: the video shows the app as people will use it */
+[data-testid="demo-badge"] { display: none !important; }
+/* real-time things a frame-by-frame capture must not see */
+* { caret-color: transparent !important; }
+html { scrollbar-width: none; }
+::-webkit-scrollbar { display: none; }
+:focus-visible { outline: none !important; }
+
+/* the overlay: a manual popover, so it lives in the top layer above the app's modal dialogs */
+#v { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; pointer-events: none; color: var(--ink); font-family: var(--font-sans); }
+#v::backdrop { display: none; }
+#v-board, #v-cover { position: absolute; inset: 0; background: var(--bg); }
+#v-board[hidden] { display: none; }
+#v-cover { opacity: 0; }
+
+/* captions over the app: one at a time, the brand's violet with its on-colour text */
+#v-caps { position: absolute; left: 14px; right: 14px; bottom: 22px; }
+.v-cap { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; opacity: 0; }
+.v-cap span { padding: 11px 16px; border-radius: 18px; background: var(--violet); color: var(--on-color); box-shadow: var(--shadow-soft), 0 12px 30px -10px rgba(40, 30, 90, .45); font-weight: 800; font-size: 19px; line-height: 25px; text-align: center; text-wrap: balance; letter-spacing: -.005em; }
+
+/* the tap indicator */
+.v-ring { position: fixed; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; opacity: 0; background: color-mix(in srgb, var(--violet) 24%, transparent); box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--violet) 70%, transparent); }
+
+/* ---------- the boards: the video's own screens, on the app's background ---------- */
+.v-b { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 0 30px; text-align: center; }
+.v-h { font-size: 30px; line-height: 37px; font-weight: 900; letter-spacing: -.015em; color: var(--ink); text-wrap: balance; }
+.v-p { font-size: 19px; line-height: 27px; font-weight: 500; color: var(--muted); text-wrap: balance; }
+.v-url { font-size: 22px; line-height: 30px; font-weight: 800; color: var(--violet); }
+.v-credit { display: flex; align-items: center; gap: 10px; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--muted); margin-top: 26px; }
+.v-bd { height: 30px; width: auto; flex: none; fill: currentColor; }
+/* things that take turns in the same place */
+.v-slot { display: grid; width: 100%; }
+.v-slot > * { grid-area: 1 / 1; opacity: 0; align-self: center; }
+
+/* the app's mark (app/components/ui/AppLogo.vue), drawn larger: violet→coral tile, a light bar */
+.v-mark { position: relative; display: inline-block; width: var(--s, 96px); height: var(--s, 96px); border-radius: calc(var(--s, 96px) * .3); background: linear-gradient(to bottom right, var(--violet), var(--coral)); box-shadow: var(--shadow-soft); }
+.v-mark::after { content: ''; position: absolute; right: 19.2%; top: 26.9%; width: 30.8%; height: 46.2%; border-radius: calc(var(--s, 96px) * .077); background: color-mix(in srgb, var(--on-color) 90%, transparent); }
+.v-name { font-size: 40px; line-height: 44px; font-weight: 900; letter-spacing: -.02em; color: var(--ink); }
+.v-lede { font-size: 18px; line-height: 26px; font-weight: 600; color: var(--muted); }
+.v-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.v-chip { padding: 6px 13px; border-radius: 999px; font-size: 15px; font-weight: 800; color: var(--on-color); }
+
+/* the demo-only notices on "Montar com IA" (files and dictation need a real account): the video
+   shows the page as a signed-in person sees it */
+[data-testid="ai-files-demo"], [data-testid="ai-mic-unavailable"], [data-testid="ai-demo"] { display: none !important; }

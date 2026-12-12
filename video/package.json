@@ -1,0 +1,13 @@
+{
+  "name": "zerotohero-video",
+  "private": true,
+  "type": "module",
+  "description": "Frame-by-frame render of the Zero to Hero launch video",
+  "scripts": {
+    "render": "node render.mjs",
+    "table": "node render.mjs --table"
+  },
+  "devDependencies": {
+    "playwright": "~1.63.0"
+  }
+}
